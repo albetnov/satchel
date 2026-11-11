@@ -22,7 +22,7 @@ The user explicitly selected this direction after reviewing the slate proposal, 
 - Group associated files under the selected mod, with a file selector when several INI or log files apply. Label filename matches as Inferred; do not imply verified ownership.
 - Provide a sectioned INI editor with labeled value fields and raw-text access for unsupported syntax, as confirmed by the user. Preserve comments and unknown settings. Show unsaved changes and explicit Save/Revert actions; warn before leaving a dirty editor.
 - Logs are read-only, searchable, and bounded for large files; disclose truncated content and offer opening the original externally.
-- Dependencies shows OptiScaler via ASI, ScriptHook V2, and LML with detected/missing/unknown status, install actions, progress, and actionable failure details. Do not equate file presence with a verified working installation.
+- Dependencies installs OptiScaler from GitHub and ScriptHook/LML from archives users obtain from their official pages. Show the selected graphics API (Vulkan by default), archive selection, backup behavior, progress, conflicts, and actionable failures. Do not equate file presence with a verified working installation.
 - Use a resizable list/detail split on desktop. At narrow widths, open details as a separate view with Back; retain selection and filter state.
 
 ## States and Data Ranges

@@ -120,7 +120,7 @@ components:
 
 The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.
 
-This documents the implemented visual shell in Qt Quick, using fictional mods and simulated actions. It does not claim working scans, INI parsing, disk writes, downloads, installation, or compatibility verification. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar are panel representations of those controls, not shipping application code.
+The inventory, configuration editor, and log viewer remain sample-data surfaces. The Dependencies page is operational: it fetches OptiScaler from GitHub and installs selected ScriptHook/LML archives into the chosen game folder with backups. Installation status is not a compatibility check. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar represent native controls for documentation and previews, not shipping application code.
 
 **Key Characteristics:**
 
@@ -152,9 +152,9 @@ The palette is warm, low-gloss charcoal with a single red action accent. The fro
 - **Warm off-white** (`text`): primary content and control labels.
 - **Stone text** (`muted`): descriptions, metadata, and read-only logs.
 
-Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, and preview notices. Sage (`green`) marks explicitly simulated completion. These are functional status inks, not additional decorative accents.
+Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, and setup guidance. Sage (`green`) marks a dependency installed by Satchel in the current session. It is not a persistent or compatibility-verified state. These are functional status inks, not additional decorative accents.
 
-**The Status Has Words Rule.** Pair every state color with a readable label; filename inference and simulation must remain explicit.
+**The Status Has Words Rule.** Pair every state color with a readable label; filename inference, sample data, and install results must remain explicit.
 
 ## Typography
 
@@ -198,7 +198,7 @@ The rail uses two text buttons, with selected ember backgrounds and semibold sel
 
 ### Tags
 
-Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for sample identity, gold for inferred relationships, and sage for simulated completion. A tag reports information; it does not imply verified ownership or compatibility.
+Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for sample identity, gold for inferred relationships, and sage for a dependency installed by Satchel in the current session. A tag reports information; it does not imply verified ownership or compatibility.
 
 ### Settings and switches
 
@@ -206,18 +206,18 @@ Each settings row puts a label and explanation to the left and its control to th
 
 ### Read-only logs and dependency rows
 
-Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, explanatory text, status tag, and preview action; simulated progress uses the native Qt progress control. Do not invent a card grid.
+Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, source guidance, current-session status, and install action. OptiScaler exposes a Vulkan/DirectX selector, defaulting to Vulkan. Nexus and RDR2Mods downloads are user-initiated in a browser, then selected as archives; OptiScaler is fetched from its latest GitHub release. Progress and failures use native Qt controls. Do not invent a card grid.
 
 ### Draft and feedback behavior
 
-The four fictional fields and raw sample text share one in-memory draft. Mode switches require Save or Revert while dirty; switching back to form checks the four fixture keys. This is a prototype safeguard, not a general INI round-trip guarantee. Mod changes offer a discard dialog when dirty. Save accepts the sample for this view, and Revert resets the fixture. Inline/footer notices state what was simulated; they can be dismissed.
+The four fictional fields and raw sample text share one in-memory draft. Mode switches require Save or Revert while dirty; switching back to form checks the four fixture keys. This is a prototype safeguard, not a general INI round-trip guarantee. Mod changes offer a discard dialog when dirty. Save accepts the sample for this view, and Revert resets the fixture. Dependency installs are real file operations: the app backs up replaced files, rejects symlinked destination paths, and limits expanded archives to 2 GiB. Inline/footer notices identify sample behavior and install outcomes; they can be dismissed.
 
 ## Do's and Don'ts
 
 ### Do:
 
 - Do use Theme.qml as the palette source and keep bundled headings distinct from readable controls.
-- Do label filename associations as inferred and simulated results as simulated.
+- Do label filename associations as inferred, sample data as fictional, and install status as session-only.
 - Do retain visible gold keyboard focus and text labels alongside status colors.
 - Do preserve the resizable desktop split and the compact Back-to-inventory route.
 - Do keep form and raw views on one sample draft; require Save or Revert before changing editor mode.
@@ -227,4 +227,5 @@ The four fictional fields and raw sample text share one in-memory draft. Mode sw
 - Don't introduce shadows, decorative weathering, or proprietary game artwork.
 - Don't use red as the only cue for a warning or selected state.
 - Don't turn dependency rows or settings into floating dashboard cards.
-- Don't describe the prototype as a working game scanner, INI parser, or installer.
+- Don't present the sample inventory, editor, or log viewer as connected to live game files.
+- Don't present dependency installation as proof that the game loads or supports the installed tool.

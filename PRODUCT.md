@@ -10,7 +10,7 @@ Native desktop application for Linux with Steam/Proton and Windows. The skill's 
 
 - C++20 with Qt 6 Quick and QML.
 - Mise for development tools where practical; document required system dependencies.
-- The repository contains an interactive visual shell with fictional sample data. Production scanning, mod-file operations, and dependency installation are not implemented.
+- The inventory remains an interactive visual shell with fictional sample data. Dependency archive download and installation workflows are implemented separately; mod scanning and INI/log file operations are not.
 
 ## Users
 
@@ -45,7 +45,7 @@ General mod installation, enabling/disabling, removal, and log clearing are outs
 
 ### Open decisions
 
-- Exact upstream projects, supported versions, distribution permissions, download sources, and installation procedures for the built-in integrations. Preserve the user's term “ScriptHook V2” until its precise upstream identity is confirmed.
+- Validate upstream package layout changes and compatibility behavior for the built-in integrations; ScriptHook is obtained from its Nexus page without Nexus API access.
 - Platform-specific compatibility, Proton prefix handling, and dependency requirements.
 - Handling existing installations, conflicting files, backups, rollback, and partial installation failures.
 - Association rules beyond matching filenames, ambiguity resolution, and treatment of orphaned files and shared configuration files.

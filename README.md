@@ -2,15 +2,17 @@
 
 A Qt 6 Quick desktop application for Linux with Steam/Proton and Windows.
 
-The current implementation is an **interactive visual preview**. All mods, settings,
-file associations, and logs are fictional. Dependency installation is simulated.
-The folder picker changes the displayed path only. No game files are scanned,
-downloaded, installed, or modified.
+The inventory, settings, file associations, and logs are still fictional preview
+data. The Dependencies page can fetch the latest OptiScaler release from GitHub,
+and install OptiScaler, ScriptHookRDR2.dll, and LML from selected archives. The
+ScriptHook and LML archives are obtained through their official pages. Existing
+files are backed up before replacement. Satchel does not yet scan mods or verify
+that an installed dependency loads successfully.
 
 ## Development setup
 
-Use C++20, Qt 6.8 or newer with Quick, Quick Controls 2, and Qt Quick Dialogs,
-and the tool versions in `mise.toml`. This preview was built on CachyOS with
+Use C++20, Qt 6.8 or newer with Quick, Quick Controls 2, Qt Quick Dialogs, and
+LibArchive development files, plus the tool versions in `mise.toml`. This preview was built on CachyOS with
 GCC 16.2.1 and Qt 6.12.0. The Windows build has not been verified yet.
 
 ```sh
@@ -32,15 +34,15 @@ SDK and its matching compiler. Set `CMAKE_PREFIX_PATH` to the Qt kit if CMake
 cannot find it. Building on Linux does not produce a Windows executable.
 
 CMake writes intermediate files to `build/dev/` and the application executable
-to `bin/`, including multi-configuration builds. QML, the application icon,
-and the display font are embedded in the executable. Qt libraries, standard Qt QML modules, and platform
-plugins remain dynamically provided by the host Qt installation. This is not a
-fully self-contained deployment package.
+to `bin/`, including multi-configuration builds. QML, the application icon, and
+the display font are embedded in the executable. Qt and LibArchive libraries,
+standard Qt QML modules, and platform plugins remain dynamically provided by
+the host installation. This is not a fully self-contained deployment package.
 
 On a CachyOS/Arch machine missing development dependencies:
 
 ```sh
-sudo pacman -Syu --needed base-devel qt6-base qt6-declarative qt6-wayland
+sudo pacman -Syu --needed base-devel qt6-base qt6-declarative qt6-wayland libarchive
 ```
 
 ## Development tasks
@@ -87,7 +89,12 @@ Qt kit's GCC-only `-mno-direct-extern-access` flag when running Clang.
   Four fictional settings share one in-memory draft; this is not a general INI parser.
   Selecting another mod resets the sample settings; unsaved changes require confirmation.
 - Drag the inventory divider at wide sizes. Below 1120 px, use the list and Back navigation.
-- Open Dependencies and use Preview install to see simulated progress.
+- Open Dependencies to fetch the latest OptiScaler release or install downloaded
+  ScriptHook/LML archives. Satchel writes only to the selected game directory and
+  keeps replaced files in its application data backup folder.
+- Choose the game folder, then install OptiScaler directly or open the official
+  ScriptHook/LML page, download an archive, and select it in Satchel. OptiScaler
+  defaults to the Vulkan loader; choose DirectX when that is the game's API.
 
 Generate deterministic render captures without a running desktop session:
 
@@ -101,10 +108,14 @@ There is no production backend test suite yet.
 
 ## Source layout and style
 
-`src/app/main.cpp` boots Qt and supports review captures. `Main.qml` contains the
-preview shell and in-memory fixtures. `Theme.qml` holds shared visual tokens;
-`ActionButton.qml` holds button states. `assets/fonts/` includes the embedded
-Fira Sans Condensed font and its SIL Open Font License.
+`src/app/main.cpp` boots Qt and supports review captures. `src/app/Main.qml`
+contains the app shell and sample inventory; `src/app/pages/DependenciesPage.qml`
+owns the dependency workflow UI. Dependency orchestration lives in
+`src/app/DependencyInstaller`, while `src/app/dependencies/` separates release
+downloads, archive extraction, package layout mapping, and transactional file
+replacement. `Theme.qml` and `ActionButton.qml` hold shared visual styles.
+`assets/fonts/` includes the embedded Fira Sans Condensed font and its SIL Open
+Font License.
 
 Use four-space indentation. Run `mise run format` to apply formatting and
 `mise run check` to validate changes. The underlying CMake targets remain

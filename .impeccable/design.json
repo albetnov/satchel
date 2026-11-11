@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-11T14:51:58.003564+00:00",
-  "title": "Design System: RDR 2 Mod Manager",
+  "generatedAt": "2026-11-11T16:51:59+00:00",
+  "title": "Design System: Satchel — RDR 2 Mod Manager",
   "extensions": {
     "colorMeta": {
       "background": {
@@ -321,6 +321,13 @@
       "css": ".ds-setting{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px;background:#171716;padding:0 32px}.ds-setting-label{font:14px sans-serif;color:#eee9df}.ds-setting-detail{margin:5px 0 0;font:12px sans-serif;color:#b8b3a8}.ds-number{font:13px sans-serif;color:#eee9df;text-align:right;width:62px;height:36px;padding:0 12px;background:#242421;border:1px solid #393933;border-radius:3px}.ds-number:focus-visible{outline:none;border-color:#d6b477}"
     },
     {
+      "name": "Dependency setup row",
+      "kind": "custom",
+      "description": "Panel representation of a native dependency source, status, API selection, and install action.",
+      "html": "<section class=\"ds-dependency\"><div class=\"ds-copy\"><h3>OptiScaler</h3><p>Official GitHub release · choose the game's graphics API.</p><label class=\"ds-api\">Game graphics API <select aria-label=\"OptiScaler game graphics API\"><option>Vulkan</option><option>DirectX</option></select></label></div><div class=\"ds-actions\"><span class=\"ds-status\">Not checked</span><button class=\"ds-button\">Fetch latest &amp; install</button></div></section>",
+      "css": ".ds-dependency{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 0;border-bottom:1px solid #393933;color:#eee9df;font:13px sans-serif}.ds-copy{min-width:0}.ds-copy h3{margin:0 0 8px;font:700 25px 'Fira Sans Condensed',sans-serif}.ds-copy p{margin:0 0 8px;color:#b8b3a8}.ds-api{display:flex;align-items:center;gap:8px;color:#b8b3a8}.ds-api select{height:36px;padding:0 12px;color:#eee9df;background:#242421;border:1px solid #393933;border-radius:3px}.ds-actions{display:grid;justify-items:end;gap:8px}.ds-status{padding:5px 8px;color:#b8b3a8;border:1px solid #393933;border-radius:3px;font-size:11px}.ds-button{height:36px;padding:0 16px;color:#eee9df;background:#bd3935;border:0;border-radius:3px;font:13px sans-serif;cursor:pointer}.ds-button:hover{background:#d34741}.ds-button:focus-visible{outline:2px solid #d6b477;outline-offset:-2px}"
+    },
+    {
       "name": "Workspace tabs",
       "kind": "nav",
       "description": "Panel representation of native Qt Quick TabBar.",
@@ -330,7 +337,7 @@
   ],
   "narrative": {
     "northStar": "The frontier workshop",
-    "overview": "The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.\n\nThis documents the implemented visual shell in Qt Quick, using fictional mods and simulated actions. It does not claim working scans, INI parsing, disk writes, downloads, installation, or compatibility verification. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar are panel representations of those controls, not shipping application code.",
+    "overview": "The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.\n\nThe inventory, configuration editor, and log viewer remain sample-data surfaces. The Dependencies page performs real installs: it fetches OptiScaler from GitHub and installs selected ScriptHook/LML archives into the chosen game folder with backups. Installation status does not establish compatibility. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar are panel representations of those controls, not shipping application code.",
     "keyCharacteristics": [
       "Flat charcoal surfaces with warm readable text.",
       "Condensed headings above familiar desktop controls.",
@@ -340,7 +347,7 @@
     "rules": [
       {
         "name": "The Status Has Words Rule",
-        "body": "Pair every state color with a readable label; filename inference and simulation must remain explicit.",
+        "body": "Pair every state color with a readable label; filename inference, sample data, and install results must remain explicit.",
         "section": "colors"
       },
       {
@@ -356,7 +363,7 @@
     ],
     "dos": [
       "Do use Theme.qml as the palette source and keep bundled headings distinct from readable controls.",
-      "Do label filename associations as inferred and simulated results as simulated.",
+      "Do label filename associations as inferred, sample data as fictional, and install status as session-only.",
       "Do retain visible gold keyboard focus and text labels alongside status colors.",
       "Do preserve the resizable desktop split and the compact Back-to-inventory route.",
       "Do keep form and raw views on one sample draft; require Save or Revert before changing editor mode."
@@ -365,7 +372,8 @@
       "Don't introduce shadows, decorative weathering, or proprietary game artwork.",
       "Don't use red as the only cue for a warning or selected state.",
       "Don't turn dependency rows or settings into floating dashboard cards.",
-      "Don't describe the prototype as a working game scanner, INI parser, or installer."
+      "Don't present the sample inventory, editor, or log viewer as connected to live game files.",
+      "Don't present dependency installation as proof that the game loads or supports the installed tool."
     ]
   }
 }
