@@ -1,0 +1,58 @@
+# Main Application — Confirmed Brief
+
+## Job and Audience
+
+RDR 2 players on Linux with Steam/Proton and Windows inspect their installation, configure mods, read logs, and install supported modding dependencies. This surface operates in **Operate** mode: task clarity, familiar desktop controls, and visible results lead.
+
+## Outcome and Scope
+
+The primary surface is a mod inventory. Selecting an ASI or LML mod opens a folder-like workspace containing its associated files. The initial milestone includes an INI editor, log viewer, and built-in dependency installation. General mod installation, toggling, removal, log clearing, and persistent association storage remain deferred.
+
+## Selected Direction
+
+**RDR2-inspired desktop UI:** charcoal surfaces, restrained red accents, warm off-white text, and condensed headings. Use readable system sans-serif text for controls and editor fields, and monospace for raw configuration, paths, and logs. Preserve familiar Qt desktop navigation, controls, and keyboard behavior. The mod inventory and associated-file workspace remain the structural focus; the game's visual influence must support rather than obscure inspection and editing.
+
+The user explicitly selected this direction after reviewing the slate proposal, which it replaces. The compact association list labels inferred file relationships beside the selected mod. Use red deliberately for selection and primary actions, with distinct text and icon cues for errors. Avoid decorative weathering in controls or editor content. No incumbent visual implementation or supplied game assets exist; this brief does not presume access to proprietary fonts or artwork. Implementation workflow is code-first. Exact tokens and font assets remain implementation decisions within the confirmed direction.
+
+## Interaction and Layout
+
+- Keep the selected game folder visible in the header, with Change folder and Rescan actions. Detect automatically; offer a folder picker when detection fails or finds multiple candidates.
+- Provide Inventory and Dependencies navigation. Inventory is the default after game selection.
+- Place search and type filters above the mod list. Selecting a mod opens Overview, Configuration, and Logs tabs in the main workspace.
+- Group associated files under the selected mod, with a file selector when several INI or log files apply. Label filename matches as Inferred; do not imply verified ownership.
+- Provide a sectioned INI editor with labeled value fields and raw-text access for unsupported syntax, as confirmed by the user. Preserve comments and unknown settings. Show unsaved changes and explicit Save/Revert actions; warn before leaving a dirty editor.
+- Logs are read-only, searchable, and bounded for large files; disclose truncated content and offer opening the original externally.
+- Dependencies shows OptiScaler via ASI, ScriptHook V2, and LML with detected/missing/unknown status, install actions, progress, and actionable failure details. Do not equate file presence with a verified working installation.
+- Use a resizable list/detail split on desktop. At narrow widths, open details as a separate view with Back; retain selection and filter state.
+
+## States and Data Ranges
+
+Handle first run, no mods, no filter matches, scanning, unreadable paths, missing associations, ambiguous matches, unsaved edits, external file changes, unavailable downloads, conflicts, partial installations, and successful installation. Design for one mod through hundreds of entries, long paths, multiple related files, and large logs; these are design test ranges, not measured usage claims.
+
+## Direction contract
+
+THESIS: A mod-centered desktop workspace that makes inferred configuration and log ownership inspectable; files belong inside a selected mod rather than leading navigation.
+
+OWN-WORLD: Charcoal shell, warm off-white content, restrained red selection and action states, embedded Fira Sans Condensed Bold headings, readable sans-serif controls, and monospace raw file content. Flat surfaces and standard Qt controls.
+
+STORY: Identify the game folder, find a mod, inspect its associated files, and configure or inspect logs. All content and installation results in this shell are explicitly simulated.
+
+FIRST VIEWPORT: A narrow navigation rail, game-location header, searchable mod column, and expansive tabbed mod workspace. The configuration view exposes sectioned settings and a visible save action; inferred files remain labeled. Dependencies gets its own view.
+
+FORM: User-pinned “RDR2 inspired desktop ui” applied to the confirmed inventory and tabbed workspace; seed: none (pinned). Code-first with fictional sample data authorized by the user.
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+## Implementation Constraints
+
+Use Qt Quick Controls, keyboard navigation, visible focus, accessible names, scalable text, and state labels that do not rely solely on color. Build/output requirements live in `AGENTS.md`.
+
+Start with a rebuildable in-memory scan index as a proposal. SQLite is not required for this pass; persist associations and provenance when later workflows need them. Do not infer an INI value's type solely from its spelling or overwrite uncertain file relationships.
+
+The RDR2-inspired desktop direction and structured INI editor with raw-text access are confirmed. Before implementing installation, resolve exact upstream identities, versions, sources, platform compatibility, backup behavior, and overwrite handling.
+
+## Implementation and Review
+
+The visual shell is implemented in `src/app/Main.qml`, with theme tokens and buttons in adjacent QML files. Fictional fixtures are in memory only. CMake embeds QML and the licensed display font in the executable under `bin/`. Qt remains dynamically linked.
+
+The finish reviewer returned **ship for the visual-shell milestone**, scoring both requested fixes resolved: a resizable inventory split and one shared sample draft for structured/raw editing. Full and compact captures, log/dependency/overview/empty states, dirty editor, resized split, and editor transitions were reviewed. A temporary Qt Quick Test harness passed six interaction cases plus setup/cleanup. This is not full keyboard, Windows, production INI, or installation validation. No HTML/CSS detector ran because the artifact is native Qt Quick. `DESIGN.md` and `.impeccable/design.json` document the implemented system.

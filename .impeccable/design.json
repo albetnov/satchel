@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-11T14:51:58.003564+00:00",
+  "title": "Design System: RDR 2 Mod Manager",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Background",
+        "tonalRamp": [
+          "oklch(15% 0.0007 106.57)",
+          "oklch(26% 0.0012 106.57)",
+          "oklch(38% 0.0016 106.57)",
+          "oklch(49% 0.0019 106.57)",
+          "oklch(61% 0.0019 106.57)",
+          "oklch(72% 0.0017 106.57)",
+          "oklch(84% 0.0011 106.57)",
+          "oklch(95% 0.0003 106.57)"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Rail",
+        "tonalRamp": [
+          "oklch(15% 0.0007 106.60)",
+          "oklch(26% 0.0012 106.60)",
+          "oklch(38% 0.0016 106.60)",
+          "oklch(49% 0.0020 106.60)",
+          "oklch(61% 0.0020 106.60)",
+          "oklch(72% 0.0017 106.60)",
+          "oklch(84% 0.0011 106.60)",
+          "oklch(95% 0.0003 106.60)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "tonalRamp": [
+          "oklch(15% 0.0013 106.69)",
+          "oklch(26% 0.0023 106.69)",
+          "oklch(38% 0.0030 106.69)",
+          "oklch(49% 0.0038 106.69)",
+          "oklch(61% 0.0038 106.69)",
+          "oklch(72% 0.0032 106.69)",
+          "oklch(84% 0.0021 106.69)",
+          "oklch(95% 0.0006 106.69)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "tonalRamp": [
+          "oklch(15% 0.0019 106.78)",
+          "oklch(26% 0.0033 106.78)",
+          "oklch(38% 0.0044 106.78)",
+          "oklch(49% 0.0055 106.78)",
+          "oklch(61% 0.0055 106.78)",
+          "oklch(72% 0.0047 106.78)",
+          "oklch(84% 0.0030 106.78)",
+          "oklch(95% 0.0008 106.78)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover",
+        "tonalRamp": [
+          "oklch(15% 0.0031 106.90)",
+          "oklch(26% 0.0052 106.90)",
+          "oklch(38% 0.0070 106.90)",
+          "oklch(49% 0.0087 106.90)",
+          "oklch(61% 0.0087 106.90)",
+          "oklch(72% 0.0074 106.90)",
+          "oklch(84% 0.0048 106.90)",
+          "oklch(95% 0.0013 106.90)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "tonalRamp": [
+          "oklch(15% 0.0036 106.93)",
+          "oklch(26% 0.0061 106.93)",
+          "oklch(38% 0.0082 106.93)",
+          "oklch(49% 0.0102 106.93)",
+          "oklch(61% 0.0102 106.93)",
+          "oklch(72% 0.0087 106.93)",
+          "oklch(84% 0.0056 106.93)",
+          "oklch(95% 0.0015 106.93)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "tonalRamp": [
+          "oklch(15% 0.0050 84.58)",
+          "oklch(26% 0.0086 84.58)",
+          "oklch(38% 0.0115 84.58)",
+          "oklch(49% 0.0144 84.58)",
+          "oklch(61% 0.0144 84.58)",
+          "oklch(72% 0.0122 84.58)",
+          "oklch(84% 0.0079 84.58)",
+          "oklch(95% 0.0022 84.58)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "tonalRamp": [
+          "oklch(15% 0.0057 86.44)",
+          "oklch(26% 0.0098 86.44)",
+          "oklch(38% 0.0131 86.44)",
+          "oklch(49% 0.0164 86.44)",
+          "oklch(61% 0.0164 86.44)",
+          "oklch(72% 0.0139 86.44)",
+          "oklch(84% 0.0090 86.44)",
+          "oklch(95% 0.0025 86.44)"
+        ]
+      },
+      "red": {
+        "role": "primary",
+        "displayName": "Red",
+        "tonalRamp": [
+          "oklch(15% 0.0593 26.32)",
+          "oklch(26% 0.1016 26.32)",
+          "oklch(38% 0.1355 26.32)",
+          "oklch(49% 0.1694 26.32)",
+          "oklch(61% 0.1694 26.32)",
+          "oklch(72% 0.1439 26.32)",
+          "oklch(84% 0.0931 26.32)",
+          "oklch(95% 0.0254 26.32)"
+        ]
+      },
+      "red-hover": {
+        "role": "primary",
+        "displayName": "Red Hover",
+        "tonalRamp": [
+          "oklch(15% 0.0620 26.46)",
+          "oklch(26% 0.1063 26.46)",
+          "oklch(38% 0.1418 26.46)",
+          "oklch(49% 0.1772 26.46)",
+          "oklch(61% 0.1772 26.46)",
+          "oklch(72% 0.1506 26.46)",
+          "oklch(84% 0.0975 26.46)",
+          "oklch(95% 0.0266 26.46)"
+        ]
+      },
+      "selected": {
+        "role": "primary",
+        "displayName": "Selected",
+        "tonalRamp": [
+          "oklch(15% 0.0120 27.92)",
+          "oklch(26% 0.0206 27.92)",
+          "oklch(38% 0.0274 27.92)",
+          "oklch(49% 0.0343 27.92)",
+          "oklch(61% 0.0343 27.92)",
+          "oklch(72% 0.0291 27.92)",
+          "oklch(84% 0.0188 27.92)",
+          "oklch(95% 0.0051 27.92)"
+        ]
+      },
+      "gold": {
+        "role": "status",
+        "displayName": "Gold",
+        "tonalRamp": [
+          "oklch(15% 0.0308 81.48)",
+          "oklch(26% 0.0528 81.48)",
+          "oklch(38% 0.0704 81.48)",
+          "oklch(49% 0.0880 81.48)",
+          "oklch(61% 0.0880 81.48)",
+          "oklch(72% 0.0748 81.48)",
+          "oklch(84% 0.0484 81.48)",
+          "oklch(95% 0.0132 81.48)"
+        ]
+      },
+      "green": {
+        "role": "status",
+        "displayName": "Green",
+        "tonalRamp": [
+          "oklch(15% 0.0221 136.33)",
+          "oklch(26% 0.0378 136.33)",
+          "oklch(38% 0.0504 136.33)",
+          "oklch(49% 0.0631 136.33)",
+          "oklch(61% 0.0631 136.33)",
+          "oklch(72% 0.0536 136.33)",
+          "oklch(84% 0.0347 136.33)",
+          "oklch(95% 0.0095 136.33)"
+        ]
+      },
+      "red-pressed": {
+        "role": "primary",
+        "displayName": "Red Pressed",
+        "tonalRamp": [
+          "oklch(15% 0.0497 26.01)",
+          "oklch(26% 0.0852 26.01)",
+          "oklch(38% 0.1135 26.01)",
+          "oklch(49% 0.1419 26.01)",
+          "oklch(61% 0.1419 26.01)",
+          "oklch(72% 0.1206 26.01)",
+          "oklch(84% 0.0781 26.01)",
+          "oklch(95% 0.0213 26.01)"
+        ]
+      },
+      "selected-type": {
+        "role": "primary",
+        "displayName": "Selected Type",
+        "tonalRamp": [
+          "oklch(15% 0.0318 26.89)",
+          "oklch(26% 0.0545 26.89)",
+          "oklch(38% 0.0726 26.89)",
+          "oklch(49% 0.0908 26.89)",
+          "oklch(61% 0.0908 26.89)",
+          "oklch(72% 0.0772 26.89)",
+          "oklch(84% 0.0499 26.89)",
+          "oklch(95% 0.0136 26.89)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Selected-mod title",
+        "purpose": "Condensed heading; bundled Fira Sans Condensed Bold."
+      },
+      "body": {
+        "displayName": "Desktop body",
+        "purpose": "Qt system sans-serif control text."
+      },
+      "editor": {
+        "displayName": "File content",
+        "purpose": "Consolas on Windows, platform monospace elsewhere."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "button-color",
+        "value": "120ms linear",
+        "purpose": "QML ColorAnimation default linear easing; background color only."
+      },
+      {
+        "name": "switch-thumb",
+        "value": "140ms cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "purpose": "Panel representation of Qt Easing.OutCubic thumb motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "1120px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Save changes",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Panel representation of native Qt Quick primary ActionButton.",
+      "html": "<button class=\"ds-button\">Save changes</button>",
+      "css": ".ds-button{font-family:sans-serif;font-size:13px;color:#eee9df;height:36px;padding:0 16px;border-radius:3px;cursor:pointer;transition:background-color 120ms linear;}.ds-button:focus-visible{outline:2px solid #d6b477;outline-offset:-2px}.ds-button:disabled{color:#b8b3a8;opacity:.45;cursor:default}.ds-button{background:#bd3935;border:none}.ds-button:hover{background:#d34741}.ds-button:active{background:#982e2b}"
+    },
+    {
+      "name": "Change folder",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Panel representation of native Qt Quick secondary ActionButton.",
+      "html": "<button class=\"ds-button\">Change folder</button>",
+      "css": ".ds-button{font-family:sans-serif;font-size:13px;color:#eee9df;height:36px;padding:0 16px;border-radius:3px;cursor:pointer;transition:background-color 120ms linear;}.ds-button:focus-visible{outline:2px solid #d6b477;outline-offset:-2px}.ds-button:disabled{color:#b8b3a8;opacity:.45;cursor:default}.ds-button{background:#242421;border:1px solid #393933}.ds-button:hover{background:#30302b}"
+    },
+    {
+      "name": "Rescan",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Panel representation of native Qt Quick quiet ActionButton.",
+      "html": "<button class=\"ds-button\">Rescan</button>",
+      "css": ".ds-button{font-family:sans-serif;font-size:13px;color:#eee9df;height:36px;padding:0 16px;border-radius:3px;cursor:pointer;transition:background-color 120ms linear;}.ds-button:focus-visible{outline:2px solid #d6b477;outline-offset:-2px}.ds-button:disabled{color:#b8b3a8;opacity:.45;cursor:default}.ds-button{background:transparent;border:none}.ds-button:hover{background:#30302b}"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Panel representation of native Qt Quick text field.",
+      "html": "<input class=\"ds-field\" placeholder=\"Search mods\u2026\" aria-label=\"Search sample mods\">",
+      "css": ".ds-field{font-family:sans-serif;font-size:13px;color:#eee9df;height:38px;padding:0 12px;background:#242421;border:1px solid #393933;border-radius:3px}.ds-field::placeholder{color:#b8b3a8}.ds-field:hover{border-color:#b8b3a8}.ds-field:focus-visible{outline:none;border-color:#d6b477}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-selected",
+      "description": "Panel representation of native Qt Quick rail navigation.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item ds-current\" aria-current=\"page\">Inventory</button><button class=\"ds-nav-item\">Dependencies</button></nav>",
+      "css": ".ds-nav{display:grid;gap:6px;background:#121211;padding:20px;width:152px}.ds-nav-item{font:14px sans-serif;text-align:left;padding:0 12px;height:42px;border:0;border-radius:3px;color:#b8b3a8;background:transparent;cursor:pointer}.ds-nav-item:hover{background:#242421}.ds-nav-item.ds-current{background:#3b2522;color:#eee9df;font-weight:600}.ds-nav-item:focus-visible{outline:1px solid #d6b477;outline-offset:-1px}"
+    },
+    {
+      "name": "Inferred tag",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "Panel representation of native Qt Quick informational tag.",
+      "html": "<span class=\"ds-tag\">Filename match \u00b7 inferred</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;font:600 11px sans-serif;color:#d6b477;background:transparent;border:1px solid #393933;border-radius:3px}"
+    },
+    {
+      "name": "Settings switch",
+      "kind": "custom",
+      "description": "Panel representation of native Qt Quick Switch; the browser checkbox represents its state.",
+      "html": "<label class=\"ds-switch\"><input type=\"checkbox\" checked aria-label=\"Enable sample mod\"><span class=\"ds-track\"><span class=\"ds-thumb\"></span></span></label>",
+      "css": ".ds-switch{display:inline-block;position:relative;width:46px;height:24px}.ds-switch input{position:absolute;opacity:0;width:46px;height:24px;margin:0;cursor:pointer}.ds-track{display:block;width:46px;height:24px;border-radius:12px;background:#393933;pointer-events:none}.ds-thumb{position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:9px;background:#eee9df;transition:left 140ms cubic-bezier(.215,.61,.355,1)}.ds-switch input:checked+.ds-track{background:#bd3935}.ds-switch input:checked+.ds-track .ds-thumb{left:25px}.ds-switch input:focus-visible+.ds-track{outline:2px solid #d6b477;outline-offset:-2px}"
+    },
+    {
+      "name": "Read-only log",
+      "kind": "custom",
+      "refersTo": "log-pane",
+      "description": "Panel representation of native Qt Quick read-only log pane.",
+      "html": "<textarea class=\"ds-log\" readonly aria-label=\"Read-only sample log\">[10:24:01] [INFO] Sample log \u2014 visual preview\n[10:24:02] [WARN] Illustrative warning entry\nNo running game is connected.</textarea>",
+      "css": ".ds-log{display:block;width:360px;max-width:100%;height:128px;padding:18px;font:12px Consolas,monospace;color:#b8b3a8;background:#121211;border:0;border-radius:3px;resize:vertical}.ds-log:focus-visible{outline:1px solid #d6b477}"
+    },
+    {
+      "name": "Setting row",
+      "kind": "custom",
+      "description": "Panel representation of native Qt Quick labeled configuration row.",
+      "html": "<div class=\"ds-setting\"><div><div class=\"ds-setting-label\">Encounter density</div><p class=\"ds-setting-detail\">Multiplier for ambient encounters. Default: 1.0</p></div><input class=\"ds-number\" value=\"1.0\" aria-label=\"Sample encounter density\"></div>",
+      "css": ".ds-setting{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:76px;background:#171716;padding:0 32px}.ds-setting-label{font:14px sans-serif;color:#eee9df}.ds-setting-detail{margin:5px 0 0;font:12px sans-serif;color:#b8b3a8}.ds-number{font:13px sans-serif;color:#eee9df;text-align:right;width:62px;height:36px;padding:0 12px;background:#242421;border:1px solid #393933;border-radius:3px}.ds-number:focus-visible{outline:none;border-color:#d6b477}"
+    },
+    {
+      "name": "Workspace tabs",
+      "kind": "nav",
+      "description": "Panel representation of native Qt Quick TabBar.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\">Overview</button><button class=\"ds-tab ds-active\" role=\"tab\" aria-selected=\"true\">Configuration</button><button class=\"ds-tab\" role=\"tab\">Logs</button></div>",
+      "css": ".ds-tabs{display:flex;border-bottom:1px solid #393933;background:#171716}.ds-tab{height:44px;padding:0 18px;font:13px sans-serif;color:#b8b3a8;background:transparent;border:0;border-bottom:2px solid transparent;cursor:pointer}.ds-tab:hover{background:#242421}.ds-tab.ds-active{color:#eee9df;border-bottom-color:#d34741}.ds-tab:focus-visible{outline:1px solid #d6b477;outline-offset:-1px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The frontier workshop",
+    "overview": "The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.\n\nThis documents the implemented visual shell in Qt Quick, using fictional mods and simulated actions. It does not claim working scans, INI parsing, disk writes, downloads, installation, or compatibility verification. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar are panel representations of those controls, not shipping application code.",
+    "keyCharacteristics": [
+      "Flat charcoal surfaces with warm readable text.",
+      "Condensed headings above familiar desktop controls.",
+      "Restrained red selection and action states; explicit status language.",
+      "Mod-centered inventory with associated files inside the selected workspace."
+    ],
+    "rules": [
+      {
+        "name": "The Status Has Words Rule",
+        "body": "Pair every state color with a readable label; filename inference and simulation must remain explicit.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Work Rule",
+        "body": "Reserve condensed bold for headings; use ordinary sans-serif for control labels and monospace for file content.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Workshop Rule",
+        "body": "Keep containers flush; communicate hierarchy through tone, typography, spacing, and one-pixel rules.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Theme.qml as the palette source and keep bundled headings distinct from readable controls.",
+      "Do label filename associations as inferred and simulated results as simulated.",
+      "Do retain visible gold keyboard focus and text labels alongside status colors.",
+      "Do preserve the resizable desktop split and the compact Back-to-inventory route.",
+      "Do keep form and raw views on one sample draft; require Save or Revert before changing editor mode."
+    ],
+    "donts": [
+      "Don't introduce shadows, decorative weathering, or proprietary game artwork.",
+      "Don't use red as the only cue for a warning or selected state.",
+      "Don't turn dependency rows or settings into floating dashboard cards.",
+      "Don't describe the prototype as a working game scanner, INI parser, or installer."
+    ]
+  }
+}

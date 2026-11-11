@@ -1,0 +1,32 @@
+# Generated CMake output and application binaries
+/build/
+/bin/
+CMakeUserPresets.json
+compile_commands.json
+.qmlls.ini
+
+# Developer-specific IDE settings
+*.user
+*.user.*
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+mise.local.toml
+mise.*.local.toml
+.aws/
+
+# Impeccable runtime artifacts; keep shared design records tracked
+/.impeccable/questions/
+/.impeccable/mocks/
+/.impeccable/review/
+/.impeccable/config.local.json
+/.impeccable/critique/snapshots/

@@ -1,0 +1,14 @@
+[tools]
+cmake = "4.4.5"
+ninja = "1.13.2"
+
+[tasks.configure]
+run = "cmake --preset dev"
+
+[tasks.build]
+depends = ["configure"]
+run = "cmake --build --preset dev"
+
+[tasks.run]
+depends = ["build"]
+run = "./bin/rdr2-mod-manager"

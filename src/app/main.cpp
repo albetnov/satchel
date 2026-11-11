@@ -1,0 +1,64 @@
+#include <QDir>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+#include <cstdio>
+
+int main(int argc, char* argv[]) {
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setApplicationName("RDR 2 Mod Manager");
+    QCoreApplication::setOrganizationName("Rdr2ModManager");
+    QQuickStyle::setStyle("Basic");
+    QFontDatabase::addApplicationFont(
+        ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
+    QQmlApplicationEngine engine;
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("Rdr2ModManager", "Main");
+    if (engine.rootObjects().isEmpty())
+        return 1;
+
+    // Optional visual-review captures; all state belongs to the sample-data shell.
+    const QStringList args = app.arguments();
+    const auto captureIndex = args.indexOf("--capture");
+    if (captureIndex >= 0 && captureIndex + 1 < args.size()) {
+        const QString directory = args.at(captureIndex + 1);
+        QDir().mkpath(directory);
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        window->resize(1440, 900);
+        QTimer::singleShot(900, &app, [window, directory] {
+            window->grabWindow().save(directory + "/desktop.png");
+            window->setProperty("activeTab", 2);
+        });
+        QTimer::singleShot(1400, &app, [window, directory] {
+            window->grabWindow().save(directory + "/logs.png");
+            window->setProperty("page", 1);
+        });
+        QTimer::singleShot(1900, &app, [window, directory] {
+            window->grabWindow().save(directory + "/dependencies.png");
+            window->setProperty("page", 0);
+            window->setProperty("activeTab", 0);
+        });
+        QTimer::singleShot(2400, &app, [window, directory] {
+            window->grabWindow().save(directory + "/overview.png");
+            window->setProperty("activeTab", 1);
+            window->resize(900, 740);
+            window->setProperty("compactDetail", true);
+        });
+        QTimer::singleShot(2900, &app, [window, directory] {
+            window->grabWindow().save(directory + "/compact.png");
+            window->setProperty("compactDetail", false);
+            window->setProperty("searchQuery", QStringLiteral("nothing-matches"));
+        });
+        QTimer::singleShot(3400, &app, [window, directory, &app] {
+            const bool saved = window->grabWindow().save(directory + "/empty.png");
+            std::printf("Visual review captures saved to %s\n", qPrintable(directory));
+            app.exit(saved ? 0 : 2);
+        });
+    }
+    return app.exec();
+}
