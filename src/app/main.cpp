@@ -1,12 +1,15 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
-#include <QQmlApplicationEngine>
 #include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
 #include <cstdio>
+
+#include "DependencyInstaller.h"
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -17,6 +20,8 @@ int main(int argc, char* argv[]) {
     QFontDatabase::addApplicationFont(
         ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
     QQmlApplicationEngine engine;
+    DependencyInstaller dependencyInstaller;
+    engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

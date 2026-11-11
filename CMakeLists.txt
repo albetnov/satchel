@@ -3,9 +3,17 @@ project(Rdr2ModManager VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network)
+find_package(LibArchive REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
-set(APP_CPP_SOURCES src/app/main.cpp)
+set(APP_CPP_SOURCES
+    src/app/main.cpp
+    src/app/DependencyInstaller.cpp
+    src/app/dependencies/ArchiveExtractor.cpp
+    src/app/dependencies/FileTransaction.cpp
+    src/app/dependencies/OptiScalerReleaseDownloader.cpp
+    src/app/dependencies/PackageLayout.cpp
+)
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
 if(MSVC)
     target_compile_options(rdr2-mod-manager PRIVATE /W4 /we4996)
@@ -22,8 +30,12 @@ qt_add_qml_module(rdr2-mod-manager
     URI Rdr2ModManager
     VERSION 1.0
     NO_IMPORT_SCAN
-    QML_FILES src/app/Main.qml src/app/ActionButton.qml src/app/Theme.qml
+    QML_FILES
+        src/app/Main.qml
+        src/app/ActionButton.qml
+        src/app/Theme.qml
+        src/app/pages/DependenciesPage.qml
     RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
 )
-target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network LibArchive::LibArchive)
 include(cmake/DeveloperTools.cmake)

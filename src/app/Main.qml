@@ -39,11 +39,10 @@ ApplicationWindow {
     property bool dirty: false
     property bool rawMode: false
     property string iniText: sampleIni()
-    property string gamePath: "Steam / steamapps / common / Red Dead Redemption 2"
+    property string gamePath: "Choose the Red Dead Redemption 2 game folder"
+    property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
-    property int installIndex: -1
-    property var installed: [false, false, false]
     readonly property var selectedMod: mods[selectedIndex]
     readonly property var mods: [
         {
@@ -168,23 +167,12 @@ ApplicationWindow {
         interval: 4500
         onTriggered: root.notice = ""
     }
-    Timer {
-        id: installTimer
-        interval: 1600
-        onTriggered: {
-            let next = root.installed.slice();
-            next[root.installIndex] = true;
-            root.installed = next;
-            root.installIndex = -1;
-            root.flash("Preview complete. No files were downloaded or installed.");
-        }
-    }
     FolderDialog {
         id: folderPicker
-        title: "Choose a folder for the visual preview"
+        title: "Choose the Red Dead Redemption 2 game folder"
         onAccepted: {
-            root.gamePath = selectedFolder.toString();
-            root.flash("Preview path updated. Folder contents were not scanned.");
+            root.gamePath = selectedFolder.toLocalFile();
+            root.gameFolderSelected = true;
         }
     }
     Dialog {
@@ -374,14 +362,14 @@ ApplicationWindow {
                     color: t.line
                 }
                 Label {
-                    text: "VISUAL PREVIEW"
+                    text: root.page === 1 ? "DEPENDENCY SETUP" : "VISUAL PREVIEW"
                     color: t.gold
                     font.pixelSize: 10
                     font.weight: Font.DemiBold
                     Layout.topMargin: 12
                 }
                 Caption {
-                    text: "Sample mods.\nNo game files changed."
+                    text: root.page === 1 ? "Installs target the selected game folder." : "Sample mods.\nDependency installs are active."
                     Layout.fillWidth: true
                     lineHeight: 1.4
                 }
@@ -1029,124 +1017,13 @@ ApplicationWindow {
                     }
                 }
             }
-            ScrollView {
+            DependenciesPage {
                 visible: root.page === 1
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentWidth: availableWidth
-                clip: true
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 0
-                    Heading {
-                        text: "Built-in dependencies"
-                        font.pixelSize: 36
-                        Layout.margins: 32
-                        Layout.bottomMargin: 8
-                    }
-                    Caption {
-                        text: "Set up the foundations for your mod collection."
-                        font.pixelSize: 14
-                        Layout.leftMargin: 32
-                        Layout.rightMargin: 32
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        text: "Preview only. Install actions simulate progress; nothing is downloaded or changed."
-                        color: t.gold
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                        Layout.margins: 32
-                    }
-                    Rule {
-                        Layout.leftMargin: 32
-                        Layout.rightMargin: 32
-                    }
-                    Repeater {
-                        model: [
-                            {
-                                name: "OptiScaler",
-                                detail: "ASI integration · upscaling setup",
-                                note: "Source and platform compatibility to be verified."
-                            },
-                            {
-                                name: "ScriptHook V2",
-                                detail: "Script support for ASI mods",
-                                note: "Exact upstream project and supported version to be confirmed."
-                            },
-                            {
-                                name: "Lenny's Mod Loader",
-                                detail: "LML · folder-based mod loading",
-                                note: "Installation and overwrite handling to be verified."
-                            }
-                        ]
-                        delegate: ColumnLayout {
-                            id: dependencyRow
-
-                            required property var modelData
-                            required property int index
-                            Layout.fillWidth: true
-                            spacing: 12
-                            Layout.leftMargin: 32
-                            Layout.rightMargin: 32
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 26
-                                spacing: 20
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    Heading {
-                                        text: dependencyRow.modelData.name
-                                        font.pixelSize: 25
-                                    }
-                                    Label {
-                                        text: dependencyRow.modelData.detail
-                                        color: t.text
-                                        font.pixelSize: 13
-                                        wrapMode: Text.WordWrap
-                                        Layout.fillWidth: true
-                                    }
-                                    Caption {
-                                        text: dependencyRow.modelData.note
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    spacing: 8
-                                    Tag {
-                                        text: root.installed[dependencyRow.index] ? "Simulated completion" : "Not checked"
-                                        ink: root.installed[dependencyRow.index] ? t.green : t.muted
-                                    }
-                                    ActionButton {
-                                        objectName: "installPreview" + dependencyRow.index
-                                        text: root.installIndex === dependencyRow.index ? "Simulating…" : root.installed[dependencyRow.index] ? "Preview again" : "Preview install"
-                                        primary: !root.installed[dependencyRow.index]
-                                        enabled: root.installIndex < 0
-                                        onClicked: {
-                                            root.installIndex = dependencyRow.index;
-                                            installTimer.restart();
-                                        }
-                                    }
-                                }
-                            }
-                            ProgressBar {
-                                visible: root.installIndex === dependencyRow.index
-                                indeterminate: true
-                                Layout.fillWidth: true
-                            }
-                            Rule {
-                                Layout.topMargin: 20
-                            }
-                        }
-                    }
-                    Caption {
-                        text: "Existing dependency versions and compatibility cannot be determined from this visual preview."
-                        Layout.margins: 32
-                        Layout.fillWidth: true
-                    }
-                }
+                gamePath: root.gamePath
+                gameFolderSelected: root.gameFolderSelected
+                onMessage: message => root.flash(message)
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -1157,7 +1034,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || "Sample data · visual review only"
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : "Sample inventory · dependency installs are active")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true
