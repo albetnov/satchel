@@ -1,5 +1,5 @@
 ---
-name: RDR 2 Mod Manager
+name: Satchel
 description: A charcoal desktop workspace for inspecting mods and their associated files.
 colors:
   background: "#171716"
@@ -112,7 +112,7 @@ components:
     typography: "{typography.log}"
 ---
 
-# Design System: RDR 2 Mod Manager
+# Design System: Satchel — RDR 2 Mod Manager
 
 ## Overview
 

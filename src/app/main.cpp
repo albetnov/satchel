@@ -2,6 +2,7 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QIcon>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
@@ -9,7 +10,8 @@
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
-    QCoreApplication::setApplicationName("RDR 2 Mod Manager");
+    QCoreApplication::setApplicationName("Satchel");
+    app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
     QCoreApplication::setOrganizationName("Rdr2ModManager");
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(

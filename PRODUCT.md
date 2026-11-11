@@ -1,4 +1,4 @@
-# RDR 2 Mod Manager
+# Satchel — RDR 2 Mod Manager
 
 <!-- impeccable:product-schema 1 -->
 
@@ -53,7 +53,7 @@ General mod installation, enabling/disabling, removal, and log clearing are outs
 
 ## Brand Commitments
 
-The product name is **RDR 2 Mod Manager**. The user selected an **RDR2-inspired desktop UI**: charcoal surfaces, restrained red accents, warm off-white text, and condensed headings, with familiar desktop controls and readable editors. No brand assets have been supplied. The main application's composition and interaction details live in its surface brief.
+The product name is **Satchel**; its descriptor is **RDR 2 Mod Manager**. The user selected an **RDR2-inspired desktop UI**: charcoal surfaces, restrained red accents, warm off-white text, and condensed headings, with familiar desktop controls and readable editors. The supplied satchel icon is the application brand asset. The main application's composition and interaction details live in its surface brief.
 
 ## Product Principles
 

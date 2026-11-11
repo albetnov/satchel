@@ -23,7 +23,7 @@ qt_add_qml_module(rdr2-mod-manager
     VERSION 1.0
     NO_IMPORT_SCAN
     QML_FILES src/app/Main.qml src/app/ActionButton.qml src/app/Theme.qml
-    RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf
+    RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2)
 include(cmake/DeveloperTools.cmake)

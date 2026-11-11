@@ -12,7 +12,7 @@ ApplicationWindow {
     height: 900
     minimumWidth: 760
     minimumHeight: 620
-    title: "RDR 2 Mod Manager — Visual preview"
+    title: "Satchel — RDR 2 Mod Manager"
     color: t.background
     font.family: "sans-serif"
     font.pixelSize: 13

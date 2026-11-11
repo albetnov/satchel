@@ -1,4 +1,4 @@
-# RDR 2 Mod Manager
+# Satchel — RDR 2 Mod Manager
 
 A Qt 6 Quick desktop application for Linux with Steam/Proton and Windows.
 
@@ -32,8 +32,8 @@ SDK and its matching compiler. Set `CMAKE_PREFIX_PATH` to the Qt kit if CMake
 cannot find it. Building on Linux does not produce a Windows executable.
 
 CMake writes intermediate files to `build/dev/` and the application executable
-to `bin/`, including multi-configuration builds. QML and the display font are
-embedded in the executable. Qt libraries, standard Qt QML modules, and platform
+to `bin/`, including multi-configuration builds. QML, the application icon,
+and the display font are embedded in the executable. Qt libraries, standard Qt QML modules, and platform
 plugins remain dynamically provided by the host Qt installation. This is not a
 fully self-contained deployment package.
 
