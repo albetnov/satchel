@@ -12,11 +12,11 @@ Use C++20 with Qt 6 Quick and QML. Compile the application as one executable int
 
 Run `mise install`, then `mise run build` or `mise run run`. Alternatively, use `cmake --preset dev` and `cmake --build --preset dev`. The executable is `bin/rdr2-mod-manager` (`.exe` on Windows). Qt 6.8+ and a compatible system compiler are required separately.
 
-When adding the build system, document exact commands for dependency setup, local builds, application launch, and tests in `README.md`. Include required toolchain and framework versions. Keep generated build output in a dedicated directory such as `build/`, and exclude it from version control.
+Use `mise run check` before submitting changes: it builds, runs clang-tidy and qmllint, and checks formatting without editing source. `mise run lint:cpp` and `mise run lint:qml` run individual linters; `mise run capture` generates review screenshots. Keep task documentation in `README.md` current. CMake helper scripts live in `cmake/`.
 
 ## Coding Style & Naming Conventions
 
-Use four spaces, PascalCase types/QML files, and camelCase functions/properties. Format C++ using `.clang-format`; use Qt's `qmlformat` for QML. Reuse `Theme.qml` and `ActionButton.qml` for consistent colors and control states.
+Use four spaces, PascalCase types/QML files, and camelCase functions/properties. Apply formatting with `mise run format`; check it with `mise run format:check`. Follow `.clang-format` and `.clang-tidy`, and keep authored C++ in `APP_CPP_SOURCES` for analysis. Deprecated API use fails compilation. Reuse `Theme.qml` and `ActionButton.qml` for visual consistency.
 
 ## Testing Guidelines
 

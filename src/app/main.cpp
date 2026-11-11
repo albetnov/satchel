@@ -26,7 +26,7 @@ int main(int argc, char* argv[]) {
     const QStringList args = app.arguments();
     const auto captureIndex = args.indexOf("--capture");
     if (captureIndex >= 0 && captureIndex + 1 < args.size()) {
-        const QString directory = args.at(captureIndex + 1);
+        const QString& directory = args.at(captureIndex + 1);
         QDir().mkpath(directory);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         window->resize(1440, 900);

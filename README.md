@@ -43,6 +43,42 @@ On a CachyOS/Arch machine missing development dependencies:
 sudo pacman -Syu --needed base-devel qt6-base qt6-declarative qt6-wayland
 ```
 
+## Development tasks
+
+Mise is the command entry point; CMake and Ninja handle compilation. Run
+`mise tasks` to discover the commands.
+
+| Command | Purpose |
+| --- | --- |
+| `mise run configure` | Generate the development build and compilation database. |
+| `mise run build` | Configure and compile the executable into `bin/`. |
+| `mise run run` | Build and launch the app using the platform's executable path. |
+| `mise run lint:cpp` | Build, then analyze application C++ with clang-tidy. |
+| `mise run lint:qml` | Build, then check QML types, bindings, and deprecated features. |
+| `mise run lint` | Run both linters in sequence. |
+| `mise run format` | Rewrite application C++ and QML using their formatters. |
+| `mise run format:check` | Report formatting differences without changing source. |
+| `mise run check` | Build, run both linters, and check formatting. |
+| `mise run capture` | Build and capture the sample screens with an offscreen renderer. |
+
+Use `mise run check` before submitting changes. It stops on failures and does
+not reformat source. These are build and static checks, not a substitute for
+behavioral tests. Aggregate tasks execute checks sequentially so multiple Ninja
+processes do not compete over the same build directory.
+
+Clang-tidy and clang-format must be available on `PATH`; qmlformat comes from
+the detected Qt SDK. They are host dependencies, not downloaded by these tasks.
+On CachyOS/Arch, install the `clang` package if the Clang tools are missing.
+Qt locates its own formatter, so `/usr/lib/qt6/bin` need not be on `PATH`.
+
+The application enables compiler warnings and treats deprecated API use as a
+build error. `.clang-tidy` enables analyzer, bug-prone, performance, and selected
+modernization checks, with reported findings treated as errors. Only authored
+C++ listed in `APP_CPP_SOURCES` is analyzed; generated Qt sources stay excluded.
+Formatting covers `.cpp`, `.h`, `.hpp`, and `.qml` files recursively under `src/`.
+The GCC compilation database is retained; an analysis-only copy omits the
+Qt kit's GCC-only `-mno-direct-extern-access` flag when running Clang.
+
 ## Review the shell
 
 - Search and filter the sample mod inventory, then select a mod.
@@ -56,8 +92,7 @@ sudo pacman -Syu --needed base-devel qt6-base qt6-declarative qt6-wayland
 Generate deterministic render captures without a running desktop session:
 
 ```sh
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-  ./bin/rdr2-mod-manager --capture .impeccable/review
+mise run capture
 ```
 
 Captures cover configuration, logs, dependencies, overview, compact layout,
@@ -71,8 +106,8 @@ preview shell and in-memory fixtures. `Theme.qml` holds shared visual tokens;
 `ActionButton.qml` holds button states. `assets/fonts/` includes the embedded
 Fira Sans Condensed font and its SIL Open Font License.
 
-Use four-space indentation. Format C++ with `clang-format -i src/app/main.cpp`
-and QML with `qmlformat -i src/app/*.qml` (on Arch: `/usr/lib/qt6/bin/qmlformat`).
-After configuring, lint QML with `cmake --build build/dev --target all_qmllint`.
+Use four-space indentation. Run `mise run format` to apply formatting and
+`mise run check` to validate changes. The underlying CMake targets remain
+available for development environments without mise.
 See `PRODUCT.md`, `DESIGN.md`, and `.impeccable/surfaces/main-application.md`
 for product and visual guidance. Build/output requirements live in `AGENTS.md`.

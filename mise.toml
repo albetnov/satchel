@@ -3,12 +3,48 @@ cmake = "4.4.5"
 ninja = "1.13.2"
 
 [tasks.configure]
+description = "Configure the desktop development build"
 run = "cmake --preset dev"
 
 [tasks.build]
+description = "Build the application into bin/"
 depends = ["configure"]
 run = "cmake --build --preset dev"
 
 [tasks.run]
+description = "Build and launch the application"
 depends = ["build"]
-run = "./bin/rdr2-mod-manager"
+run = "cmake --build --preset dev --target run-app"
+
+[tasks."lint:cpp"]
+description = "Analyze application C++ with clang-tidy"
+depends = ["build"]
+run = "cmake --build --preset dev --target lint-cpp"
+
+[tasks."lint:qml"]
+description = "Check QML types, bindings, and deprecated features"
+depends = ["build"]
+run = "cmake --build --preset dev --target all_qmllint"
+
+[tasks.lint]
+description = "Run C++ and QML lint checks in sequence"
+run = [{ task = "lint:cpp" }, { task = "lint:qml" }]
+
+[tasks.format]
+description = "Format application C++ and QML in place"
+depends = ["configure"]
+run = "cmake --build --preset dev --target format"
+
+[tasks."format:check"]
+description = "Check C++ and QML formatting without editing files"
+depends = ["configure"]
+run = "cmake --build --preset dev --target format-check"
+
+[tasks.check]
+description = "Build, lint, and check formatting without editing source"
+run = [{ task = "lint" }, { task = "format:check" }]
+
+[tasks.capture]
+description = "Capture sample-data screens using the offscreen software renderer"
+depends = ["build"]
+run = "cmake --build --preset dev --target capture"
