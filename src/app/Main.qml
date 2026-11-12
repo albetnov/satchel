@@ -36,9 +36,7 @@ ApplicationWindow {
     property int typeFilter: 0
     property bool compactDetail: false
     readonly property bool compact: width < 1120
-    property bool dirty: false
     property bool rawMode: false
-    property string iniText: sampleIni()
     property string gamePath: ""
     property bool gameFolderSelected: false
     property bool changingGameFolder: false
@@ -88,6 +86,10 @@ ApplicationWindow {
     function rescanAll() {
         if (!gameFolderSelected)
             return;
+        if (modFileController.iniDirty) {
+            flash("Save or revert configuration changes before rescanning.");
+            return;
+        }
         dependencyController.scanAsync(gamePath);
         modController.scanAsync(gamePath);
     }
@@ -96,7 +98,7 @@ ApplicationWindow {
             compactDetail = true;
             return;
         }
-        if (dirty && index !== selectedIndex) {
+        if (modFileController.iniDirty && index !== selectedIndex) {
             pendingSelection = index;
             discardDialog.open();
             return;
@@ -104,29 +106,30 @@ ApplicationWindow {
         selectedIndex = index;
         compactDetail = true;
         rawMode = false;
+        inventoryPage.loadSelectedFiles();
+    }
+    function finishPendingSelection(saveChanges) {
+        if (saveChanges && !modFileController.saveIni())
+            return;
+        if (!saveChanges)
+            modFileController.revertIni();
+        discardDialog.close();
+        selectedIndex = pendingSelection;
+        compactDetail = true;
+        rawMode = false;
+        inventoryPage.loadSelectedFiles();
     }
     function matches(mod) {
         return (mod.name + " " + mod.stem).toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0 && (typeFilter === 0 || mod.type === (typeFilter === 1 ? "ASI" : "LML"));
-    }
-    function sampleIni() {
-        return "; Sample configuration — visual preview only\n; No game files are read or written\n\n[General]\nEnabled=true\nShowHints=false\n\n[World]\nEncounterDensity=1.0\nDayLength=1.5\n";
-    }
-    // Only the four fictional fixture fields are modeled; this is not a production INI parser.
-    function setSampleValue(key, value) {
-        const expression = new RegExp("^(" + key + "\\s*=\\s*).*$", "m");
-        iniText = iniText.replace(expression, function (match, prefix) {
-            return prefix + value;
-        });
-        dirty = true;
     }
     Connections {
         target: modController
         function onScanResultChanged() {
             if (root.selectedIndex >= root.mods.length)
                 root.selectedIndex = Math.max(0, root.mods.length - 1);
+            inventoryPage.loadSelectedFiles();
         }
     }
-    onSelectedIndexChanged: inventoryPage.resetSettings()
     Timer {
         id: noticeTimer
         interval: 4500
@@ -145,15 +148,40 @@ ApplicationWindow {
         objectName: "discardDialog"
         anchors.centerIn: parent
         modal: true
-        title: "Discard sample changes?"
-        standardButtons: Dialog.Discard | Dialog.Cancel
-        onDiscarded: {
-            root.dirty = false;
-            root.selectMod(root.pendingSelection);
-        }
-        Label {
-            text: "Your unsaved sample settings will be reset."
-            color: t.text
+        title: "Unsaved configuration changes"
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: "Save changes to " + modFileController.iniPath + " before switching mods?"
+                color: t.text
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Label {
+                visible: !!modFileController.iniError
+                text: modFileController.iniError
+                color: t.gold
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                ActionButton {
+                    text: "Cancel"
+                    quiet: true
+                    onClicked: discardDialog.close()
+                }
+                ActionButton {
+                    text: "Discard"
+                    onClicked: root.finishPendingSelection(false)
+                }
+                ActionButton {
+                    text: "Save"
+                    primary: true
+                    onClicked: root.finishPendingSelection(true)
+                }
+            }
         }
     }
     component Heading: Text {
@@ -310,7 +338,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         text: "Change folder"
-                        enabled: !dependencyController.scanning && !modController.scanning
+                        enabled: !dependencyController.scanning && !modController.scanning && !modFileController.iniDirty
                         onClicked: {
                             root.setupPath = root.gamePath;
                             root.detectedGamePath = "";
@@ -327,7 +355,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             text: dependencyController.scanning || modController.scanning ? "Rescanning…" : "Rescan"
                             quiet: true
-                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning
+                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modFileController.iniDirty
                             Accessible.name: dependencyController.scanning || modController.scanning ? "Rescanning mods and dependencies" : "Rescan mods and dependencies"
                             onClicked: {
                                 root.rescanAll();

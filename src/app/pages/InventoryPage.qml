@@ -10,34 +10,10 @@ Item {
     required property var theme
     readonly property bool compact: page.host.compact
 
-    function resetSettings() {
-        encounterField.text = "1.0";
-        dayField.text = "1.5";
-        gameplaySwitch.checked = true;
-        hintsSwitch.checked = false;
-        page.host.iniText = page.host.sampleIni();
-        page.host.dirty = false;
-    }
-    function switchEditorMode() {
-        if (page.host.dirty) {
-            page.host.flash("Save or revert sample changes before switching editor views.");
-            return;
-        }
-        if (page.host.rawMode) {
-            const enabled = page.host.iniText.match(/^Enabled\s*=\s*(true|false)\s*$/m);
-            const hints = page.host.iniText.match(/^ShowHints\s*=\s*(true|false)\s*$/m);
-            const density = page.host.iniText.match(/^EncounterDensity\s*=\s*([^\r\n]+)$/m);
-            const day = page.host.iniText.match(/^DayLength\s*=\s*([^\r\n]+)$/m);
-            if (!enabled || !hints || !density || !day) {
-                page.host.flash("This sample form needs its four original settings. Keep raw view, or Revert to reset.");
-                return;
-            }
-            gameplaySwitch.checked = enabled[1] === "true";
-            hintsSwitch.checked = hints[1] === "true";
-            encounterField.text = density[1].trim();
-            dayField.text = day[1].trim();
-        }
-        page.host.rawMode = !page.host.rawMode;
+    function loadSelectedFiles() {
+        const mod = page.host.selectedMod;
+        modFileController.loadIni(page.host.gamePath, mod.key ? (mod.iniPath || "") : "");
+        modFileController.loadLog(page.host.gamePath, mod.key ? (mod.logPath || "") : "");
     }
     function associatedRows() {
         const mod = page.host.selectedMod;
@@ -108,64 +84,6 @@ Item {
             color: parent.ink
             font.pixelSize: 11
             font.weight: Font.DemiBold
-        }
-    }
-    component Toggle: Switch {
-        id: toggle
-        implicitWidth: 52
-        implicitHeight: 36
-        indicator: Rectangle {
-            x: 0
-            y: (parent.height - height) / 2
-            width: 46
-            height: 24
-            radius: 12
-            color: toggle.checked ? page.theme.red : page.theme.line
-            border.color: toggle.visualFocus ? page.theme.gold : "transparent"
-            border.width: toggle.visualFocus ? 2 : 0
-            Rectangle {
-                x: toggle.checked ? 25 : 3
-                y: 3
-                width: 18
-                height: 18
-                radius: 9
-                color: page.theme.text
-                Behavior on x {
-                    NumberAnimation {
-                        duration: 140
-                        easing.type: Easing.OutCubic
-                    }
-                }
-            }
-        }
-    }
-    component SettingRow: RowLayout {
-        id: settingRow
-        property string label
-        property string detail
-        default property alias settingControl: settingSlot.data
-        spacing: 20
-        Layout.fillWidth: true
-        implicitHeight: 76
-        Layout.minimumHeight: 76
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 5
-            Label {
-                text: settingRow.label
-                color: page.theme.text
-                font.pixelSize: 14
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-            }
-            Caption {
-                text: settingRow.detail
-                Layout.fillWidth: true
-            }
-        }
-        RowLayout {
-            id: settingSlot
-            Layout.alignment: Qt.AlignVCenter
         }
     }
 
@@ -507,6 +425,7 @@ Item {
                                 }
                                 ActionButton {
                                     visible: fileRow.modelData.kind === "ini" || fileRow.modelData.kind === "log"
+                                    enabled: !modFileController.iniDirty
                                     text: fileRow.modelData.source === "manual" ? "Reset" : "Change"
                                     onClicked: {
                                         if (fileRow.modelData.source === "manual")
@@ -537,6 +456,7 @@ Item {
                             ActionButton {
                                 text: "Associate INI"
                                 visible: !page.host.selectedMod.iniPath
+                                enabled: !modFileController.iniDirty
                                 onClicked: {
                                     associationDialog.associationKind = "ini";
                                     associationDialog.associationCandidates = modController.candidateFiles.filter(file => file.kind === "ini");
@@ -546,6 +466,7 @@ Item {
                             ActionButton {
                                 text: "Associate log"
                                 visible: !page.host.selectedMod.logPath
+                                enabled: !modFileController.iniDirty
                                 onClicked: {
                                     associationDialog.associationKind = "log";
                                     associationDialog.associationCandidates = modController.candidateFiles.filter(file => file.kind === "log");
@@ -558,7 +479,6 @@ Item {
                 ColumnLayout {
                     spacing: 0
                     RowLayout {
-                        visible: page.host.selectedMod.ini
                         Layout.fillWidth: true
                         Layout.margins: page.host.compact ? 24 : 32
                         spacing: 12
@@ -566,7 +486,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: 5
                             Text {
-                                text: page.host.selectedMod.stem + ".ini"
+                                text: modFileController.iniPath || "No INI file associated"
                                 color: page.theme.text
                                 font.pixelSize: 12
                                 font.family: page.theme.mono
@@ -574,151 +494,152 @@ Item {
                                 Layout.fillWidth: true
                             }
                             Caption {
-                                text: page.host.dirty ? "Unsaved sample changes" : "Configuration · sample values"
-                                color: page.host.dirty ? page.theme.gold : page.theme.muted
+                                text: modFileController.iniError || (modFileController.iniDirty ? "Unsaved changes" : "Changes are saved explicitly")
+                                color: modFileController.iniError ? page.theme.gold : modFileController.iniDirty ? page.theme.gold : page.theme.muted
                             }
                         }
                         ActionButton {
                             objectName: "editorMode"
                             text: page.host.rawMode ? "Form view" : "Raw text"
-                            onClicked: page.switchEditorMode()
+                            visible: !!modFileController.iniPath && !modFileController.iniError
+                            onClicked: page.host.rawMode = !page.host.rawMode
+                        }
+                        ActionButton {
+                            text: "Reload"
+                            visible: !!modFileController.iniError && !!modFileController.iniPath
+                            onClicked: modFileController.reloadIni()
                         }
                     }
                     ScrollView {
+                        visible: !!modFileController.iniPath && !modFileController.iniError && !page.host.rawMode
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
                         contentWidth: availableWidth
-                        visible: page.host.selectedMod.ini && !page.host.rawMode
                         ColumnLayout {
                             width: parent.width
                             spacing: 0
-                            Heading {
-                                text: "General"
-                                font.pixelSize: 23
-                                Layout.leftMargin: 32
-                                Layout.bottomMargin: 8
-                            }
-                            SettingRow {
-                                Layout.leftMargin: 32
-                                Layout.rightMargin: 32
-                                label: "Enable mod"
-                                detail: "Apply this mod's gameplay adjustments."
-                                Toggle {
-                                    id: gameplaySwitch
-                                    checked: true
-                                    onToggled: page.host.setSampleValue("Enabled", checked)
-                                    Accessible.name: "Enable sample mod"
-                                }
-                            }
-                            SettingRow {
-                                Layout.leftMargin: 32
-                                Layout.rightMargin: 32
-                                label: "Show in-game hints"
-                                detail: "Display contextual help during gameplay."
-                                Toggle {
-                                    id: hintsSwitch
-                                    onToggled: page.host.setSampleValue("ShowHints", checked)
-                                    Accessible.name: "Show sample in-game hints"
-                                }
-                            }
-                            Rule {
-                                Layout.leftMargin: 32
-                                Layout.rightMargin: 32
-                                Layout.topMargin: 12
-                                Layout.bottomMargin: 24
-                            }
-                            Heading {
-                                text: "World"
-                                font.pixelSize: 23
-                                Layout.leftMargin: 32
-                                Layout.bottomMargin: 8
-                            }
-                            SettingRow {
-                                Layout.leftMargin: 32
-                                Layout.rightMargin: 32
-                                label: "Encounter density"
-                                detail: "Multiplier for ambient encounters. Default: 1.0"
-                                Field {
-                                    id: encounterField
-                                    objectName: "encounterField"
-                                    text: "1.0"
-                                    Layout.preferredWidth: 86
-                                    horizontalAlignment: Text.AlignRight
-                                    onTextEdited: page.host.setSampleValue("EncounterDensity", text)
-                                    Accessible.name: "Sample encounter density"
-                                }
-                            }
-                            SettingRow {
-                                Layout.leftMargin: 32
-                                Layout.rightMargin: 32
-                                label: "Day length"
-                                detail: "Multiplier for daylight duration. Default: 1.5"
-                                Field {
-                                    id: dayField
-                                    objectName: "dayField"
-                                    text: "1.5"
-                                    Layout.preferredWidth: 86
-                                    horizontalAlignment: Text.AlignRight
-                                    onTextEdited: page.host.setSampleValue("DayLength", text)
-                                    Accessible.name: "Sample day length"
+                            Repeater {
+                                model: modFileController.iniSections
+                                delegate: ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 12
+                                    Heading {
+                                        text: modelData.name
+                                        font.pixelSize: 23
+                                        Layout.leftMargin: 32
+                                        Layout.rightMargin: 32
+                                        Layout.bottomMargin: 8
+                                    }
+                                    Repeater {
+                                        model: modelData.entries
+                                        delegate: RowLayout {
+                                            id: entryRow
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 32
+                                            Layout.rightMargin: 32
+                                            Layout.bottomMargin: 10
+                                            spacing: 0
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 20
+                                                    Label {
+                                                        text: entryRow.modelData.key
+                                                        color: page.theme.text
+                                                        font.pixelSize: 14
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Field {
+                                                        text: entryRow.modelData.value
+                                                        Layout.preferredWidth: Math.min(260, Math.max(120, parent.width * 0.36))
+                                                        onEditingFinished: modFileController.setIniValue(entryRow.modelData.lineIndex, text)
+                                                        Accessible.name: entryRow.modelData.key + " value"
+                                                    }
+                                                }
+                                                Text {
+                                                    visible: entryRow.modelData.comment.length > 0
+                                                    text: entryRow.modelData.comment
+                                                    color: page.theme.muted
+                                                    font.family: page.theme.mono
+                                                    font.pixelSize: 12
+                                                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                                    Layout.fillWidth: true
+                                                    Accessible.name: entryRow.modelData.key + " inline comment"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rule {
+                                        Layout.leftMargin: 32
+                                        Layout.rightMargin: 32
+                                        Layout.topMargin: 8
+                                        Layout.bottomMargin: 12
+                                    }
                                 }
                             }
                             Caption {
-                                text: "Settings and descriptions are fictional. Real INI schemas will be handled in a later pass."
+                                text: "Comments and unrecognized lines are preserved when you edit a value."
+                                Layout.leftMargin: 32
+                                Layout.rightMargin: 32
+                                Layout.bottomMargin: 24
                                 Layout.fillWidth: true
-                                Layout.margins: 32
-                                lineHeight: 1.5
                             }
                         }
                     }
                     ScrollView {
-                        visible: page.host.selectedMod.ini && page.host.rawMode
+                        visible: !!modFileController.iniPath && !modFileController.iniError && page.host.rawMode
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.leftMargin: 32
                         Layout.rightMargin: 32
+                        clip: true
+                        contentWidth: availableWidth
                         TextArea {
                             id: rawEditor
                             objectName: "rawEditor"
-                            text: page.host.iniText
+                            text: modFileController.iniText
                             color: page.theme.text
                             font.family: page.theme.mono
                             font.pixelSize: 13
                             selectByMouse: true
-                            onTextChanged: if (activeFocus) {
-                                page.host.iniText = text;
-                                page.host.dirty = true;
-                            }
+                            wrapMode: TextEdit.NoWrap
+                            width: parent.width
+                            height: Math.max(parent.height, implicitHeight)
+                            onTextChanged: if (activeFocus)
+                                modFileController.setIniText(text)
                             background: Rectangle {
                                 color: page.theme.field
                             }
-                            Accessible.name: "Raw sample INI configuration"
+                            Accessible.name: "Raw INI configuration"
                         }
                     }
                     ColumnLayout {
-                        visible: !page.host.selectedMod.ini
+                        visible: !modFileController.iniPath && !modFileController.iniError
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.margins: 32
                         spacing: 12
                         Heading {
-                            text: "No configuration matched"
+                            text: "No configuration associated"
                             font.pixelSize: 24
                             Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
                         }
                         Caption {
-                            text: "No INI file shares this mod's filename in the sample inventory. A filename mismatch does not mean the mod has no settings."
+                            text: "Use Overview to choose a scanned INI file. Filename matches are suggestions, not verified ownership."
                             Layout.fillWidth: true
-                            lineHeight: 1.5
                         }
                         Item {
                             Layout.fillHeight: true
                         }
                     }
                     Rectangle {
-                        visible: page.host.selectedMod.ini
+                        visible: !!modFileController.iniPath
                         Layout.fillWidth: true
                         implicitHeight: 76
                         color: page.theme.panel
@@ -728,79 +649,113 @@ Item {
                             anchors.rightMargin: 32
                             spacing: 10
                             Caption {
-                                text: page.host.dirty ? "Sample changes pending" : "No unsaved changes"
+                                text: modFileController.iniDirty ? "Unsaved changes" : "No unsaved changes"
                                 Layout.fillWidth: true
                             }
                             ActionButton {
                                 objectName: "revertChanges"
                                 text: "Revert"
-                                enabled: page.host.dirty
-                                onClicked: page.resetSettings()
+                                enabled: modFileController.iniDirty
+                                onClicked: modFileController.revertIni()
                             }
                             ActionButton {
                                 objectName: "saveChanges"
                                 text: "Save changes"
                                 primary: true
-                                enabled: page.host.dirty
-                                onClicked: {
-                                    page.host.dirty = false;
-                                    page.host.flash("Sample changes accepted for this view. Nothing was written to disk.");
-                                }
+                                enabled: modFileController.iniDirty && !modFileController.iniError
+                                onClicked: modFileController.saveIni()
                             }
                         }
                     }
                 }
                 Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 32
-                        spacing: 16
+                        anchors.margins: page.host.compact ? 24 : 32
+                        spacing: 12
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: 12
                             Text {
-                                text: page.host.selectedMod.log ? page.host.selectedMod.stem + ".log" : "No log matched"
+                                text: modFileController.logPath || "No log file associated"
                                 color: page.theme.text
                                 font.family: page.theme.mono
                                 font.pixelSize: 13
                                 Layout.fillWidth: true
                                 elide: Text.ElideMiddle
                             }
-                            CheckBox {
-                                id: wrapLogs
-                                text: "Wrap lines"
-                                checked: true
+                            ActionButton {
+                                text: "Open original"
+                                visible: !!modFileController.logPath && !modFileController.logError
+                                onClicked: modFileController.openLogExternally()
                             }
+                        }
+                        Label {
+                            visible: modFileController.logTruncated
+                            text: "Showing the last 1 MiB of this log. Open the original to view the full file."
+                            color: page.theme.gold
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        Label {
+                            visible: !!modFileController.logError
+                            text: modFileController.logError
+                            color: page.theme.gold
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
                         }
                         Field {
                             id: logSearch
                             objectName: "logSearch"
-                            visible: page.host.selectedMod.log
+                            visible: !!modFileController.logPath && !modFileController.logError
                             Layout.fillWidth: true
-                            placeholderText: "Find in sample log…"
-                            Accessible.name: "Search sample log"
+                            placeholderText: "Find in log…"
+                            Accessible.name: "Search log file"
                         }
                         ScrollView {
+                            visible: !!modFileController.logPath && !modFileController.logError
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
+                            contentWidth: availableWidth
                             TextArea {
                                 readOnly: true
                                 selectByMouse: true
                                 color: page.theme.muted
                                 font.family: page.theme.mono
                                 font.pixelSize: 12
-                                wrapMode: wrapLogs.checked ? TextEdit.Wrap : TextEdit.NoWrap
-                                text: !page.host.selectedMod.log ? "No matching log file in the sample inventory.\nA mod may use another log filename or not create logs." : ["[10:24:01] [INFO] Sample log — visual preview", "[10:24:01] [INFO] Initializing " + page.host.selectedMod.name, "[10:24:01] [INFO] Configuration loaded", "[10:24:01] [INFO] Enabled = true", "[10:24:01] [INFO] EncounterDensity = 1.0", "[10:24:01] [INFO] DayLength = 1.5", "[10:24:02] [WARN] Illustrative warning entry", "[10:24:02] [INFO] Initialization complete", "", "This is fictional output. No running game is connected."].filter(line => line.toLowerCase().indexOf(logSearch.text.toLowerCase()) >= 0).join("\n") || "No matching log lines."
+                                wrapMode: TextEdit.Wrap
+                                text: modFileController.logText.split("\n").filter(line => line.toLowerCase().includes(logSearch.text.toLowerCase())).join("\n")
                                 background: Rectangle {
                                     color: page.theme.rail
                                     radius: 3
                                 }
                                 padding: 18
-                                Accessible.name: "Read-only sample log"
+                                Accessible.name: "Read-only log contents"
+                            }
+                        }
+                        ColumnLayout {
+                            visible: !modFileController.logPath && !modFileController.logError
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 12
+                            Heading {
+                                text: "No log associated"
+                                font.pixelSize: 24
+                            }
+                            Caption {
+                                text: "Use Overview to choose a scanned log file. Logs are read-only in Satchel."
+                                Layout.fillWidth: true
+                            }
+                            Item {
+                                Layout.fillHeight: true
                             }
                         }
                         Caption {
-                            text: "Read-only sample · no live file connection"
+                            visible: !!modFileController.logPath && !modFileController.logError
+                            text: "Read-only · " + modFileController.logPath
                         }
                     }
                 }

@@ -1,5 +1,17 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
 
+qt_add_executable(ini-parser-tests
+    IniParserTests.cpp
+    ../src/app/ini/IniParser.cpp
+    ../src/app/ini/IniParser.h
+)
+target_link_libraries(ini-parser-tests PRIVATE Qt6::Test)
+target_compile_definitions(ini-parser-tests PRIVATE
+    INI_TEST_FIXTURE="${CMAKE_SOURCE_DIR}/test_example.ini"
+    INI_TEST_DOT="${CMAKE_BINARY_DIR}/test_example.ini.ast.dot"
+)
+add_test(NAME ini-parser-tests COMMAND ini-parser-tests)
+
 qt_add_executable(file-transaction-tests
     FileTransactionTests.cpp
     ../src/app/dependencies/FileTransaction.cpp

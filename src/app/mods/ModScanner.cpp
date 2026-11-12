@@ -47,6 +47,8 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
     const QFileInfoList rootFiles =
         root.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo& file : rootFiles) {
+        if (file.isSymLink())
+            continue;
         const QString suffix = file.suffix().toCaseFolded();
         if (suffix != "ini" && suffix != "log")
             continue;
@@ -69,7 +71,7 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
     }
 
     for (const QFileInfo& file : rootFiles) {
-        if (file.suffix().compare("asi", Qt::CaseInsensitive) != 0 ||
+        if (file.isSymLink() || file.suffix().compare("asi", Qt::CaseInsensitive) != 0 ||
             file.fileName().compare("vfs.asi", Qt::CaseInsensitive) == 0)
             continue;
         mods.append(
@@ -80,6 +82,8 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
     const QFileInfoList lmlFolders =
         lmlDir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo& folder : lmlFolders) {
+        if (folder.isSymLink())
+            continue;
         const QString relativePath = QStringLiteral("lml/") + folder.fileName();
         mods.append(makeMod("LML", relativePath, folder.fileName(), configsByStem, logsByStem));
     }

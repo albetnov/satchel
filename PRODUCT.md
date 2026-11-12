@@ -4,13 +4,13 @@
 
 ## Platform
 
-Native desktop application for Linux with Steam/Proton and Windows. The skill's web/iOS/Android platform categories do not describe this product; preserve the desktop target.
+Adaptive cross-platform native desktop application for Linux with Steam/Proton and Windows, using an RDR2-inspired charcoal, warm off-white, and restrained red visual language.
 
 ## Stack
 
 - C++20 with Qt 6 Quick and QML.
 - Mise for development tools where practical; document required system dependencies.
-- The inventory detects root-level ASI plugins and immediate mod folders under `lml/`, with ASI entries listed first. Mod scan results and user-selected file associations are cached in QSettings. INI/log editing and reading remain sample previews and do not access those files.
+- The inventory detects root-level ASI plugins and immediate mod folders under `lml/`, with ASI entries listed first. Mod scan results and user-selected file associations are cached in QSettings. Associated INI files can be edited and saved explicitly; associated logs are read-only and bounded in the viewer.
 
 ## Users
 
@@ -33,15 +33,15 @@ Provide a GUI for inspecting an RDR 2 mod installation and installing built-in m
 
 - Prioritize a mod inventory rather than a flat file browser. Selecting a mod opens a folder-like workspace for its associated files.
 - Detect root-level ASI plugins and immediate directories under `lml/`, with ASI entries first. Infer `.ini` / `.log` links only when the base filename has one unambiguous match; let users select another scanned root-level `.ini` or `.log` file and persist the choice.
-- Provide a sectioned INI editor with labeled fields and raw-text access, plus a log viewer, inside the selected mod's workspace. Preserve comments and unknown settings. Files are reached through their mod rather than being the primary navigation entries.
+- Provide a sectioned INI editor with labeled fields and raw-text access, plus a log viewer, inside the selected mod's workspace. The form recognizes only `[group]` headers and `key=value` lines inside a group; comments and other syntax stay intact in raw text and are omitted from the form. Files are reached through their mod rather than being the primary navigation entries.
 - Provide built-in automatic installation workflows for OptiScaler via ASI, ScriptHook V2, and LML.
 - Clearly distinguish detected files and dependencies from installation actions and their results.
 
-These are planned capabilities, not claims of existing implementation or verified compatibility.
+File detection, associations, INI editing, and log viewing are implemented. Their presence does not establish that a mod or dependency works in game.
 
 ### Later scope
 
-General mod installation, enabling/disabling, removal, log clearing, and live INI/log editing remain outside the initial milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
+General mod installation, enabling/disabling, removal, and log clearing remain outside the initial milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
 
 ### Open decisions
 
@@ -49,7 +49,7 @@ General mod installation, enabling/disabling, removal, log clearing, and live IN
 - Platform-specific compatibility, Proton prefix handling, and dependency requirements.
 - Handling existing installations, conflicting files, backups, rollback, and partial installation failures.
 - Association rules beyond exact base-name matching, and treatment of orphaned files and shared configuration files.
-- Exact INI parsing and save behavior, including round-trip formatting and handling external changes.
+- Additional INI dialects and encoding behavior beyond UTF-8, and behavior for files larger than the editor limit.
 
 ## Brand Commitments
 
@@ -65,4 +65,4 @@ The product name is **Satchel**; its descriptor is **RDR 2 Mod Manager**. The us
 
 ## Evidence on Hand
 
-The scope and stack are confirmed by the user. Dependency installations are implemented; ASI/LML detection and cached file associations are implemented as inferred path inspection. No runtime compatibility or successful game loading has been verified.
+The scope and stack are confirmed by the user. Dependency installations, ASI/LML detection, cached file associations, explicit INI editing, and read-only log viewing are implemented. No runtime compatibility or successful game loading has been verified.

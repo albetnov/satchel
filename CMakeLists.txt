@@ -37,6 +37,10 @@ set(APP_CPP_SOURCES
     src/app/mods/ModController.h
     src/app/mods/ModScanner.cpp
     src/app/mods/ModScanner.h
+    src/app/ini/IniParser.cpp
+    src/app/ini/IniParser.h
+    src/app/mods/ModFileController.cpp
+    src/app/mods/ModFileController.h
 )
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
 if(MSVC)

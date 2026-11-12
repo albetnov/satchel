@@ -4,8 +4,10 @@ A Qt 6 Quick desktop application for Linux with Steam/Proton and Windows.
 
 The inventory detects ASI plugins and LML folders in the selected game folder.
 Configuration and log associations are filename inferences and can be reassigned
-to another scanned root-level `.ini` or `.log` file. The configuration editor
-and log viewer remain fictional previews; they do not read or write those files.
+to another scanned root-level `.ini` or `.log` file. The UTF-8 INI editor accepts
+files up to 2 MiB, preserves unmodified lines, and writes only when **Save
+changes** is pressed. Logs are read-only; the viewer limits display to the last
+1 MiB and can open the original.
 The Dependencies page can fetch the latest OptiScaler release from GitHub,
 and install OptiScaler, ScriptHookRDR2.dll, and LML from selected archives. The
 ScriptHook and LML archives are obtained through their official pages. Existing
@@ -101,10 +103,14 @@ Qt kit's GCC-only `-mno-direct-extern-access` flag when running Clang.
 ## Review the shell
 
 - Search and filter detected ASI and LML entries, then select a mod.
-- Explore Overview, Configuration, and Logs. Some samples have no INI or log.
-- Edit sample values, Save or Revert, and switch between form and raw text.
-  Four fictional settings share one in-memory draft; this is not a general INI parser.
-  Selecting another mod resets the sample settings; unsaved changes require confirmation.
+- Explore Overview, Configuration, and Logs for detected mods.
+- Edit recognized INI settings in sectioned form or raw text, then Save or Revert. The form
+  recognizes only `[group]` headers and `key=value` lines inside a group; comment lines and
+  other syntax remain available in raw text and are omitted from the form.
+  Comments and unrecognized lines are preserved. External changes are detected
+  before saving, and unsaved edits require a choice before switching mods.
+- Search associated logs in the read-only viewer; large files show their last
+  1 MiB, with an action to open the full original.
 - Drag the inventory divider at wide sizes. Below 1120 px, use the list and Back navigation.
 - Review inferred INI/log links and use **Change** or **Associate** to select a scanned root-level file. **Reset** restores filename inference.
 - Open Dependencies to fetch the latest OptiScaler release or install downloaded
@@ -138,11 +144,13 @@ helpers; `src/app/dependencies/DependencyInstaller` coordinates installs on a wo
 exposing busy state and completion to QML. `DependencyController` owns dependency
 scan state, with `DependencyScanStore` persisting its cache. `src/app/Main.qml`
 contains first-run setup and the app shell; `src/app/pages/InventoryPage.qml`
-contains the detected inventory, inferred file links, and sample editor;
+contains the detected inventory, inferred file links, INI editor, and log viewer;
 `src/app/pages/DependenciesPage.qml` owns the dependency workflow UI. `Theme.qml`
 and `ActionButton.qml` hold shared visual styles.
 `src/app/mods/` detects ASI plugins and LML folders, infers file associations,
 and persists scan results and manual associations in `satchel.ini`.
+`ModFileController` loads associated INIs and logs, protects unsaved edits, and
+performs explicit atomic INI saves.
 `assets/fonts/` includes the embedded Fira Sans Condensed font and its SIL Open
 Font License.
 
