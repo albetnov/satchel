@@ -9,8 +9,9 @@
 #include <QTimer>
 #include <cstdio>
 
-#include "DependencyInstaller.h"
-#include "GameSetup.h"
+#include "dependencies/DependencyController.h"
+#include "dependencies/DependencyInstaller.h"
+#include "game/GameSetup.h"
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -20,11 +21,13 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
         ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
-    QQmlApplicationEngine engine;
     DependencyInstaller dependencyInstaller;
     GameSetup gameSetup;
+    DependencyController dependencyController(gameSetup.settingsFilePath());
+    QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
     engine.rootContext()->setContextProperty("gameSetup", &gameSetup);
+    engine.rootContext()->setContextProperty("dependencyController", &dependencyController);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

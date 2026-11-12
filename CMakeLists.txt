@@ -3,15 +3,33 @@ project(Rdr2ModManager VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent)
 find_package(LibArchive REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
 set(APP_CPP_SOURCES
     src/app/main.cpp
-    src/app/GameSetup.cpp
-    src/app/GameSetup.h
-    src/app/DependencyInstaller.cpp
+    src/app/game/AppSettings.cpp
+    src/app/game/AppSettings.h
+    src/app/game/GameLocator.cpp
+    src/app/game/GameLocator.h
+    src/app/game/GameSetup.cpp
+    src/app/game/GameSetup.h
+    src/app/dependencies/DependencyInstaller.cpp
+    src/app/dependencies/DependencyInstaller.h
+    src/app/dependencies/DependencyController.cpp
+    src/app/dependencies/DependencyController.h
+    src/app/dependencies/DependencyScanStore.cpp
+    src/app/dependencies/DependencyScanStore.h
+    src/app/dependencies/DependencyInstallPlan.h
+    src/app/dependencies/ArchiveExtractor.h
+    src/app/dependencies/FileTransaction.h
+    src/app/dependencies/OptiScalerReleaseDownloader.h
+    src/app/dependencies/PackageLayout.h
     src/app/dependencies/ArchiveExtractor.cpp
+    src/app/dependencies/DependencyScanResult.cpp
+    src/app/dependencies/DependencyScanResult.h
+    src/app/dependencies/DependencyScanner.cpp
+    src/app/dependencies/DependencyScanner.h
     src/app/dependencies/FileTransaction.cpp
     src/app/dependencies/OptiScalerReleaseDownloader.cpp
     src/app/dependencies/PackageLayout.cpp
@@ -37,7 +55,13 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/ActionButton.qml
         src/app/Theme.qml
         src/app/pages/DependenciesPage.qml
+        src/app/pages/InventoryPage.qml
     RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
 )
-target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network LibArchive::LibArchive)
+target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent LibArchive::LibArchive)
 include(cmake/DeveloperTools.cmake)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
