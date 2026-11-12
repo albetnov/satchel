@@ -120,7 +120,7 @@ components:
 
 The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.
 
-The inventory, configuration editor, and log viewer remain sample-data surfaces. The Dependencies page is operational: it fetches OptiScaler from GitHub and installs selected ScriptHook/LML archives into the chosen game folder with backups. Installation status is not a compatibility check. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar represent native controls for documentation and previews, not shipping application code.
+The inventory, configuration editor, and log viewer operate on the selected game folder; visual-review captures use fictional sample data. ASI and LML enabled states are surfaced in the inventory, where changes apply on the next game launch. The Dependencies page fetches OptiScaler from GitHub and installs selected ScriptHook/LML archives into the chosen game folder with backups. Installation status is not a compatibility check. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar represent native controls for documentation and previews, not shipping application code.
 
 **Key Characteristics:**
 
@@ -152,7 +152,7 @@ The palette is warm, low-gloss charcoal with a single red action accent. The fro
 - **Warm off-white** (`text`): primary content and control labels.
 - **Stone text** (`muted`): descriptions, metadata, and read-only logs.
 
-Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, and setup guidance. Sage (`green`) marks a dependency installed by Satchel in the current session. It is not a persistent or compatibility-verified state. These are functional status inks, not additional decorative accents.
+Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, setup guidance, and unknown mod state. Sage (`green`) marks enabled mods and a dependency installed by Satchel in the current session. Neither status proves compatibility or successful loading. These are functional status inks, not additional decorative accents.
 
 **The Status Has Words Rule.** Pair every state color with a readable label; filename inference, sample data, and install results must remain explicit.
 
@@ -194,11 +194,11 @@ The shared text field is selectable, uses the field surface, and has (12px) left
 
 ### Navigation and inventory
 
-The rail uses two text buttons, with selected ember backgrounds and semibold selected labels. Inventory rows are (88px) high with a mod name, type, and subtitle. Their selected surface follows the same ember treatment. Workspace tabs are (44px) high with a (2px) bright-red active underline and a one-pixel base rule. Keep text labels; color alone does not name the current location.
+The rail uses two text buttons, with selected ember backgrounds and semibold selected labels. Inventory rows are (88px) high with a mod name, type, subtitle, readable enabled state, and a per-row Enable/Disable action. Disabled and unlisted entries stay visible; unknown or unlisted LML state shows a short recovery action and cannot be toggled. Search, type, and state filters combine without removing disabled entries from the underlying inventory. Workspace tabs are (44px) high with a (2px) bright-red active underline and a one-pixel base rule. Keep text labels; color alone does not name the current location.
 
 ### Tags
 
-Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for sample identity, gold for inferred relationships, and sage for a dependency installed by Satchel in the current session. A tag reports information; it does not imply verified ownership or compatibility.
+Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for sample identity, gold for inferred relationships or unknown state, and sage for enabled mods or a dependency installed by Satchel in the current session. A tag reports information; it does not imply verified ownership or compatibility.
 
 ### Settings and switches
 
@@ -210,14 +210,15 @@ Logs use the log-pane token, selectable monospace text, search, and an explicit 
 
 ### Draft and feedback behavior
 
-The four fictional fields and raw sample text share one in-memory draft. Mode switches require Save or Revert while dirty; switching back to form checks the four fixture keys. This is a prototype safeguard, not a general INI round-trip guarantee. Mod changes offer a discard dialog when dirty. Save accepts the sample for this view, and Revert resets the fixture. Dependency installs are real file operations: the app backs up replaced files, rejects symlinked destination paths, and limits expanded archives to 2 GiB. Inline/footer notices identify sample behavior and install outcomes; they can be dismissed.
+The four sample fields and raw text share one in-memory draft during visual review. Mode switches require Save or Revert while dirty; switching back to form checks the four fixture keys. This is a prototype safeguard, not a general INI round-trip guarantee. Mod selection offers a discard dialog when dirty, and enable/disable actions are unavailable until the draft is saved or reverted. LML toggles update the matching enabled state in `lml/mods.xml` while retaining load order; ASI toggles append or remove `.disabled` from the plugin filename. Both apply on the next game launch. Dependency installs back up replaced files, reject symlinked destination paths, and limit expanded archives to 2 GiB. Inline/footer notices identify sample behavior and operation results; they can be dismissed.
 
 ## Do's and Don'ts
 
 ### Do:
 
 - Do use Theme.qml as the palette source and keep bundled headings distinct from readable controls.
-- Do label filename associations as inferred, sample data as fictional, and install status as session-only.
+- Do label filename associations as inferred, visual-review fixtures as fictional, and dependency install status as session-only.
+- Do pair mod state colors with readable Enabled, Disabled, Unlisted, or Unknown labels.
 - Do retain visible gold keyboard focus and text labels alongside status colors.
 - Do preserve the resizable desktop split and the compact Back-to-inventory route.
 - Do keep form and raw views on one sample draft; require Save or Revert before changing editor mode.
@@ -227,5 +228,5 @@ The four fictional fields and raw sample text share one in-memory draft. Mode sw
 - Don't introduce shadows, decorative weathering, or proprietary game artwork.
 - Don't use red as the only cue for a warning or selected state.
 - Don't turn dependency rows or settings into floating dashboard cards.
-- Don't present the sample inventory, editor, or log viewer as connected to live game files.
+- Don't present visual-review sample content as connected to live game files.
 - Don't present dependency installation as proof that the game loads or supports the installed tool.

@@ -28,6 +28,7 @@ class ModController final : public QObject {
 
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
+    Q_INVOKABLE bool setModEnabled(const QString& modKey, bool enabled);
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
     Q_INVOKABLE void clearAssociation(const QString& modKey, const QString& kind);
@@ -43,6 +44,7 @@ class ModController final : public QObject {
     void setScanning(bool scanning);
     void applyOverrides();
     void saveCache();
+    bool setLmlEnabled(const QString& relativePath, bool enabled);
 
     QString m_settingsFilePath;
     QString m_gamePath;

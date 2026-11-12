@@ -11,11 +11,15 @@ Item {
     readonly property bool compact: page.host.compact
     property string searchQuery: ""
     property int typeFilter: 0
+    property int stateFilter: 0
     property bool compactDetail: false
     property int activeTab: 1
 
     function matches(mod) {
-        return (mod.name + " " + mod.stem).toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0 && (typeFilter === 0 || mod.type === (typeFilter === 1 ? "ASI" : "LML"));
+        const textMatches = (mod.name + " " + mod.stem).toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
+        const typeMatches = typeFilter === 0 || mod.type === (typeFilter === 1 ? "ASI" : "LML");
+        const stateMatches = stateFilter === 0 || (stateFilter === 1 && mod.state === "enabled") || (stateFilter === 2 && mod.state === "disabled");
+        return textMatches && typeMatches && stateMatches;
     }
 
     function resetConfigurationMode() {
@@ -91,8 +95,26 @@ Item {
                             }
                         }
                     }
+                    RowLayout {
+                        spacing: 6
+                        Repeater {
+                            model: ["All", "Enabled", "Disabled"]
+                            ActionButton {
+                                required property int index
+                                required property string modelData
+                                text: modelData
+                                font.pixelSize: 11
+                                implicitHeight: 30
+                                leftPadding: 8
+                                rightPadding: 8
+                                primary: page.stateFilter === index
+                                onClicked: page.stateFilter = index
+                                Accessible.name: modelData + " mods filter"
+                            }
+                        }
+                    }
                     Caption {
-                        text: modController.error || (modController.scannedAt ? "Scanned " + modController.scannedAt + " · inferred entries" : "Mods have not been scanned yet.")
+                        text: modController.error || (modController.scannedAt ? "Scanned " + modController.scannedAt + " · changes apply next launch" : "Mods have not been scanned yet.")
                         color: modController.error ? page.theme.gold : page.theme.muted
                         Layout.fillWidth: true
                     }
@@ -113,10 +135,22 @@ Item {
                                 theme: page.theme
                                 selected: page.host.selectedMod.key === modelData.key
                                 shown: page.matches(modelData)
+                                toggleEnabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
                                 onActivated: modKey => {
                                     const modIndex = page.host.mods.findIndex(mod => mod.key === modKey);
                                     if (modIndex >= 0)
                                         page.host.selectMod(modIndex);
+                                }
+                                onToggleRequested: (modKey, enabled) => {
+                                    const mod = page.host.mods.find(entry => entry.key === modKey);
+                                    if (!mod) {
+                                        page.host.flash("This mod is no longer in the inventory. Rescan and try again.");
+                                        return;
+                                    }
+                                    if (modController.setModEnabled(modKey, enabled))
+                                        page.host.flash(mod.name + (enabled ? " enabled" : " disabled") + " · applies next launch");
+                                    else
+                                        page.host.flash(modController.error || "Could not change this mod's state.");
                                 }
                             }
                         }
@@ -125,7 +159,7 @@ Item {
                             x: 22
                             topPadding: 30
                             visible: page.host.mods.filter(mod => page.matches(mod)).length === 0
-                            text: page.host.mods.length === 0 ? "No mods detected yet.\nUse Rescan to check this game folder." : "No matching mods.\nTry another name or choose All."
+                            text: page.host.mods.length === 0 ? "No mods detected yet.\nUse Rescan to check this game folder." : "No mods match these filters.\nClear the search or choose All."
                             color: page.theme.muted
                             wrapMode: Text.WordWrap
                             lineHeight: 1.5
@@ -133,7 +167,7 @@ Item {
                     }
                 }
                 Caption {
-                    text: "ASI and LML entries are detected from filenames and folders."
+                    text: "Enable changes take effect when you next launch the game."
                     Layout.margins: 22
                     Layout.fillWidth: true
                 }
@@ -172,6 +206,10 @@ Item {
                     Tag {
                         text: page.host.selectedMod.type
                         ink: page.theme.text
+                    }
+                    Tag {
+                        text: page.host.selectedMod.state === "enabled" ? "Enabled" : page.host.selectedMod.state === "disabled" ? "Disabled" : page.host.selectedMod.state === "unlisted" ? "Unlisted in LML" : "State unknown"
+                        ink: page.host.selectedMod.state === "enabled" ? page.theme.green : page.host.selectedMod.state === "disabled" ? page.theme.muted : page.theme.gold
                     }
                 }
                 Caption {

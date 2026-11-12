@@ -6,7 +6,7 @@ RDR 2 players on Linux with Steam/Proton and Windows inspect their installation,
 
 ## Outcome and Scope
 
-The primary surface is a mod inventory. Selecting an ASI or LML mod opens a folder-like workspace containing its associated files. The initial milestone includes an INI editor, log viewer, and built-in dependency installation. General mod installation, toggling, removal, log clearing, and persistent association storage remain deferred.
+The primary surface is a mod inventory. Selecting an ASI or LML mod opens a folder-like workspace containing its associated files. The surface includes search, type and enabled-state filters, per-mod enable/disable, an INI editor, a log viewer, and built-in dependency installation. General mod installation, removal, and log clearing remain deferred.
 
 ## Selected Direction
 
@@ -18,7 +18,8 @@ The user explicitly selected this direction after reviewing the slate proposal, 
 
 - Keep the selected game folder visible in the header, with Change folder and Rescan actions. Detect automatically; offer a folder picker when detection fails or finds multiple candidates.
 - Provide Inventory and Dependencies navigation. Inventory is the default after game selection.
-- Place search and type filters above the mod list. Selecting a mod opens Overview, Configuration, and Logs tabs in the main workspace.
+- Place search, type, and enabled-state filters above the mod list. Keep disabled mods visible and show a readable state label with a per-row Enable/Disable action. Selecting a mod opens Overview, Configuration, and Logs tabs in the main workspace.
+- Change LML state through the matching entry in `lml/mods.xml`, preserving load order. Change ASI state with a reversible `.asi.disabled` filename. Changes take effect on the next game launch. Keep unlisted or unreadable LML entries visible as Unknown/Unlisted and do not toggle them.
 - Group associated files under the selected mod, with a file selector when several INI or log files apply. Label filename matches as Inferred; do not imply verified ownership.
 - Provide a sectioned INI editor with labeled value fields and raw-text access for unsupported syntax, as confirmed by the user. Preserve comments and unknown settings. Show unsaved changes and explicit Save/Revert actions; warn before leaving a dirty editor.
 - Logs are read-only, searchable, and bounded for large files; disclose truncated content and offer opening the original externally.
@@ -27,7 +28,7 @@ The user explicitly selected this direction after reviewing the slate proposal, 
 
 ## States and Data Ranges
 
-Handle first run, no mods, no filter matches, scanning, unreadable paths, missing associations, ambiguous matches, unsaved edits, external file changes, unavailable downloads, conflicts, partial installations, and successful installation. Design for one mod through hundreds of entries, long paths, multiple related files, and large logs; these are design test ranges, not measured usage claims.
+Handle first run, no mods, no filter matches, scanning, unreadable paths, missing associations, ambiguous matches, disabled mods, unlisted or malformed LML state, unsaved edits, external file changes, unavailable downloads, conflicts, partial installations, and successful installation. Design for one mod through hundreds of entries, long paths, multiple related files, and large logs; these are design test ranges, not measured usage claims.
 
 ## Direction contract
 
@@ -35,7 +36,7 @@ THESIS: A mod-centered desktop workspace that makes inferred configuration and l
 
 OWN-WORLD: Charcoal shell, warm off-white content, restrained red selection and action states, embedded Fira Sans Condensed Bold headings, readable sans-serif controls, and monospace raw file content. Flat surfaces and standard Qt controls.
 
-STORY: Identify the game folder, find a mod, inspect its associated files, and configure or inspect logs. All content and installation results in this shell are explicitly simulated.
+STORY: Identify the game folder, find and toggle a mod, inspect its associated files, and configure or inspect logs. Visual-review captures use sample data; normal inventory and file operations use the selected game folder.
 
 FIRST VIEWPORT: A narrow navigation rail, game-location header, searchable mod column, and expansive tabbed mod workspace. The configuration view exposes sectioned settings and a visible save action; inferred files remain labeled. Dependencies gets its own view.
 

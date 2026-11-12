@@ -44,7 +44,11 @@ ApplicationWindow {
             iniPath: "",
             logPath: "",
             iniSource: "",
-            logSource: ""
+            logSource: "",
+            state: "unknown",
+            enabled: false,
+            canToggle: false,
+            toggleHint: ""
         })
     function flash(message) {
         notice = message;
