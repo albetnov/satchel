@@ -1,0 +1,55 @@
+# Architecture
+
+Satchel is a Qt Quick desktop application. QML owns presentation, navigation, and user interaction. C++ feature modules own filesystem access, integration logic, persistence, downloads, archive handling, and file transactions.
+
+## Feature-based source layout
+
+```text
+src/app/
+  Main.qml, main.cpp       Application shell and composition root
+  pages/                   Inventory/editor and dependency QML surfaces
+  Theme.qml                Shared visual tokens
+  ActionButton.qml         Shared action control
+  game/                    Game discovery, setup, validation, and related settings
+  dependencies/            Dependency detection, installation, and file operations
+```
+
+Feature code belongs in its feature directory, even when a C++ class is exposed to QML. Keep only application-wide composition and genuinely shared UI pieces directly in `src/app/`. Avoid flat, cross-feature collections of backend files. `main.cpp` includes each feature's public QML-facing type from its feature folder.
+
+## Module ownership
+
+### `game/`
+
+- `GameSetup` is the QML-facing coordinator. Keep its invokable surface small; delegate implementation to feature services.
+- `GameLocator` owns platform-aware Steam discovery and game-folder validation.
+- `AppSettings` owns QSettings persistence for the selected game path.
+
+### `dependencies/`
+
+- `DependencyController` owns the selected dependency scan and reports errors. `DependencyScanStore` persists the cache using an injected settings path. Game setup does not own dependency state.
+- `DependencyScanner` reads known game-folder files and returns detection plus evidence. It must not install, modify, or remove game files.
+- `DependencyInstaller` coordinates dependency installation. Download, archive extraction, package layout, and replacement transactions remain focused helpers in this feature. Extraction and file transactions run through Qt Concurrent; backend busy state prevents overlapping operations and inputs are captured before dispatch. Closing the application waits for an active transaction to finish.
+- `FileTransaction` returns success, backup location, and recovery status. Rollback failures must be reported as requiring manual recovery. Injectable file operations allow deterministic failure tests.
+- Keep detected presence, installation performed by Satchel, and runtime compatibility as separate facts. A scan does not prove a dependency loads successfully.
+
+## Cross-feature rules
+
+- QML presents backend results and gathers input; it does not traverse game files or parse persistent settings.
+- Feature modules should not reach into another feature's implementation files. Share a narrow interface or move a genuinely shared concept to an explicit common module only when there is a concrete second consumer.
+- Prefer explicit inputs and outputs and deterministic services. Avoid generic utility buckets and oversized coordinators.
+- Put platform-specific behavior inside the owning feature, with a focused helper when it grows beyond a small conditional.
+- Register authored C++ sources and headers in `APP_CPP_SOURCES` for building and static analysis. Keep resources and QML registration in their existing CMake sections.
+
+## Adding features
+
+Create `src/app/<feature>/` when adding a user-facing capability with its own domain behavior or persistence. Organize internals by responsibility once there are multiple cooperating implementation files; do not create folders solely to mirror class names. Keep page QML in `pages/` and shared presentational components at app scope only when multiple features use them.
+
+Add persistent behavior-focused checks under `tests/` when backend behavior becomes substantial. Prefer temporary filesystem fixtures and injectable paths over dependence on the developer's installed game or Steam libraries. Backend tests live under `tests/` and run through CTest.
+
+## Dependency scan contract
+
+OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `vfs.asi`; `lml.ini` is optional evidence. ScriptHook is detected through `ScriptHookRDR2.dll`; `ScriptHookConfig.ini` is optional evidence. Results are cached in QSettings for the selected game path, reused on later launches, and refreshed through the Dependencies page. A scan for one game path must never be reused for another.
+
+## Documentation and style
+
+Update `README.md` when behavior, commands, or source layout change. Keep module boundaries here, product scope in `PRODUCT.md`, and visual guidance in `DESIGN.md` and `.impeccable/surfaces/`. Use four-space indentation and the repository format/build tasks. Build/output requirements are in `AGENTS.md`.

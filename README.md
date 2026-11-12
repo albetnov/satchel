@@ -6,15 +6,22 @@ The inventory, settings, file associations, and logs are still fictional preview
 data. The Dependencies page can fetch the latest OptiScaler release from GitHub,
 and install OptiScaler, ScriptHookRDR2.dll, and LML from selected archives. The
 ScriptHook and LML archives are obtained through their official pages. Existing
-files are backed up before replacement. Satchel does not yet scan mods or verify
+files are backed up before replacement. Extraction and replacement run off the
+GUI thread; the install target is captured when the operation starts. Failed
+installs attempt rollback and report when manual recovery is required. Satchel does not yet scan mods or verify
 that an installed dependency loads successfully. On first launch, Satchel checks
 Steam library locations for the game and asks you to confirm the detected folder
 or choose one manually. It remembers the validated folder in the readable
 `satchel.ini` file beside the executable.
 
+After confirming a game folder, Satchel scans for OptiScaler, LML, and ScriptHook
+files. It caches the evidence and scan time in `satchel.ini`; use **Rescan game
+folder** on Dependencies to refresh it. Detection indicates matching files are
+present and does not verify runtime compatibility.
+
 ## Development setup
 
-Use C++20, Qt 6.8 or newer with Quick, Quick Controls 2, Qt Quick Dialogs, and
+Use C++20, Qt 6.8 or newer with Quick, Quick Controls 2, Qt Quick Dialogs, Concurrent, and
 LibArchive development files, plus the tool versions in `mise.toml`. This preview was built on CachyOS with
 GCC 16.2.1 and Qt 6.12.0. The Windows build has not been verified yet.
 
@@ -63,12 +70,12 @@ Mise is the command entry point; CMake and Ninja handle compilation. Run
 | `mise run lint` | Run both linters in sequence. |
 | `mise run format` | Rewrite application C++ and QML using their formatters. |
 | `mise run format:check` | Report formatting differences without changing source. |
-| `mise run check` | Build, run both linters, and check formatting. |
+| `mise run test` | Build and run backend behavior tests. |
+| `mise run check` | Build, run both linters and backend tests, and check formatting. |
 | `mise run capture` | Build and capture the sample screens with an offscreen renderer. |
 
 Use `mise run check` before submitting changes. It stops on failures and does
-not reformat source. These are build and static checks, not a substitute for
-behavioral tests. Aggregate tasks execute checks sequentially so multiple Ninja
+not reformat source. The check task includes build, static analysis, and backend behavior tests. Aggregate tasks execute checks sequentially so multiple Ninja
 processes do not compete over the same build directory.
 
 Clang-tidy and clang-format must be available on `PATH`; qmlformat comes from
@@ -107,17 +114,25 @@ mise run capture
 
 Captures cover configuration, logs, dependencies, overview, compact layout,
 and an empty search result. They are local review artifacts, not application assets.
-There is no production backend test suite yet.
+Backend behavior tests cover file replacement, rollback failures, unsafe destinations,
+asynchronous installation, overlapping install requests, and dependency scan
+cache isolation. Run them with
+`ctest --test-dir build/dev --output-on-failure` after building. Qt Test is
+required when `BUILD_TESTING` is enabled (the default); use
+`-DBUILD_TESTING=OFF` for an application-only build.
 
 ## Source layout and style
 
-`src/app/main.cpp` boots Qt and supports review captures. `src/app/GameSetup`
-handles Steam library detection, game-folder validation, and portable settings.
-`src/app/Main.qml` contains first-run setup, the app shell, and sample inventory;
-`src/app/pages/DependenciesPage.qml` owns the dependency workflow UI. Dependency orchestration lives in
-`src/app/DependencyInstaller`, while `src/app/dependencies/` separates release
-downloads, archive extraction, package layout mapping, and transactional file
-replacement. `Theme.qml` and `ActionButton.qml` hold shared visual styles.
+`src/app/main.cpp` boots Qt and supports review captures. The `src/app/game/`
+feature owns game discovery, path validation, setup coordination, and related
+settings. `src/app/dependencies/` owns dependency scanning and installation
+helpers; `src/app/dependencies/DependencyInstaller` coordinates installs on a worker,
+exposing busy state and completion to QML. `DependencyController` owns dependency
+scan state, with `DependencyScanStore` persisting its cache. `src/app/Main.qml`
+contains first-run setup and the app shell; `src/app/pages/InventoryPage.qml`
+contains the sample inventory and editor;
+`src/app/pages/DependenciesPage.qml` owns the dependency workflow UI. `Theme.qml`
+and `ActionButton.qml` hold shared visual styles.
 `assets/fonts/` includes the embedded Fira Sans Condensed font and its SIL Open
 Font License.
 
@@ -125,4 +140,5 @@ Use four-space indentation. Run `mise run format` to apply formatting and
 `mise run check` to validate changes. The underlying CMake targets remain
 available for development environments without mise.
 See `PRODUCT.md`, `DESIGN.md`, and `.impeccable/surfaces/main-application.md`
-for product and visual guidance. Build/output requirements live in `AGENTS.md`.
+for product and visual guidance. Module boundaries are documented in `ARCH.md`;
+build/output requirements live in `AGENTS.md`.

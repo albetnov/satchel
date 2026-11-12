@@ -40,9 +40,14 @@ description = "Check C++ and QML formatting without editing files"
 depends = ["configure"]
 run = "cmake --build --preset dev --target format-check"
 
+[tasks.test]
+description = "Run backend behavior tests"
+depends = ["build"]
+run = "ctest --test-dir build/dev --output-on-failure"
+
 [tasks.check]
 description = "Build, lint, and check formatting without editing source"
-run = [{ task = "lint" }, { task = "format:check" }]
+run = [{ task = "lint" }, { task = "test" }, { task = "format:check" }]
 
 [tasks.capture]
 description = "Capture sample-data screens using the offscreen software renderer"
