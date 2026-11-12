@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 class GameSetup final : public QObject {
     Q_OBJECT
@@ -17,6 +18,7 @@ class GameSetup final : public QObject {
     Q_INVOKABLE QString validateGamePath(const QString& path) const;
     Q_INVOKABLE bool saveGamePath(const QString& path);
     Q_INVOKABLE QString lastError() const;
+    Q_INVOKABLE QString localFilePath(const QUrl& url) const;
 
   private:
     QString m_settingsFilePath;

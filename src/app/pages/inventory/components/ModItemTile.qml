@@ -57,7 +57,7 @@ Button {
             }
         }
         Text {
-            text: tile.mod.type === "ASI" ? "ASI plugin · inferred" : "LML folder · inferred"
+            text: (tile.mod.type === "ASI" ? "ASI plugin" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")
             color: tile.theme.muted
             opacity: tile.mod.state === "disabled" ? 0.72 : 1
             font.pixelSize: 12

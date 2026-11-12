@@ -19,7 +19,6 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Satchel");
     app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
-    QCoreApplication::setOrganizationName("Rdr2ModManager");
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
         ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");

@@ -1,18 +1,25 @@
 #include "ModController.h"
 
+#include "../dependencies/ArchiveExtractor.h"
+#include "../dependencies/FileTransaction.h"
 #include "../game/GameLocator.h"
 #include "ModScanner.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QDomDocument>
 #include <QDomElement>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QSet>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <utility>
@@ -52,12 +59,61 @@ ModController::ModController(QString settingsFilePath, QObject* parent)
             m_baseMods = result.value("mods").toList();
             m_mods = m_baseMods;
             m_files = result.value("files").toList();
+            applyImportedMetadata();
             applyOverrides();
             saveCache();
             emit scanResultChanged();
         }
         setScanning(false);
     });
+    connect(&m_importWatcher, &QFutureWatcher<ImportResult>::finished, this, [this] {
+        const ImportResult result = m_importWatcher.result();
+        setImporting(false);
+        m_backupLocation = result.backupPath;
+        emit backupLocationChanged();
+        if (result.success) {
+            bool replaced = false;
+            for (QVariant& imported : m_importedMods) {
+                if (imported.toMap().value("key").toString() ==
+                    result.mod.value("key").toString()) {
+                    imported = result.mod;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced)
+                m_importedMods.append(result.mod);
+            applyImportedMetadata();
+            applyOverrides();
+            saveCache();
+            emit scanResultChanged();
+        }
+        setError(result.error);
+        emit importFinished(result.success,
+                            result.success ? QStringLiteral("Mod installed.") : result.error,
+                            result.backupPath);
+    });
+    connect(&m_inspectionWatcher, &QFutureWatcher<InspectionResult>::finished, this, [this] {
+        const InspectionResult result = m_inspectionWatcher.result();
+        setInspecting(false);
+        if (result.preview.value("error").toString().isEmpty()) {
+            m_stagedPackage = result.stagedPath;
+            m_inspectedSourcePath = cleanPath(result.sourcePath);
+            m_packageFiles = result.files;
+        } else {
+            m_staging.reset();
+            m_stagedPackage.clear();
+            m_inspectedSourcePath.clear();
+            m_packageFiles.clear();
+        }
+        emit packageInspected(result.preview);
+    });
+}
+
+ModController::~ModController() {
+    m_scanWatcher.waitForFinished();
+    m_importWatcher.waitForFinished();
+    m_inspectionWatcher.waitForFinished();
 }
 
 QVariantList ModController::mods() const { return m_mods; }
@@ -66,6 +122,9 @@ QString ModController::scannedAt() const { return m_scannedAt; }
 QString ModController::gamePath() const { return m_gamePath; }
 QString ModController::error() const { return m_error; }
 bool ModController::scanning() const { return m_scanning; }
+bool ModController::importing() const { return m_importing; }
+bool ModController::inspecting() const { return m_inspecting; }
+QString ModController::backupLocation() const { return m_backupLocation; }
 
 void ModController::setGamePath(const QString& path) {
     const QString normalized = cleanPath(path);
@@ -77,16 +136,21 @@ void ModController::setGamePath(const QString& path) {
     m_files.clear();
     m_scannedAt.clear();
     m_overrides.clear();
+    m_importedMods.clear();
     QSettings settings(m_settingsFilePath, QSettings::IniFormat);
     const QString prefix = QStringLiteral("Mods/");
     if (settings.value(prefix + "gamePath").toString() == normalized) {
         const QVariantMap cache = readJsonMap(settings.value(prefix + "cache"));
         m_overrides = readJsonMap(settings.value(prefix + "overrides"));
+        const auto imported =
+            QJsonDocument::fromJson(settings.value(prefix + "imported").toString().toUtf8());
+        m_importedMods = imported.array().toVariantList();
         if (cache.value("scanVersion").toInt() == 2) {
             m_scannedAt = cache.value("scannedAt").toString();
             m_baseMods = cache.value("mods").toList();
             m_mods = m_baseMods;
             m_files = cache.value("files").toList();
+            applyImportedMetadata();
             applyOverrides();
         }
     }
@@ -209,6 +273,16 @@ bool ModController::setModEnabled(const QString& modKey, bool enabled) {
     baseMod.insert("enabled", enabled);
     baseMod.insert("state", enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"));
     *baseIt = baseMod;
+    for (QVariant& importedValue : m_importedMods) {
+        QVariantMap imported = importedValue.toMap();
+        if (imported.value("key").toString() != modKey)
+            continue;
+        imported.insert("path", updatedPath);
+        imported.insert("enabled", enabled);
+        imported.insert("state", enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"));
+        importedValue = imported;
+        break;
+    }
     applyOverrides();
     saveCache();
     emit scanResultChanged();
@@ -336,6 +410,397 @@ void ModController::clearAssociation(const QString& modKey, const QString& kind)
     emit scanResultChanged();
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+QVariantMap ModController::inspectPackage(const QString& sourcePath, const QString& target,
+                                          const QString& modName) {
+    if (m_importing || m_gamePath.isEmpty())
+        return {
+            {"error", QStringLiteral("Select a game folder and wait for current work to finish.")}};
+    m_staging = std::make_unique<QTemporaryDir>();
+    m_stagedPackage.clear();
+    m_inspectedSourcePath.clear();
+    if (!m_staging->isValid())
+        return {{"error", QStringLiteral("Could not create a temporary package folder.")}};
+    const QFileInfo source(sourcePath);
+    if (!source.exists() || source.isSymLink())
+        return {
+            {"error", QStringLiteral("The selected package is missing or is a symbolic link.")}};
+    QStringList files;
+    QString error;
+    const QDir stage(m_staging->path());
+    if (source.isDir()) {
+        QDirIterator iterator(source.absoluteFilePath(), QDir::AllEntries | QDir::NoDotAndDotDot,
+                              QDirIterator::Subdirectories);
+        while (iterator.hasNext()) {
+            const QString itemPath = iterator.next();
+            const QFileInfo item(itemPath);
+            const QString relative = QDir::fromNativeSeparators(
+                QDir(source.absoluteFilePath()).relativeFilePath(itemPath));
+            if (item.isSymLink() || (!item.isFile() && !item.isDir()))
+                return {{"error", QStringLiteral(
+                                      "The folder contains a symbolic link or unsupported file.")}};
+            if (item.isDir())
+                continue;
+            if (!QDir().mkpath(QFileInfo(stage.filePath(relative)).absolutePath()) ||
+                !QFile::copy(itemPath, stage.filePath(relative)))
+                return {
+                    {"error", QStringLiteral("Could not copy the selected folder into staging.")}};
+            files.append(relative);
+        }
+    } else {
+        const QString suffix = source.suffix().toCaseFolded();
+        if (suffix != "zip" && suffix != "7z" && suffix != "rar")
+            return {{"error", QStringLiteral("Choose a folder or a .zip, .7z, or .rar archive.")}};
+        if (!ArchiveExtractor::extract(source.absoluteFilePath(), stage, files, error))
+            return {{"error", error}};
+    }
+    if (files.isEmpty())
+        return {{"error", QStringLiteral("The selected package contains no files.")}};
+    m_stagedPackage = stage.absolutePath();
+    m_inspectedSourcePath = cleanPath(source.absoluteFilePath());
+    m_packageFiles = files;
+    bool topAsi = false, topInstallXml = false;
+    for (const QString& file : files) {
+        const QString normalized = QDir::fromNativeSeparators(file);
+        if (!normalized.contains('/')) {
+            topAsi |= normalized.endsWith(".asi", Qt::CaseInsensitive);
+            topInstallXml |= normalized.compare("install.xml", Qt::CaseInsensitive) == 0;
+        }
+    }
+    const QString suggestion = topAsi == topInstallXml ? QString{} : (topAsi ? "ASI" : "LML");
+    QVariantList conflicts;
+    if (target == "ASI" || target == "LML") {
+        const QString folderName = QFileInfo(modName.trimmed()).fileName();
+        if (folderName.isEmpty() || folderName == "." || folderName == "..")
+            return {{"error", QStringLiteral("Enter a valid mod name.")}};
+        for (const QString& file : files) {
+            const QString dest =
+                target == "ASI" ? file : QStringLiteral("lml/") + folderName + "/" + file;
+            if (QFileInfo::exists(QDir(m_gamePath).filePath(dest)))
+                conflicts.append(dest);
+        }
+        if (target == "LML") {
+            if (QFileInfo(QDir(m_gamePath).filePath("lml/" + folderName)).exists())
+                conflicts.append("lml/" + folderName + "/ (folder already exists)");
+            if (QFileInfo::exists(QDir(m_gamePath).filePath("lml/mods.xml")))
+                conflicts.append("lml/mods.xml (LML registration)");
+        }
+    }
+    return {{"error", QString{}},
+            {"suggestedTarget", suggestion},
+            {"conflicts", conflicts},
+            {"files", files},
+            {"count", files.size()}};
+}
+
+void ModController::inspectPackageAsync(const QString& sourcePath) {
+    if (m_inspecting || m_importing || m_scanning) {
+        emit packageInspected(
+            {{"error", QStringLiteral("Wait for current work to finish first.")}});
+        return;
+    }
+    if (m_gamePath.isEmpty()) {
+        emit packageInspected({{"error", QStringLiteral("Select a game folder first.")}});
+        return;
+    }
+    m_staging = std::make_unique<QTemporaryDir>();
+    if (!m_staging->isValid()) {
+        emit packageInspected(
+            {{"error", QStringLiteral("Could not create a temporary package folder.")}});
+        return;
+    }
+    m_stagedPackage.clear();
+    m_inspectedSourcePath.clear();
+    m_packageFiles.clear();
+    const QString stagePath = m_staging->path();
+    const QString path = sourcePath;
+    setError({});
+    setInspecting(true);
+    m_inspectionWatcher.setFuture(QtConcurrent::run([path, stagePath] {
+        InspectionResult result;
+        result.sourcePath = QFileInfo(path).absoluteFilePath();
+        const QFileInfo source(path);
+        if (!source.exists() || source.isSymLink()) {
+            result.preview = {
+                {"error",
+                 QStringLiteral("The selected package is missing or is a symbolic link.")}};
+            return result;
+        }
+        const QDir stage(stagePath);
+        QString error;
+        if (source.isDir()) {
+            QDirIterator iterator(source.absoluteFilePath(),
+                                  QDir::AllEntries | QDir::NoDotAndDotDot,
+                                  QDirIterator::Subdirectories);
+            while (iterator.hasNext()) {
+                const QString itemPath = iterator.next();
+                const QFileInfo item(itemPath);
+                const QString relative = QDir::fromNativeSeparators(
+                    QDir(source.absoluteFilePath()).relativeFilePath(itemPath));
+                if (item.isSymLink() || (!item.isFile() && !item.isDir())) {
+                    result.preview = {
+                        {"error", QStringLiteral(
+                                      "The folder contains a symbolic link or unsupported file.")}};
+                    return result;
+                }
+                if (item.isDir())
+                    continue;
+                if (!QDir().mkpath(QFileInfo(stage.filePath(relative)).absolutePath()) ||
+                    !QFile::copy(itemPath, stage.filePath(relative))) {
+                    result.preview = {
+                        {"error",
+                         QStringLiteral("Could not copy the selected folder into staging.")}};
+                    return result;
+                }
+                result.files.append(relative);
+            }
+        } else {
+            const QString suffix = source.suffix().toCaseFolded();
+            if (suffix != "zip" && suffix != "7z" && suffix != "rar") {
+                result.preview = {
+                    {"error", QStringLiteral("Choose a folder or a .zip, .7z, or .rar archive.")}};
+                return result;
+            }
+            if (!ArchiveExtractor::extract(source.absoluteFilePath(), stage, result.files, error)) {
+                result.preview = {{"error", error}};
+                return result;
+            }
+        }
+        if (result.files.isEmpty()) {
+            result.preview = {{"error", QStringLiteral("The selected package contains no files.")}};
+            return result;
+        }
+        bool topAsi = false;
+        bool topInstallXml = false;
+        for (const QString& file : result.files) {
+            if (!file.contains('/')) {
+                topAsi |= file.endsWith(".asi", Qt::CaseInsensitive);
+                topInstallXml |= file.compare("install.xml", Qt::CaseInsensitive) == 0;
+            }
+        }
+        const QString suggestion = topAsi == topInstallXml ? QString{} : (topAsi ? "ASI" : "LML");
+        result.stagedPath = stage.absolutePath();
+        result.preview = {{"error", QString{}},
+                          {"suggestedTarget", suggestion},
+                          {"files", result.files},
+                          {"count", result.files.size()}};
+        return result;
+    }));
+}
+
+QVariantMap ModController::previewTarget(const QString& target, const QString& modName) const {
+    if (m_stagedPackage.isEmpty() || (target != "ASI" && target != "LML"))
+        return {{"error", QStringLiteral("Select a valid installation target first.")}};
+    const QString folderName = QFileInfo(modName.trimmed()).fileName();
+    if (folderName.isEmpty() || folderName == "." || folderName == "..")
+        return {{"error", QStringLiteral("Enter a valid mod name.")}};
+    QVariantList conflicts;
+    for (const QString& file : m_packageFiles) {
+        const QString destination = target == "ASI" ? file : "lml/" + folderName + "/" + file;
+        if (QFileInfo::exists(QDir(m_gamePath).filePath(destination)))
+            conflicts.append(destination);
+    }
+    if (target == "LML") {
+        if (QFileInfo(QDir(m_gamePath).filePath("lml/" + folderName)).exists())
+            conflicts.append("lml/" + folderName + "/ (folder already exists)");
+        if (QFileInfo::exists(QDir(m_gamePath).filePath("lml/mods.xml")))
+            conflicts.append("lml/mods.xml (LML registration)");
+    }
+    return {{"error", QString{}},
+            {"suggestedTarget", QString{}},
+            {"conflicts", conflicts},
+            {"files", m_packageFiles},
+            {"count", m_packageFiles.size()}};
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+void ModController::importPackage(const QString& sourcePath, const QString& target,
+                                  const QString& modName) {
+    if (m_importing || m_stagedPackage.isEmpty() ||
+        cleanPath(QFileInfo(sourcePath).absoluteFilePath()) != m_inspectedSourcePath ||
+        (target != "ASI" && target != "LML")) {
+        const QString message =
+            QStringLiteral("Preview a valid package and choose an installation target first.");
+        setError(message);
+        emit importFinished(false, message, {});
+        return;
+    }
+    const QString gamePath = m_gamePath;
+    const QString staged = m_stagedPackage;
+    const QString name = QFileInfo(modName.trimmed()).fileName();
+    if (name.isEmpty()) {
+        const QString message = QStringLiteral("Enter a valid mod name.");
+        setError(message);
+        emit importFinished(false, message, {});
+        return;
+    }
+    const QString backup = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+                           "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    setError({});
+    setImporting(true);
+    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, backup] {
+        ImportResult result;
+        const QDir source(staged);
+        QDirIterator iterator(staged, QDir::Files | QDir::NoDotAndDotDot,
+                              QDirIterator::Subdirectories);
+        InstallPlan plan;
+        QVariantList members;
+        while (iterator.hasNext()) {
+            const QString file = iterator.next();
+            const QString relative = QDir::fromNativeSeparators(source.relativeFilePath(file));
+            const QString destination = target == "ASI" ? relative : "lml/" + name + "/" + relative;
+            plan.append({file, destination});
+            members.append(destination);
+        }
+        if (plan.isEmpty()) {
+            result.error = "The package contains no installable files.";
+            return result;
+        }
+        if (target == "LML") {
+            const QString xml = QDir(gamePath).filePath("lml/mods.xml");
+            QFile input(xml);
+            if (!QFileInfo(QDir(gamePath).filePath("lml")).isDir() ||
+                !input.open(QIODevice::ReadOnly)) {
+                result.error =
+                    "LML imports require an installed LML folder with a readable lml/mods.xml.";
+                return result;
+            }
+            QDomDocument document;
+            const auto parsed =
+                document.setContent(&input, QDomDocument::ParseOption::PreserveSpacingOnlyNodes);
+            input.close();
+            if (!parsed) {
+                result.error = "Could not parse lml/mods.xml.";
+                return result;
+            }
+            const QString folderKey = name.toCaseFolded();
+            const QDomNodeList mods = document.elementsByTagName("Mod");
+            for (int index = 0; index < mods.size(); ++index) {
+                if (lmlFolderKey(mods.at(index).toElement().attribute("folder")) == folderKey) {
+                    result.error = "An LML entry with this folder name already exists.";
+                    return result;
+                }
+            }
+            QDomElement entry = document.createElement("Mod");
+            entry.setAttribute("folder", name);
+            QDomElement enabled = document.createElement("Enabled");
+            enabled.appendChild(document.createTextNode("true"));
+            entry.appendChild(enabled);
+            document.documentElement().appendChild(entry);
+            QTemporaryDir registrationStaging;
+            if (!registrationStaging.isValid()) {
+                result.error = "Could not prepare a temporary folder for LML registration.";
+                return result;
+            }
+            const QString stagedXml = QDir(registrationStaging.path()).filePath("mods.xml");
+            QFile output(stagedXml);
+            if (!output.open(QIODevice::WriteOnly) || output.write(document.toByteArray(2)) < 0) {
+                result.error = "Could not prepare the LML registration.";
+                return result;
+            }
+            output.close();
+            plan.append({stagedXml, "lml/mods.xml"});
+            const auto applied = FileTransaction::apply(QDir(gamePath), plan, backup);
+            result.backupPath = applied.backupPath;
+            if (!applied.success) {
+                result.error = applied.error;
+                return result;
+            }
+        } else {
+            const auto applied = FileTransaction::apply(QDir(gamePath), plan, backup);
+            result.backupPath = applied.backupPath;
+            if (!applied.success) {
+                result.error = applied.error;
+                return result;
+            }
+        }
+        QString firstPath = members.constFirst().toString();
+        if (target == "ASI") {
+            for (const QVariant& item : members) {
+                const QString candidate = item.toString();
+                if (candidate.endsWith(".asi", Qt::CaseInsensitive) && !candidate.contains('/')) {
+                    firstPath = candidate;
+                    break;
+                }
+            }
+        }
+        const QString identity = target == "ASI" ? firstPath : "lml/" + name;
+        const QString key = target + ":" + identity.toCaseFolded();
+        QString ini, log;
+        for (const QVariant& item : members) {
+            const QString path = item.toString();
+            const QString suffix = QFileInfo(path).suffix().toCaseFolded();
+            if (suffix == "ini" && ini.isEmpty())
+                ini = path;
+            if (suffix == "log" && log.isEmpty())
+                log = path;
+        }
+        result.mod = {
+            {"key", key},
+            {"name", name},
+            {"stem", name},
+            {"type", target},
+            {"path", target == "ASI" ? firstPath : "lml/" + name},
+            {"members", members},
+            {"iniPath", ini},
+            {"logPath", log},
+            {"ini", !ini.isEmpty()},
+            {"log", !log.isEmpty()},
+            {"enabled", true},
+            {"state", "enabled"},
+            {"canToggle", target == "LML" ||
+                              (target == "ASI" && firstPath.endsWith(".asi", Qt::CaseInsensitive) &&
+                               !firstPath.contains('/'))},
+            {"toggleHint", QString{}}};
+        result.success = true;
+        return result;
+    }));
+}
+
+void ModController::setImporting(bool value) {
+    if (m_importing == value)
+        return;
+    m_importing = value;
+    emit importingChanged();
+}
+
+void ModController::setInspecting(bool value) {
+    if (m_inspecting == value)
+        return;
+    m_inspecting = value;
+    emit inspectingChanged();
+}
+
+void ModController::applyImportedMetadata() {
+    for (const QVariant& importedValue : std::as_const(m_importedMods)) {
+        QVariantMap imported = importedValue.toMap();
+        imported.insert("imported", true);
+        const QString key = imported.value("key").toString();
+        bool replaced = false;
+        for (QVariant& value : m_baseMods) {
+            if (value.toMap().value("key").toString() == key) {
+                value = imported;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced)
+            m_baseMods.append(imported);
+        for (const QVariant& member : imported.value("members").toList()) {
+            const QString path = member.toString();
+            const QString kind = QFileInfo(path).suffix().toCaseFolded();
+            if (kind != "ini" && kind != "log")
+                continue;
+            const bool found =
+                std::any_of(m_files.cbegin(), m_files.cend(), [&path](const QVariant& f) {
+                    return f.toMap().value("path").toString() == path;
+                });
+            if (!found)
+                m_files.append(QVariantMap{{"path", path}, {"kind", kind}});
+        }
+    }
+}
+
 void ModController::applyOverrides() {
     m_mods = m_baseMods;
     QSet<QString> availableFiles;
@@ -350,9 +815,21 @@ void ModController::applyOverrides() {
                 mod.insert(kind + "Path", chosen);
                 mod.insert(kind + "Source", "manual");
             } else {
-                mod.insert(kind + "Source", mod.value(kind + "Path").toString().isEmpty()
-                                                ? QString{}
-                                                : QStringLiteral("inferred"));
+                const QString path = mod.value(kind + "Path").toString();
+                int matchingMembers = 0;
+                bool pathInPackage = false;
+                for (const QVariant& member : mod.value("members").toList()) {
+                    const QString memberPath = member.toString();
+                    if (QFileInfo(memberPath).suffix().compare(kind, Qt::CaseInsensitive) == 0) {
+                        ++matchingMembers;
+                        pathInPackage |= memberPath == path;
+                    }
+                }
+                mod.insert(kind + "Source",
+                           path.isEmpty() ? QString{}
+                           : mod.value("imported").toBool() && matchingMembers == 1 && pathInPackage
+                               ? QStringLiteral("package")
+                               : QStringLiteral("inferred"));
             }
             mod.insert(kind, !mod.value(kind + "Path").toString().isEmpty());
         }
@@ -370,6 +847,10 @@ void ModController::saveCache() {
     settings.setValue(
         "Mods/overrides",
         QString::fromUtf8(QJsonDocument::fromVariant(m_overrides).toJson(QJsonDocument::Compact)));
+    settings.setValue(
+        "Mods/imported",
+        QString::fromUtf8(
+            QJsonDocument::fromVariant(m_importedMods).toJson(QJsonDocument::Compact)));
     settings.sync();
     if (settings.status() != QSettings::NoError)
         setError(QStringLiteral("Could not save mod scan to %1").arg(m_settingsFilePath));

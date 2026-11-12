@@ -58,7 +58,7 @@ Item {
         id: folderPicker
         title: "Choose the Red Dead Redemption 2 game folder"
         onAccepted: {
-            setup.setupPath = selectedFolder.toLocalFile();
+            setup.setupPath = gameSetup.localFilePath(selectedFolder);
             setup.setupError = "";
         }
     }

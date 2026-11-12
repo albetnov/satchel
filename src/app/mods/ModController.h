@@ -3,8 +3,10 @@
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
+#include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
+#include <memory>
 
 class ModController final : public QObject {
     Q_OBJECT
@@ -14,9 +16,13 @@ class ModController final : public QObject {
     Q_PROPERTY(QString gamePath READ gamePath WRITE setGamePath NOTIFY gamePathChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
+    Q_PROPERTY(bool inspecting READ inspecting NOTIFY inspectingChanged)
+    Q_PROPERTY(QString backupLocation READ backupLocation NOTIFY backupLocationChanged)
 
   public:
     explicit ModController(QString settingsFilePath, QObject* parent = nullptr);
+    ~ModController() override;
 
     QVariantList mods() const;
     QVariantList candidateFiles() const;
@@ -25,6 +31,9 @@ class ModController final : public QObject {
     void setGamePath(const QString& path);
     QString error() const;
     bool scanning() const;
+    bool importing() const;
+    bool inspecting() const;
+    QString backupLocation() const;
 
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
@@ -32,16 +41,30 @@ class ModController final : public QObject {
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
     Q_INVOKABLE void clearAssociation(const QString& modKey, const QString& kind);
+    Q_INVOKABLE QVariantMap inspectPackage(const QString& sourcePath, const QString& target,
+                                           const QString& modName);
+    Q_INVOKABLE void inspectPackageAsync(const QString& sourcePath);
+    Q_INVOKABLE QVariantMap previewTarget(const QString& target, const QString& modName) const;
+    Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
+                                   const QString& modName);
 
   signals:
     void scanResultChanged();
     void gamePathChanged();
     void errorChanged();
     void scanningChanged();
+    void importingChanged();
+    void inspectingChanged();
+    void backupLocationChanged();
+    void importFinished(bool success, const QString& message, const QString& backupPath);
+    void packageInspected(const QVariantMap& preview);
 
   private:
     void setError(const QString& error);
     void setScanning(bool scanning);
+    void setImporting(bool importing);
+    void setInspecting(bool inspecting);
+    void applyImportedMetadata();
     void applyOverrides();
     void saveCache();
     bool setLmlEnabled(const QString& relativePath, bool enabled);
@@ -55,5 +78,27 @@ class ModController final : public QObject {
     QVariantList m_files;
     QVariantMap m_overrides;
     bool m_scanning = false;
+    bool m_importing = false;
+    bool m_inspecting = false;
+    QString m_backupLocation;
+    QString m_stagedPackage;
+    QString m_inspectedSourcePath;
+    QStringList m_packageFiles;
+    std::unique_ptr<QTemporaryDir> m_staging;
+    QVariantList m_importedMods;
     QFutureWatcher<QPair<QVariantMap, QString>> m_scanWatcher;
+    struct ImportResult {
+        bool success = false;
+        QString error;
+        QString backupPath;
+        QVariantMap mod;
+    };
+    QFutureWatcher<ImportResult> m_importWatcher;
+    struct InspectionResult {
+        QVariantMap preview;
+        QString stagedPath;
+        QString sourcePath;
+        QStringList files;
+    };
+    QFutureWatcher<InspectionResult> m_inspectionWatcher;
 };

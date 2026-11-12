@@ -16,7 +16,7 @@ Item {
         const rows = [
             {
                 label: mod.path,
-                detail: mod.type === "ASI" ? "ASI plugin · inferred" : "LML folder · inferred",
+                detail: (mod.type === "ASI" ? "ASI plugin" : "LML folder") + (mod.imported ? " · imported" : " · inferred"),
                 kind: "entry"
             }
         ];
@@ -25,7 +25,7 @@ Item {
             if (path)
                 rows.push({
                     label: path,
-                    detail: (mod[kind + "Source"] === "manual" ? "Manually associated" : "Filename match · inferred") + (kind === "ini" ? " · configuration" : " · log"),
+                    detail: (mod[kind + "Source"] === "manual" ? "Manually associated" : mod[kind + "Source"] === "package" ? "Imported with mod" : "Association inferred") + (kind === "ini" ? " · configuration" : " · log"),
                     kind: kind,
                     source: mod[kind + "Source"]
                 });
@@ -88,7 +88,7 @@ Item {
                 Layout.leftMargin: 32
             }
             Caption {
-                text: "Filename matches are inferred. Review and adjust file links when needed."
+                text: "Review associated files and adjust links when needed."
                 Layout.leftMargin: 32
                 Layout.rightMargin: 32
                 Layout.fillWidth: true
@@ -139,7 +139,7 @@ Item {
                 Layout.rightMargin: 32
             }
             Caption {
-                text: "Associations are inferred from matching filenames unless you choose a file manually."
+                text: "Scanned files can be associated by filename or chosen manually."
                 Layout.leftMargin: 32
                 Layout.rightMargin: 32
                 Layout.bottomMargin: 24

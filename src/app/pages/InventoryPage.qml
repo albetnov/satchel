@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 Item {
     id: page
@@ -14,6 +15,245 @@ Item {
     property int stateFilter: 0
     property bool compactDetail: false
     property int activeTab: 1
+    property string packagePath: ""
+    property string packageName: ""
+    property string packageTarget: ""
+    property string packageErrorTitle: ""
+    property string packageError: ""
+    property string packageBackupPath: ""
+    property var packagePreview: ({})
+    property string packageDialogMode: ""
+
+    function showPackageError(title, message) {
+        page.packageErrorTitle = title;
+        page.packageError = message;
+        page.packageDialogMode = "error";
+    }
+
+    function previewPackage(path) {
+        if (modController.inspecting || modController.importing) {
+            page.host.flash("Wait for the current mod operation to finish first.");
+            return;
+        }
+        page.packageError = "";
+        page.packageErrorTitle = "";
+        page.packageBackupPath = "";
+        page.packagePath = path;
+        page.host.flash("Reading mod package…");
+        const pieces = path.split(/[\\/]/);
+        let name = pieces[pieces.length - 1] || "Imported Mod";
+        if (name.includes("."))
+            name = name.substring(0, name.lastIndexOf("."));
+        page.packageName = name;
+        page.packageTarget = "";
+        page.packagePreview = ({});
+        modController.inspectPackageAsync(path);
+    }
+
+    function refreshPreview() {
+        if (packagePath && packageTarget) {
+            packagePreview = modController.previewTarget(packageTarget, packageName);
+            packageError = packagePreview.error || "";
+            packageErrorTitle = packageError ? "Check the mod name" : "";
+        }
+    }
+
+    FileDialog {
+        id: folderPicker
+        title: "Choose a mod folder"
+        fileMode: FileDialog.OpenDirectory
+        onAccepted: {
+            const path = gameSetup.localFilePath(folderPicker.selectedFile);
+            if (!path) {
+                page.showPackageError("Could not open that folder", "The folder picker did not return a local folder.");
+                return;
+            }
+            page.previewPackage(path);
+        }
+    }
+    FileDialog {
+        id: archivePicker
+        title: "Choose a mod archive"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Mod archives (*.zip *.7z *.rar)", "All files (*)"]
+        onAccepted: {
+            const path = gameSetup.localFilePath(archivePicker.selectedFile);
+            if (!path) {
+                page.showPackageError("Could not open that archive", "The archive picker did not return a local file.");
+                page.host.flash(page.packageError);
+                return;
+            }
+            page.previewPackage(path);
+        }
+    }
+    Item {
+        id: packageOverlay
+        anchors.fill: parent
+        z: 1000
+        visible: page.packageDialogMode !== ""
+        Rectangle {
+            anchors.fill: parent
+            color: "#b8000000"
+            MouseArea {
+                anchors.fill: parent
+            }
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(560, packageOverlay.width - 40)
+            implicitHeight: overlayContent.implicitHeight + 40
+            color: page.theme.panel
+            border.color: page.theme.line
+            border.width: 1
+            radius: 8
+            ColumnLayout {
+                id: overlayContent
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 14
+                Label {
+                    Layout.fillWidth: true
+                    text: page.packageDialogMode === "error" ? page.packageErrorTitle : "Add grouped mod"
+                    color: page.packageDialogMode === "error" ? page.theme.redHover : page.theme.text
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                ColumnLayout {
+                    visible: page.packageDialogMode === "error"
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.packageError
+                        color: page.theme.text
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Choose another folder or archive and try again."
+                        color: page.theme.muted
+                        wrapMode: Text.WordWrap
+                    }
+                    ActionButton {
+                        Layout.alignment: Qt.AlignRight
+                        text: "Close"
+                        primary: true
+                        onClicked: page.packageDialogMode = ""
+                    }
+                }
+                ColumnLayout {
+                    visible: page.packageDialogMode === "preview"
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Label {
+                        text: "Mod name"
+                        color: page.theme.muted
+                    }
+                    Field {
+                        Layout.fillWidth: true
+                        text: page.packageName
+                        onTextEdited: {
+                            page.packageName = text;
+                            page.refreshPreview();
+                        }
+                        Accessible.name: "Imported mod name"
+                    }
+                    Label {
+                        text: "Install as"
+                        color: page.theme.muted
+                    }
+                    ComboBox {
+                        id: targetChoice
+                        Layout.fillWidth: true
+                        model: ["ASI · game root", "LML · lml folder"]
+                        currentIndex: page.packageTarget === "ASI" ? 0 : page.packageTarget === "LML" ? 1 : -1
+                        onActivated: index => {
+                            page.packageTarget = index === 0 ? "ASI" : "LML";
+                            page.refreshPreview();
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.packageTarget ? (page.packageTarget === "ASI" ? "Files keep their package paths in the game root." : "Files keep their package paths under lml/" + page.packageName + "/.") : "This package is ambiguous. Choose ASI or LML to continue."
+                        color: page.theme.muted
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: (page.packagePreview.conflicts || []).length > 0
+                        text: "Will replace:\n" + (page.packagePreview.conflicts || []).join("\n") + "\n\nExisting files are backed up before installation."
+                        color: page.theme.gold
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: (page.packagePreview.count || 0) + " files will be installed."
+                        color: page.theme.muted
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: page.packageError.length > 0
+                        text: page.packageErrorTitle || "Installation failed"
+                        color: page.theme.redHover
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        visible: page.packageError.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: failureDetails.implicitHeight + 24
+                        color: page.theme.selected
+                        border.width: 1
+                        border.color: page.theme.red
+                        ColumnLayout {
+                            id: failureDetails
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 6
+                            Label {
+                                Layout.fillWidth: true
+                                text: page.packageError
+                                color: page.theme.text
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: page.packageBackupPath.length > 0
+                                text: "Backup location: " + page.packageBackupPath
+                                color: page.theme.muted
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                    }
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        visible: modController.importing
+                        indeterminate: true
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        ActionButton {
+                            text: "Cancel"
+                            quiet: true
+                            enabled: !modController.importing
+                            onClicked: page.packageDialogMode = ""
+                        }
+                        ActionButton {
+                            text: modController.importing ? "Installing…" : page.packageError.length > 0 ? "Retry installation" : "Install mod"
+                            primary: true
+                            enabled: !modController.importing && !!page.packageTarget && !page.packagePreview.error
+                            onClicked: {
+                                page.packageError = "";
+                                page.packageErrorTitle = "";
+                                page.packageBackupPath = "";
+                                modController.importPackage(page.packagePath, page.packageTarget, page.packageName);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     function matches(mod) {
         const textMatches = (mod.name + " " + mod.stem).toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
@@ -81,6 +321,22 @@ Item {
                         }
                         Caption {
                             text: page.host.mods.length + " mods"
+                        }
+                        ActionButton {
+                            text: "Add mod"
+                            enabled: page.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !dependencyInstaller.busy && !modFileController.iniDirty
+                            onClicked: addMenu.open()
+                        }
+                        Menu {
+                            id: addMenu
+                            MenuItem {
+                                text: "Choose folder…"
+                                onTriggered: folderPicker.open()
+                            }
+                            MenuItem {
+                                text: "Choose archive…"
+                                onTriggered: archivePicker.open()
+                            }
                         }
                     }
                     Field {
@@ -242,10 +498,11 @@ Item {
                     Layout.topMargin: 4
                     spacing: 8
                     Tag {
-                        text: "Detected entry"
+                        text: page.host.selectedMod.imported ? "Imported entry" : "Detected entry"
                     }
                     Tag {
                         text: "Associations inferred"
+                        visible: page.host.selectedMod.iniSource === "inferred" || page.host.selectedMod.logSource === "inferred"
                         ink: page.theme.gold
                     }
                 }
@@ -330,6 +587,72 @@ Item {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 420
             }
+        }
+    }
+    DropArea {
+        anchors.fill: parent
+        onDropped: drop => {
+            if (!drop.hasUrls || drop.urls.length === 0) {
+                page.host.flash("Drop a local mod folder or .zip, .7z, or .rar archive.");
+                return;
+            }
+            drop.acceptProposedAction();
+            const path = gameSetup.localFilePath(drop.urls[0]);
+            if (!path) {
+                page.showPackageError("Could not read the dropped item", "The dropped item is not a local file or folder.");
+                page.host.flash(page.packageError);
+                return;
+            }
+            page.previewPackage(path);
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: parent.containsDrag
+            color: page.theme.selected
+            opacity: 0.88
+            border.color: page.theme.gold
+            border.width: 2
+            Label {
+                anchors.centerIn: parent
+                text: "Drop a mod folder or .zip, .7z, .rar archive"
+                color: page.theme.text
+            }
+        }
+    }
+    Connections {
+        target: modController
+        function onPackageInspected(preview) {
+            page.packagePreview = preview;
+            if (preview.error) {
+                page.packageErrorTitle = "Mod package could not be read";
+                page.packageError = preview.error || "The package could not be read. Choose another folder or archive and try again.";
+                page.host.flash("Could not read package: " + preview.error);
+                page.packageDialogMode = "error";
+                return;
+            }
+            if (preview.suggestedTarget) {
+                page.packageTarget = preview.suggestedTarget;
+                page.refreshPreview();
+            }
+            page.packageError = "";
+            page.packageErrorTitle = "";
+            page.packageDialogMode = "preview";
+            page.host.flash("Mod package ready to review.");
+        }
+        function onImportFinished(success, message, backupPath) {
+            if (!success) {
+                page.packageErrorTitle = "Mod was not installed";
+                page.packageError = message;
+                page.packageBackupPath = backupPath;
+                page.packageDialogMode = "preview";
+                page.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
+                return;
+            }
+            page.packageError = "";
+            page.packageErrorTitle = "";
+            page.packageBackupPath = "";
+            page.packageDialogMode = "";
+            page.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
         }
     }
 }

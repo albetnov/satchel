@@ -66,7 +66,7 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Dependency archives (*.zip *.7z *.rar)", "All files (*)"]
         onAccepted: {
-            page.selectedArchive = selectedFile.toLocalFile();
+            page.selectedArchive = gameSetup.localFilePath(selectedFile);
             page.installGamePath = page.gamePath;
             installConfirm.open();
         }
@@ -99,7 +99,7 @@ Item {
         function onInstallCompleted(tool, backupPath) {
             if (page.gamePath === dependencyInstaller.operationGamePath)
                 page.rescan();
-            page.message(tool + " installed. Backup: " + backupPath);
+            page.message(tool + " installed." + (backupPath ? " Backup: " + backupPath : ""));
         }
         function onInstallFailed(errorText) {
             page.message(errorText);

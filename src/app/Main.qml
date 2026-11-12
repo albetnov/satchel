@@ -161,7 +161,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         text: "Change folder"
-                        enabled: !dependencyController.scanning && !modController.scanning && !modFileController.iniDirty
+                        enabled: !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modFileController.iniDirty
                         onClicked: {
                             gameFolderSetup.beginChange(root.gamePath);
                             root.gameFolderSelected = false;
@@ -175,7 +175,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             text: dependencyController.scanning || modController.scanning ? "Rescanning…" : "Rescan"
                             quiet: true
-                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modFileController.iniDirty
+                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modFileController.iniDirty
                             Accessible.name: dependencyController.scanning || modController.scanning ? "Rescanning mods and dependencies" : "Rescan mods and dependencies"
                             onClicked: {
                                 root.rescanAll();

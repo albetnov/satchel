@@ -33,3 +33,5 @@ bool GameSetup::saveGamePath(const QString& path) {
 }
 
 QString GameSetup::lastError() const { return m_lastError; }
+
+QString GameSetup::localFilePath(const QUrl& url) const { return url.toLocalFile(); }

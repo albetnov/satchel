@@ -49,3 +49,30 @@ qt_add_executable(dependency-controller-tests
 )
 target_link_libraries(dependency-controller-tests PRIVATE Qt6::Test)
 add_test(NAME dependency-controller-tests COMMAND dependency-controller-tests)
+
+qt_add_executable(mod-controller-tests
+    ModControllerTests.cpp
+    ../src/app/mods/ModController.cpp
+    ../src/app/mods/ModController.h
+    ../src/app/mods/ModScanner.cpp
+    ../src/app/mods/ModScanner.h
+    ../src/app/dependencies/ArchiveExtractor.cpp
+    ../src/app/dependencies/ArchiveExtractor.h
+    ../src/app/dependencies/FileTransaction.cpp
+    ../src/app/dependencies/FileTransaction.h
+    ../src/app/dependencies/DependencyInstallPlan.h
+    ../src/app/game/GameLocator.cpp
+    ../src/app/game/GameLocator.h
+)
+target_link_libraries(mod-controller-tests PRIVATE Qt6::Test Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
+add_test(NAME mod-controller-tests COMMAND mod-controller-tests)
+
+qt_add_executable(mod-file-controller-tests
+    ModFileControllerTests.cpp
+    ../src/app/mods/ModFileController.cpp
+    ../src/app/mods/ModFileController.h
+    ../src/app/ini/IniParser.cpp
+    ../src/app/ini/IniParser.h
+)
+target_link_libraries(mod-file-controller-tests PRIVATE Qt6::Test Qt6::Gui Qt6::Concurrent)
+add_test(NAME mod-file-controller-tests COMMAND mod-file-controller-tests)
