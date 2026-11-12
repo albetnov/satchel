@@ -86,7 +86,7 @@ Rectangle {
             color: theme.line
         }
         Label {
-            text: sidebar.currentPage === 1 ? "DEPENDENCY SETUP" : "VISUAL PREVIEW"
+            text: sidebar.currentPage === 1 ? "DEPENDENCY SETUP" : "INVENTORY"
             color: theme.gold
             font.pixelSize: 10
             font.weight: Font.DemiBold
