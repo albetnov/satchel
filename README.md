@@ -2,8 +2,11 @@
 
 A Qt 6 Quick desktop application for Linux with Steam/Proton and Windows.
 
-The inventory, settings, file associations, and logs are still fictional preview
-data. The Dependencies page can fetch the latest OptiScaler release from GitHub,
+The inventory detects ASI plugins and LML folders in the selected game folder.
+Configuration and log associations are filename inferences and can be reassigned
+to another scanned root-level `.ini` or `.log` file. The configuration editor
+and log viewer remain fictional previews; they do not read or write those files.
+The Dependencies page can fetch the latest OptiScaler release from GitHub,
 and install OptiScaler, ScriptHookRDR2.dll, and LML from selected archives. The
 ScriptHook and LML archives are obtained through their official pages. Existing
 files are backed up before replacement. Extraction and replacement run off the
@@ -14,10 +17,14 @@ Steam library locations for the game and asks you to confirm the detected folder
 or choose one manually. It remembers the validated folder in the readable
 `satchel.ini` file beside the executable.
 
-After confirming a game folder, Satchel scans for OptiScaler, LML, and ScriptHook
-files. It caches the evidence and scan time in `satchel.ini`; use **Rescan game
-folder** on Dependencies to refresh it. Detection indicates matching files are
-present and does not verify runtime compatibility.
+After confirming a game folder, Satchel scans for supported dependencies and
+mods. It caches both scans in `satchel.ini`; **Rescan** refreshes mods and
+dependencies together. Mod detection includes root-level `.asi` files except
+`vfs.asi`, followed by immediate mod folders under `lml/`. Root-level `.ini` and
+`.log` files with matching base names are suggested as associations. Manual
+associations are saved with the game folder's cache. All detected entries and
+file links are inferred from paths; Satchel does not verify runtime behavior or
+file ownership.
 
 ## Development setup
 
@@ -93,12 +100,13 @@ Qt kit's GCC-only `-mno-direct-extern-access` flag when running Clang.
 
 ## Review the shell
 
-- Search and filter the sample mod inventory, then select a mod.
+- Search and filter detected ASI and LML entries, then select a mod.
 - Explore Overview, Configuration, and Logs. Some samples have no INI or log.
 - Edit sample values, Save or Revert, and switch between form and raw text.
   Four fictional settings share one in-memory draft; this is not a general INI parser.
   Selecting another mod resets the sample settings; unsaved changes require confirmation.
 - Drag the inventory divider at wide sizes. Below 1120 px, use the list and Back navigation.
+- Review inferred INI/log links and use **Change** or **Associate** to select a scanned root-level file. **Reset** restores filename inference.
 - Open Dependencies to fetch the latest OptiScaler release or install downloaded
   ScriptHook/LML archives. Satchel writes only to the selected game directory and
   keeps replaced files in its application data backup folder.
@@ -130,9 +138,11 @@ helpers; `src/app/dependencies/DependencyInstaller` coordinates installs on a wo
 exposing busy state and completion to QML. `DependencyController` owns dependency
 scan state, with `DependencyScanStore` persisting its cache. `src/app/Main.qml`
 contains first-run setup and the app shell; `src/app/pages/InventoryPage.qml`
-contains the sample inventory and editor;
+contains the detected inventory, inferred file links, and sample editor;
 `src/app/pages/DependenciesPage.qml` owns the dependency workflow UI. `Theme.qml`
 and `ActionButton.qml` hold shared visual styles.
+`src/app/mods/` detects ASI plugins and LML folders, infers file associations,
+and persists scan results and manual associations in `satchel.ini`.
 `assets/fonts/` includes the embedded Fira Sans Condensed font and its SIL Open
 Font License.
 

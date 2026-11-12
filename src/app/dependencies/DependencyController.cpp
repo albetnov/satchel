@@ -3,22 +3,24 @@
 #include "../game/GameLocator.h"
 #include "DependencyScanner.h"
 #include <QtConcurrent/QtConcurrentRun>
+#include <utility>
 
 DependencyController::DependencyController(QString settingsFilePath, QObject* parent)
     : QObject(parent), m_store(std::move(settingsFilePath)) {
-    connect(&m_scanWatcher, &QFutureWatcher<QPair<DependencyScanResult, QString>>::finished, this, [this]() {
-        const auto [scanResult, scanError] = m_scanWatcher.result();
-        QString error = scanError;
-        if (error.isEmpty()) {
-            QString saveError;
-            if (!m_store.save(m_scanPath, scanResult.toVariantMap(), &saveError))
-                error = saveError;
-        }
-        setError(error);
-        m_scanResult = scanResult;
-        emit scanResultChanged();
-        setScanning(false);
-    });
+    connect(&m_scanWatcher, &QFutureWatcher<QPair<DependencyScanResult, QString>>::finished, this,
+            [this]() {
+                const auto [scanResult, scanError] = m_scanWatcher.result();
+                QString error = scanError;
+                if (error.isEmpty()) {
+                    QString saveError;
+                    if (!m_store.save(m_scanPath, scanResult.toVariantMap(), &saveError))
+                        error = std::move(saveError);
+                }
+                setError(error);
+                m_scanResult = scanResult;
+                emit scanResultChanged();
+                setScanning(false);
+            });
 }
 
 QVariantMap DependencyController::scanResult() const { return m_scanResult.toVariantMap(); }

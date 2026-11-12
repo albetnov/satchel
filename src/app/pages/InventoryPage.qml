@@ -39,6 +39,29 @@ Item {
         }
         page.host.rawMode = !page.host.rawMode;
     }
+    function associatedRows() {
+        const mod = page.host.selectedMod;
+        if (!mod.key)
+            return [];
+        const rows = [
+            {
+                label: mod.path,
+                detail: mod.type === "ASI" ? "ASI plugin · inferred" : "LML folder · inferred",
+                kind: "entry"
+            }
+        ];
+        for (const kind of ["ini", "log"]) {
+            const path = mod[kind + "Path"] || "";
+            if (path)
+                rows.push({
+                    label: path,
+                    detail: (mod[kind + "Source"] === "manual" ? "Manually associated" : "Filename match · inferred") + (kind === "ini" ? " · configuration" : " · log"),
+                    kind: kind,
+                    source: mod[kind + "Source"]
+                });
+        }
+        return rows;
+    }
 
     component Heading: Text {
         color: page.theme.text
@@ -146,6 +169,44 @@ Item {
         }
     }
 
+    Dialog {
+        id: associationDialog
+        anchors.centerIn: parent
+        modal: true
+        title: "Associate " + (associationKind === "ini" ? "configuration file" : "log file")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string associationKind: "ini"
+        property var associationCandidates: []
+        onAccepted: {
+            if (filePicker.currentIndex >= 0)
+                modController.associateFile(page.host.selectedMod.key, associationKind, associationCandidates[filePicker.currentIndex].path);
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: "Choose a scanned file. Satchel will save this association for the selected game folder."
+                color: page.theme.text
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            ComboBox {
+                id: filePicker
+                Layout.fillWidth: true
+                textRole: "path"
+                model: associationDialog.associationCandidates
+                enabled: count > 0
+                Accessible.name: "Scanned files to associate"
+            }
+            Label {
+                visible: associationDialog.associationCandidates.length === 0
+                text: "No matching files were found. Rescan after adding the file."
+                color: page.theme.muted
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+        }
+    }
+
     SplitView {
         id: inventorySplit
         objectName: "inventorySplit"
@@ -183,7 +244,7 @@ Item {
                             Layout.fillWidth: true
                         }
                         Caption {
-                            text: "6 mods"
+                            text: page.host.mods.length + " mods"
                         }
                     }
                     Field {
@@ -191,7 +252,7 @@ Item {
                         placeholderText: "Search mods…"
                         text: page.host.searchQuery
                         onTextEdited: page.host.searchQuery = text
-                        Accessible.name: "Search sample mods"
+                        Accessible.name: "Search detected mods"
                     }
                     RowLayout {
                         spacing: 6
@@ -208,6 +269,11 @@ Item {
                                 onClicked: page.host.typeFilter = index
                             }
                         }
+                    }
+                    Caption {
+                        text: modController.error || (modController.scannedAt ? "Scanned " + modController.scannedAt + " · inferred entries" : "Mods have not been scanned yet.")
+                        color: modController.error ? page.theme.gold : page.theme.muted
+                        Layout.fillWidth: true
                     }
                 }
                 Rule {}
@@ -264,7 +330,7 @@ Item {
                                         }
                                     }
                                     Caption {
-                                        text: modButton.modelData.subtitle
+                                        text: modButton.modelData.type === "ASI" ? "ASI plugin · inferred" : "LML folder · inferred"
                                         Layout.fillWidth: true
                                         maximumLineCount: 1
                                         elide: Text.ElideRight
@@ -278,7 +344,7 @@ Item {
                             x: 22
                             topPadding: 30
                             visible: page.host.mods.filter(mod => page.host.matches(mod)).length === 0
-                            text: "No matching mods.\nTry another name or choose All."
+                            text: page.host.mods.length === 0 ? "No mods detected yet.\nUse Rescan to check this game folder." : "No matching mods.\nTry another name or choose All."
                             color: page.theme.muted
                             wrapMode: Text.WordWrap
                             lineHeight: 1.5
@@ -286,7 +352,7 @@ Item {
                     }
                 }
                 Caption {
-                    text: "Fictional inventory for design review"
+                    text: "ASI and LML entries are detected from filenames and folders."
                     Layout.margins: 22
                     Layout.fillWidth: true
                 }
@@ -302,7 +368,7 @@ Item {
             SplitView.fillWidth: true
             SplitView.minimumWidth: page.host.compact ? 0 : 460
             spacing: 0
-            visible: !page.host.compact || page.host.compactDetail
+            visible: page.host.mods.length > 0 && (!page.host.compact || page.host.compactDetail)
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.margins: page.host.compact ? 24 : 32
@@ -328,7 +394,7 @@ Item {
                     }
                 }
                 Caption {
-                    text: page.host.selectedMod.description
+                    text: page.host.selectedMod.path
                     Layout.fillWidth: true
                     font.pixelSize: 13
                 }
@@ -336,12 +402,11 @@ Item {
                     Layout.topMargin: 4
                     spacing: 8
                     Tag {
-                        text: "Sample mod"
+                        text: "Detected entry"
                     }
                     Tag {
-                        text: "Filename match · inferred"
+                        text: "Associations inferred"
                         ink: page.theme.gold
-                        visible: page.host.selectedMod.ini || page.host.selectedMod.log
                     }
                 }
             }
@@ -410,37 +475,17 @@ Item {
                             Layout.leftMargin: 32
                         }
                         Caption {
-                            text: "Grouped by matching filenames. These links are inferred, not verified."
+                            text: "Filename matches are inferred. Review and adjust file links when needed."
                             Layout.leftMargin: 32
                             Layout.rightMargin: 32
                             Layout.fillWidth: true
                         }
                         Repeater {
-                            model: [
-                                {
-                                    label: page.host.selectedMod.type === "ASI" ? page.host.selectedMod.stem + ".asi" : "lml/" + page.host.selectedMod.stem,
-                                    detail: "Mod entry",
-                                    show: true,
-                                    tab: 0
-                                },
-                                {
-                                    label: page.host.selectedMod.stem + ".ini",
-                                    detail: "Inferred configuration",
-                                    show: page.host.selectedMod.ini,
-                                    tab: 1
-                                },
-                                {
-                                    label: page.host.selectedMod.stem + ".log",
-                                    detail: "Inferred log",
-                                    show: page.host.selectedMod.log,
-                                    tab: 2
-                                }
-                            ]
+                            model: page.associatedRows()
                             delegate: RowLayout {
                                 id: fileRow
 
                                 required property var modelData
-                                visible: fileRow.modelData.show
                                 Layout.fillWidth: true
                                 Layout.leftMargin: 32
                                 Layout.rightMargin: 32
@@ -461,9 +506,17 @@ Item {
                                     }
                                 }
                                 ActionButton {
-                                    text: "Open"
-                                    visible: fileRow.modelData.tab !== 0
-                                    onClicked: page.host.activeTab = fileRow.modelData.tab
+                                    visible: fileRow.modelData.kind === "ini" || fileRow.modelData.kind === "log"
+                                    text: fileRow.modelData.source === "manual" ? "Reset" : "Change"
+                                    onClicked: {
+                                        if (fileRow.modelData.source === "manual")
+                                            modController.clearAssociation(page.host.selectedMod.key, fileRow.modelData.kind);
+                                        else {
+                                            associationDialog.associationKind = fileRow.modelData.kind;
+                                            associationDialog.associationCandidates = modController.candidateFiles.filter(file => file.kind === fileRow.modelData.kind);
+                                            associationDialog.open();
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -472,9 +525,33 @@ Item {
                             Layout.rightMargin: 32
                         }
                         Caption {
-                            text: "No live scan has been performed. File names and associations on this screen are illustrative."
-                            Layout.margins: 32
+                            text: "Associations are inferred from matching filenames unless you choose a file manually."
+                            Layout.leftMargin: 32
+                            Layout.rightMargin: 32
+                            Layout.bottomMargin: 24
                             Layout.fillWidth: true
+                        }
+                        RowLayout {
+                            Layout.leftMargin: 32
+                            Layout.rightMargin: 32
+                            ActionButton {
+                                text: "Associate INI"
+                                visible: !page.host.selectedMod.iniPath
+                                onClicked: {
+                                    associationDialog.associationKind = "ini";
+                                    associationDialog.associationCandidates = modController.candidateFiles.filter(file => file.kind === "ini");
+                                    associationDialog.open();
+                                }
+                            }
+                            ActionButton {
+                                text: "Associate log"
+                                visible: !page.host.selectedMod.logPath
+                                onClicked: {
+                                    associationDialog.associationKind = "log";
+                                    associationDialog.associationCandidates = modController.candidateFiles.filter(file => file.kind === "log");
+                                    associationDialog.open();
+                                }
+                            }
                         }
                     }
                 }
@@ -727,6 +804,22 @@ Item {
                         }
                     }
                 }
+            }
+        }
+        ColumnLayout {
+            SplitView.fillWidth: true
+            visible: page.host.mods.length === 0 && (!page.host.compact || page.host.compactDetail)
+            Layout.alignment: Qt.AlignCenter
+            Layout.leftMargin: 32
+            Layout.rightMargin: 32
+            Heading {
+                text: "No mods detected"
+                font.pixelSize: 28
+            }
+            Caption {
+                text: modController.scannedAt ? "No root ASI plugins or LML mod folders were found. Rescan after changing the game folder." : "Rescan the selected game folder to look for ASI plugins and LML mod folders."
+                Layout.fillWidth: true
+                Layout.maximumWidth: 420
             }
         }
     }

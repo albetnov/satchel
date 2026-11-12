@@ -33,6 +33,10 @@ set(APP_CPP_SOURCES
     src/app/dependencies/FileTransaction.cpp
     src/app/dependencies/OptiScalerReleaseDownloader.cpp
     src/app/dependencies/PackageLayout.cpp
+    src/app/mods/ModController.cpp
+    src/app/mods/ModController.h
+    src/app/mods/ModScanner.cpp
+    src/app/mods/ModScanner.h
 )
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
 if(MSVC)

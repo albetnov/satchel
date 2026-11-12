@@ -1,9 +1,9 @@
 #pragma once
 
+#include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
-#include <QFutureWatcher>
 
 #include "DependencyScanResult.h"
 #include "DependencyScanStore.h"

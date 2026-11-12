@@ -48,63 +48,17 @@ ApplicationWindow {
     property string setupError: ""
     property string notice: ""
     property int pendingSelection: -1
-    readonly property var selectedMod: mods[selectedIndex]
-    readonly property var mods: [
-        {
-            name: "Frontier Balance",
-            stem: "FrontierBalance",
-            type: "ASI",
-            subtitle: "Gameplay & balance",
-            description: "A sample gameplay mod with configurable world pacing and player settings.",
-            ini: true,
-            log: true
-        },
-        {
-            name: "Longer Days",
-            stem: "LongerDays",
-            type: "ASI",
-            subtitle: "Time & atmosphere",
-            description: "Sample settings for a slower day and night cycle.",
-            ini: true,
-            log: true
-        },
-        {
-            name: "Quiet Trails",
-            stem: "QuietTrails",
-            type: "ASI",
-            subtitle: "World & encounters",
-            description: "A sample mod for tuning ambient encounters on the trail.",
-            ini: true,
-            log: false
-        },
-        {
-            name: "Campfire Rest",
-            stem: "CampfireRest",
-            type: "ASI",
-            subtitle: "Camping & immersion",
-            description: "A sample camping mod with no matched configuration file.",
-            ini: false,
-            log: true
-        },
-        {
-            name: "Weathered World",
-            stem: "weathered_world",
-            type: "LML",
-            subtitle: "Textures & materials",
-            description: "A sample LML folder containing visual replacements.",
-            ini: false,
-            log: false
-        },
-        {
-            name: "Prairie Skies",
-            stem: "prairie_skies",
-            type: "LML",
-            subtitle: "Lighting & weather",
-            description: "A sample LML folder for a different prairie atmosphere.",
-            ini: false,
-            log: false
-        }
-    ]
+    readonly property var mods: modController.mods
+    readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
+            name: "No mod selected",
+            stem: "",
+            type: "",
+            path: "",
+            iniPath: "",
+            logPath: "",
+            iniSource: "",
+            logSource: ""
+        })
     function flash(message) {
         notice = message;
         noticeTimer.restart();
@@ -120,13 +74,22 @@ ApplicationWindow {
             return false;
         }
         gamePath = path.trim();
+        modController.gamePath = gamePath;
         gameFolderSelected = true;
         changingGameFolder = false;
         setupError = "";
         const savedScan = dependencyController.savedScan(gamePath);
         if (Object.keys(savedScan).length === 0)
             dependencyController.scanAsync(gamePath);
+        if (!modController.hasSavedScan(gamePath))
+            modController.scanAsync(gamePath);
         return true;
+    }
+    function rescanAll() {
+        if (!gameFolderSelected)
+            return;
+        dependencyController.scanAsync(gamePath);
+        modController.scanAsync(gamePath);
     }
     function selectMod(index) {
         if (index === selectedIndex) {
@@ -155,6 +118,13 @@ ApplicationWindow {
             return prefix + value;
         });
         dirty = true;
+    }
+    Connections {
+        target: modController
+        function onScanResultChanged() {
+            if (root.selectedIndex >= root.mods.length)
+                root.selectedIndex = Math.max(0, root.mods.length - 1);
+        }
     }
     onSelectedIndexChanged: inventoryPage.resetSettings()
     Timer {
@@ -297,7 +267,7 @@ ApplicationWindow {
                     Layout.topMargin: 12
                 }
                 Caption {
-                    text: root.page === 1 ? "Installs target the selected game folder." : "Sample mods.\nDependency installs are active."
+                    text: root.page === 1 ? "Installs target the selected game folder." : "ASI and LML entries are detected.\nFile links remain inferred."
                     Layout.fillWidth: true
                     lineHeight: 1.4
                 }
@@ -340,6 +310,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         text: "Change folder"
+                        enabled: !dependencyController.scanning && !modController.scanning
                         onClicked: {
                             root.setupPath = root.gamePath;
                             root.detectedGamePath = "";
@@ -354,13 +325,12 @@ ApplicationWindow {
                         ActionButton {
                             id: scanButton
                             anchors.fill: parent
-                            text: dependencyController.scanning ? "Scanning…" : "Rescan dependencies"
+                            text: dependencyController.scanning || modController.scanning ? "Rescanning…" : "Rescan"
                             quiet: true
-                            enabled: root.gameFolderSelected
-                            Accessible.name: dependencyController.scanning ? "Scanning dependencies" : "Rescan dependencies"
+                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning
+                            Accessible.name: dependencyController.scanning || modController.scanning ? "Rescanning mods and dependencies" : "Rescan mods and dependencies"
                             onClicked: {
-                                if (!dependencyController.scanning)
-                                    dependencyController.scanAsync(root.gamePath);
+                                root.rescanAll();
                             }
                         }
                         Rectangle {
@@ -368,7 +338,7 @@ ApplicationWindow {
                             width: parent.width
                             height: 2
                             color: t.line
-                            visible: dependencyController.scanning
+                            visible: dependencyController.scanning || modController.scanning
                             Rectangle {
                                 width: parent.width * 0.38
                                 height: parent.height
@@ -378,7 +348,7 @@ ApplicationWindow {
                                     to: parent.width * 0.62
                                     duration: 800
                                     loops: Animation.Infinite
-                                    running: dependencyController.scanning
+                                    running: dependencyController.scanning || modController.scanning
                                 }
                             }
                         }
@@ -416,7 +386,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : "Sample inventory · dependency installs are active")
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : "Detected inventory · file links are inferred")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true
@@ -453,10 +423,13 @@ ApplicationWindow {
                 const savedPathError = gameSetup.validateGamePath(savedPath);
                 if (!savedPathError) {
                     root.gamePath = savedPath;
+                    modController.gamePath = savedPath;
                     root.gameFolderSelected = true;
                     const savedScan = dependencyController.savedScan(savedPath);
                     if (Object.keys(savedScan).length === 0)
                         dependencyController.scanAsync(savedPath);
+                    if (!modController.hasSavedScan(savedPath))
+                        modController.scanAsync(savedPath);
                     return;
                 }
                 root.setupPath = savedPath;

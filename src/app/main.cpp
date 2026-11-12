@@ -12,6 +12,7 @@
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
 #include "game/GameSetup.h"
+#include "mods/ModController.h"
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -24,10 +25,12 @@ int main(int argc, char* argv[]) {
     DependencyInstaller dependencyInstaller;
     GameSetup gameSetup;
     DependencyController dependencyController(gameSetup.settingsFilePath());
+    ModController modController(gameSetup.settingsFilePath());
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
     engine.rootContext()->setContextProperty("gameSetup", &gameSetup);
     engine.rootContext()->setContextProperty("dependencyController", &dependencyController);
+    engine.rootContext()->setContextProperty("modController", &modController);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

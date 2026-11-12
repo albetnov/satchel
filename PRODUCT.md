@@ -10,7 +10,7 @@ Native desktop application for Linux with Steam/Proton and Windows. The skill's 
 
 - C++20 with Qt 6 Quick and QML.
 - Mise for development tools where practical; document required system dependencies.
-- The inventory remains an interactive visual shell with fictional sample data. Dependency archive download and installation workflows are implemented separately; mod scanning and INI/log file operations are not.
+- The inventory detects root-level ASI plugins and immediate mod folders under `lml/`, with ASI entries listed first. Mod scan results and user-selected file associations are cached in QSettings. INI/log editing and reading remain sample previews and do not access those files.
 
 ## Users
 
@@ -32,7 +32,7 @@ Provide a GUI for inspecting an RDR 2 mod installation and installing built-in m
 ### Initial scope
 
 - Prioritize a mod inventory rather than a flat file browser. Selecting a mod opens a folder-like workspace for its associated files.
-- Inspect LML mods and ASI files. Infer associations between an ASI mod and `.ini` / `.log` files from matching filenames first; inferred associations must remain distinguishable from confirmed ownership.
+- Detect root-level ASI plugins and immediate directories under `lml/`, with ASI entries first. Infer `.ini` / `.log` links only when the base filename has one unambiguous match; let users select another scanned root-level `.ini` or `.log` file and persist the choice.
 - Provide a sectioned INI editor with labeled fields and raw-text access, plus a log viewer, inside the selected mod's workspace. Preserve comments and unknown settings. Files are reached through their mod rather than being the primary navigation entries.
 - Provide built-in automatic installation workflows for OptiScaler via ASI, ScriptHook V2, and LML.
 - Clearly distinguish detected files and dependencies from installation actions and their results.
@@ -41,14 +41,14 @@ These are planned capabilities, not claims of existing implementation or verifie
 
 ### Later scope
 
-General mod installation, enabling/disabling, removal, and log clearing are outside the initial milestone. Persistent indexing (potentially SQLite) and automatic association tracking for mods installed through the app are deferred to the next pass. SQLite is a candidate, not a selected requirement.
+General mod installation, enabling/disabling, removal, log clearing, and live INI/log editing remain outside the initial milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
 
 ### Open decisions
 
 - Validate upstream package layout changes and compatibility behavior for the built-in integrations; ScriptHook is obtained from its Nexus page without Nexus API access.
 - Platform-specific compatibility, Proton prefix handling, and dependency requirements.
 - Handling existing installations, conflicting files, backups, rollback, and partial installation failures.
-- Association rules beyond matching filenames, ambiguity resolution, and treatment of orphaned files and shared configuration files.
+- Association rules beyond exact base-name matching, and treatment of orphaned files and shared configuration files.
 - Exact INI parsing and save behavior, including round-trip formatting and handling external changes.
 
 ## Brand Commitments
@@ -65,4 +65,4 @@ The product name is **Satchel**; its descriptor is **RDR 2 Mod Manager**. The us
 
 ## Evidence on Hand
 
-The scope and stack are confirmed by the user. A runnable Qt Quick visual shell demonstrates the confirmed direction using fictional mods and settings. No working game integrations, compatibility results, or upstream integration references are present yet.
+The scope and stack are confirmed by the user. Dependency installations are implemented; ASI/LML detection and cached file associations are implemented as inferred path inspection. No runtime compatibility or successful game loading has been verified.
