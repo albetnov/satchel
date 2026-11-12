@@ -18,6 +18,10 @@ Use `mise run check` before submitting changes: it builds, runs clang-tidy and q
 
 Use four spaces, PascalCase types/QML files, and camelCase functions/properties. Apply formatting with `mise run format`; check it with `mise run format:check`. Follow `.clang-format` and `.clang-tidy`, and keep authored C++ in `APP_CPP_SOURCES` for analysis. Deprecated API use fails compilation. Reuse `Theme.qml` and `ActionButton.qml` for visual consistency.
 
+### QML component boundaries
+
+Extract a QML component when it owns isolated state, or when declarations are duplicated and differ only by text or content. Keep state at the nearest common parent when sibling components interact through it. Pass shared state into components through properties and report actions through signals. Put reusable components in `src/app/components/` and page-specific components in `src/app/pages/<page>/components/`.
+
 ## Testing Guidelines
 
 No production backend test suite or coverage threshold is established. Use the `--capture <directory>` option with Qt's offscreen software renderer for visual checks, as documented in `README.md`. Verify interactions and both full and compact desktop layouts. Keep sample data clearly labeled; preview controls must not modify game files. Add behavior-focused tests when implementing the backend.

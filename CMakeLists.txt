@@ -60,10 +60,26 @@ qt_add_qml_module(rdr2-mod-manager
     NO_IMPORT_SCAN
     QML_FILES
         src/app/Main.qml
-        src/app/ActionButton.qml
         src/app/Theme.qml
+        src/app/components/ActionButton.qml
+        src/app/components/Caption.qml
+        src/app/components/Field.qml
+        src/app/components/GameFolderSetup.qml
+        src/app/components/Heading.qml
+        src/app/components/Rule.qml
+        src/app/components/Sidebar.qml
+        src/app/components/Tag.qml
+        src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
         src/app/pages/InventoryPage.qml
+        src/app/pages/dependencies/components/DependencyToolCard.qml
+        src/app/pages/dependencies/components/LmlCard.qml
+        src/app/pages/dependencies/components/OptiScalerCard.qml
+        src/app/pages/dependencies/components/ScriptHookCard.qml
+        src/app/pages/inventory/components/Configuration.qml
+        src/app/pages/inventory/components/Logs.qml
+        src/app/pages/inventory/components/ModItemTile.qml
+        src/app/pages/inventory/components/Overview.qml
     RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent LibArchive::LibArchive)

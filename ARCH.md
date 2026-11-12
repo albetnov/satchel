@@ -7,14 +7,23 @@ Satchel is a Qt Quick desktop application. QML owns presentation, navigation, an
 ```text
 src/app/
   Main.qml, main.cpp       Application shell and composition root
-  pages/                   Inventory/editor and dependency QML surfaces
   Theme.qml                Shared visual tokens
-  ActionButton.qml         Shared action control
+  components/              ActionButton, Sidebar, shared text/field/tag/rule
+                            controls, game setup, and unsaved-edit dialog
+  pages/
+    InventoryPage.qml      Inventory layout, search/filter, compact detail,
+                            and active-tab state
+    inventory/components/  Mod item tile, Overview, Configuration, and Logs
+    DependenciesPage.qml   Dependency workflow and install coordination
+    dependencies/components/
+                            OptiScaler, ScriptHook V2, LML, shared card layout
   game/                    Game discovery, setup, validation, and related settings
   dependencies/            Dependency detection, installation, and file operations
 ```
 
-Feature code belongs in its feature directory, even when a C++ class is exposed to QML. Keep only application-wide composition and genuinely shared UI pieces directly in `src/app/`. Avoid flat, cross-feature collections of backend files. `main.cpp` includes each feature's public QML-facing type from its feature folder.
+Feature code belongs in its feature directory, even when a C++ class is exposed to QML. Keep only application-wide composition and genuinely shared UI pieces in `src/app/`; reusable QML controls belong in `src/app/components/`, and page-specific controls belong in `src/app/pages/<page>/components/`. Avoid flat, cross-feature collections of backend files. `main.cpp` includes each feature's public QML-facing type from its feature folder.
+
+QML component boundaries follow a simple rule: extract a component when it owns isolated state, or when declarations are duplicated and differ only by text or content. Keep state at the nearest common parent when sibling components interact through it. Pass shared state through properties and report actions through signals. `Main.qml` owns app-wide navigation, selected game, and mod selection state; page roots own state coordinated across their page; isolated editors, dialogs, filters, and controls own their local state.
 
 ## Module ownership
 

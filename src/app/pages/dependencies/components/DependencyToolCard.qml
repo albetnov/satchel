@@ -1,0 +1,114 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: card
+    required property int toolIndex
+    required property string name
+    required property string detail
+    required property string note
+    required property string officialUrl
+    required property string statusText
+    required property string evidenceText
+    required property bool detected
+    required property int installIndex
+    required property bool gameFolderSelected
+    required property bool downloading
+    required property double downloadReceived
+    required property double downloadTotal
+    property bool supportsGraphicsApi: false
+    property string graphicsApi: "Vulkan"
+    signal fetchLatestRequested
+    signal installArchiveRequested
+    Theme {
+        id: theme
+    }
+    Layout.fillWidth: true
+    Layout.leftMargin: 32
+    Layout.rightMargin: 32
+    spacing: 12
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 26
+        spacing: 20
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Heading {
+                text: card.name
+            }
+            Label {
+                text: card.detail
+                color: theme.text
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Caption {
+                text: card.note
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                visible: card.supportsGraphicsApi
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    text: "Game graphics API"
+                    color: theme.muted
+                }
+                ComboBox {
+                    model: ["Vulkan", "DirectX"]
+                    currentIndex: card.graphicsApi === "DirectX" ? 1 : 0
+                    implicitWidth: 150
+                    onActivated: card.graphicsApi = currentText
+                    Accessible.name: "OptiScaler game graphics API"
+                }
+            }
+        }
+        ColumnLayout {
+            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+            spacing: 8
+            Tag {
+                text: card.statusText
+                tooltipText: card.evidenceText
+                ink: card.detected ? theme.green : theme.muted
+            }
+            ColumnLayout {
+                spacing: 6
+                ActionButton {
+                    text: "Open official page"
+                    enabled: card.installIndex < 0
+                    onClicked: Qt.openUrlExternally(card.officialUrl)
+                }
+                ActionButton {
+                    visible: card.toolIndex === 0
+                    text: card.installIndex === 0 ? (card.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…") : "Fetch latest & install"
+                    primary: true
+                    enabled: card.installIndex < 0 && card.gameFolderSelected
+                    onClicked: card.fetchLatestRequested()
+                }
+                ActionButton {
+                    visible: card.toolIndex !== 0
+                    text: "Install from archive"
+                    primary: true
+                    enabled: card.installIndex < 0 && card.gameFolderSelected
+                    onClicked: card.installArchiveRequested()
+                }
+            }
+        }
+    }
+    ProgressBar {
+        visible: card.installIndex === card.toolIndex
+        indeterminate: !card.downloading || card.downloadTotal <= 0
+        from: 0
+        to: card.downloadTotal > 0 ? card.downloadTotal : 1
+        value: card.downloading ? card.downloadReceived : 0
+        Layout.fillWidth: true
+    }
+    Rule {
+        Layout.topMargin: 20
+    }
+}

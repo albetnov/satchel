@@ -60,67 +60,6 @@ Item {
         id: t
     }
 
-    component Heading: Text {
-        color: t.text
-        font.family: t.heading
-        font.pixelSize: 25
-        font.weight: Font.Bold
-    }
-    component Caption: Text {
-        color: t.muted
-        font.pixelSize: 12
-        wrapMode: Text.WordWrap
-    }
-    component Rule: Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: 1
-        color: t.line
-    }
-    component Tag: Rectangle {
-        id: tagRoot
-        property string text
-        property string tooltipText
-        property color ink: t.muted
-        implicitWidth: tagLabel.implicitWidth + 14
-        implicitHeight: 24
-        radius: 3
-        color: "transparent"
-        border.color: t.line
-        Text {
-            id: tagLabel
-            anchors.centerIn: parent
-            text: parent.text
-            color: parent.ink
-            font.pixelSize: 11
-            font.weight: Font.DemiBold
-        }
-        MouseArea {
-            id: tagHover
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-        }
-        ToolTip {
-            id: evidenceTooltip
-            visible: tagHover.containsMouse
-            text: tagRoot.tooltipText
-            delay: 350
-            padding: 9
-            contentItem: Label {
-                text: evidenceTooltip.text
-                color: t.text
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-                maximumLineCount: 8
-            }
-            background: Rectangle {
-                color: t.panel
-                border.color: t.line
-                radius: 3
-            }
-        }
-    }
-
     FileDialog {
         id: archivePicker
         title: "Choose the downloaded dependency archive"
@@ -221,126 +160,53 @@ Item {
                 Layout.leftMargin: 32
                 Layout.rightMargin: 32
             }
-            Repeater {
-                model: [
-                    {
-                        name: "OptiScaler",
-                        detail: "ASI integration · upscaling setup",
-                        note: "Official GitHub release. Choose the loader API used by your game."
-                    },
-                    {
-                        name: "ScriptHook V2",
-                        detail: "Script support for ASI mods",
-                        note: "Open the Nexus Mods page, download ScriptHookRDR2.dll, then select its archive."
-                    },
-                    {
-                        name: "Lenny's Mod Loader",
-                        detail: "LML · folder-based mod loading",
-                        note: "Open the RDR2Mods page, download LML, then select its archive."
-                    }
-                ]
-                delegate: ColumnLayout {
-                    id: dependencyRow
-                    required property var modelData
-                    required property int index
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 32
-                    Layout.rightMargin: 32
-                    spacing: 12
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 26
-                        spacing: 20
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Heading {
-                                text: dependencyRow.modelData.name
-                            }
-                            Label {
-                                text: dependencyRow.modelData.detail
-                                color: t.text
-                                font.pixelSize: 13
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                            Caption {
-                                text: dependencyRow.modelData.note
-                                Layout.fillWidth: true
-                            }
-                            RowLayout {
-                                visible: dependencyRow.index === 0
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Label {
-                                    text: "Game graphics API"
-                                    color: t.muted
-                                }
-                                ComboBox {
-                                    model: ["Vulkan", "DirectX"]
-                                    currentIndex: 0
-                                    implicitWidth: 150
-                                    onActivated: page.graphicsApi = currentText
-                                    Accessible.name: "OptiScaler game graphics API"
-                                }
-                            }
-                        }
-                        ColumnLayout {
-                            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                            spacing: 8
-                            Tag {
-                                text: page.status(dependencyRow.index)
-                                tooltipText: page.evidence(dependencyRow.index)
-                                ink: page.scan && page.scan[["optiscaler", "scripthook", "lml"][dependencyRow.index]] ? t.green : t.muted
-                            }
-                            ColumnLayout {
-                                spacing: 6
-                                ActionButton {
-                                    text: "Open official page"
-                                    enabled: page.installIndex < 0
-                                    onClicked: {
-                                        const urls = ["https://github.com/optiscaler/OptiScaler/releases/latest", "https://www.nexusmods.com/reddeadredemption2/mods/233", "https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/"];
-                                        Qt.openUrlExternally(urls[dependencyRow.index]);
-                                    }
-                                }
-                                ActionButton {
-                                    visible: dependencyRow.index === 0
-                                    text: dependencyInstaller.busy && dependencyInstaller.activeTool === 0 ? (dependencyInstaller.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…") : "Fetch latest & install"
-                                    primary: true
-                                    enabled: page.installIndex < 0 && page.gameFolderSelected
-                                    onClicked: {
-                                        page.pendingInstall = 0;
-                                        page.installGamePath = page.gamePath;
-                                        page.downloadReceived = 0;
-                                        page.downloadTotal = 0;
-                                        dependencyInstaller.downloadOptiScaler();
-                                    }
-                                }
-                                ActionButton {
-                                    visible: dependencyRow.index !== 0
-                                    text: "Install from archive"
-                                    primary: true
-                                    enabled: page.installIndex < 0 && page.gameFolderSelected
-                                    onClicked: {
-                                        page.pendingInstall = dependencyRow.index;
-                                        page.installGamePath = page.gamePath;
-                                        archivePicker.open();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    ProgressBar {
-                        visible: page.installIndex === dependencyRow.index
-                        indeterminate: !dependencyInstaller.downloading || page.downloadTotal <= 0
-                        from: 0
-                        to: page.downloadTotal > 0 ? page.downloadTotal : 1
-                        value: dependencyInstaller.downloading ? page.downloadReceived : 0
-                        Layout.fillWidth: true
-                    }
-                    Rule {
-                        Layout.topMargin: 20
-                    }
+            OptiScalerCard {
+                statusText: page.status(0)
+                evidenceText: page.evidence(0)
+                detected: !!(page.scan && page.scan.optiscaler)
+                installIndex: page.installIndex
+                gameFolderSelected: page.gameFolderSelected
+                downloading: dependencyInstaller.downloading
+                downloadReceived: page.downloadReceived
+                downloadTotal: page.downloadTotal
+                graphicsApi: page.graphicsApi
+                onGraphicsApiChanged: page.graphicsApi = graphicsApi
+                onFetchLatestRequested: {
+                    page.pendingInstall = 0;
+                    page.installGamePath = page.gamePath;
+                    page.downloadReceived = 0;
+                    page.downloadTotal = 0;
+                    dependencyInstaller.downloadOptiScaler();
+                }
+            }
+            ScriptHookCard {
+                statusText: page.status(1)
+                evidenceText: page.evidence(1)
+                detected: !!(page.scan && page.scan.scripthook)
+                installIndex: page.installIndex
+                gameFolderSelected: page.gameFolderSelected
+                downloading: dependencyInstaller.downloading
+                downloadReceived: page.downloadReceived
+                downloadTotal: page.downloadTotal
+                onInstallArchiveRequested: {
+                    page.pendingInstall = 1;
+                    page.installGamePath = page.gamePath;
+                    archivePicker.open();
+                }
+            }
+            LmlCard {
+                statusText: page.status(2)
+                evidenceText: page.evidence(2)
+                detected: !!(page.scan && page.scan.lml)
+                installIndex: page.installIndex
+                gameFolderSelected: page.gameFolderSelected
+                downloading: dependencyInstaller.downloading
+                downloadReceived: page.downloadReceived
+                downloadTotal: page.downloadTotal
+                onInstallArchiveRequested: {
+                    page.pendingInstall = 2;
+                    page.installGamePath = page.gamePath;
+                    archivePicker.open();
                 }
             }
             Caption {
