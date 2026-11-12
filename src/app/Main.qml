@@ -39,8 +39,12 @@ ApplicationWindow {
     property bool dirty: false
     property bool rawMode: false
     property string iniText: sampleIni()
-    property string gamePath: "Choose the Red Dead Redemption 2 game folder"
+    property string gamePath: ""
     property bool gameFolderSelected: false
+    property bool changingGameFolder: false
+    property string detectedGamePath: ""
+    property string setupPath: ""
+    property string setupError: ""
     property string notice: ""
     property int pendingSelection: -1
     readonly property var selectedMod: mods[selectedIndex]
@@ -103,6 +107,22 @@ ApplicationWindow {
     function flash(message) {
         notice = message;
         noticeTimer.restart();
+    }
+    function finishGameSetup(path) {
+        const validationError = gameSetup.validateGamePath(path);
+        if (validationError) {
+            setupError = validationError;
+            return false;
+        }
+        if (!gameSetup.saveGamePath(path)) {
+            setupError = gameSetup.lastError();
+            return false;
+        }
+        gamePath = path.trim();
+        gameFolderSelected = true;
+        changingGameFolder = false;
+        setupError = "";
+        return true;
     }
     function selectMod(index) {
         if (index === selectedIndex) {
@@ -171,8 +191,8 @@ ApplicationWindow {
         id: folderPicker
         title: "Choose the Red Dead Redemption 2 game folder"
         onAccepted: {
-            root.gamePath = selectedFolder.toLocalFile();
-            root.gameFolderSelected = true;
+            root.setupPath = selectedFolder.toLocalFile();
+            root.setupError = "";
         }
     }
     Dialog {
@@ -412,7 +432,13 @@ ApplicationWindow {
                     }
                     ActionButton {
                         text: "Change folder"
-                        onClicked: folderPicker.open()
+                        onClicked: {
+                            root.setupPath = root.gamePath;
+                            root.detectedGamePath = "";
+                            root.setupError = "";
+                            root.changingGameFolder = true;
+                            root.gameFolderSelected = false;
+                        }
                     }
                     ActionButton {
                         text: "Rescan"
@@ -1054,6 +1080,127 @@ ApplicationWindow {
                         onClicked: root.notice = ""
                     }
                 }
+            }
+        }
+    }
+
+    Rectangle {
+        id: firstRunSetup
+        anchors.fill: parent
+        z: 10
+        visible: !root.gameFolderSelected
+        color: t.background
+
+        Component.onCompleted: {
+            const savedPath = gameSetup.savedGamePath();
+            if (savedPath) {
+                const savedPathError = gameSetup.validateGamePath(savedPath);
+                if (!savedPathError) {
+                    root.gamePath = savedPath;
+                    root.gameFolderSelected = true;
+                    return;
+                }
+                root.setupPath = savedPath;
+                root.setupError = "The previously selected game folder is no longer available. " + savedPathError;
+                return;
+            }
+            root.detectedGamePath = gameSetup.detectGamePath();
+            if (root.detectedGamePath)
+                root.setupPath = root.detectedGamePath;
+        }
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(680, parent.width - 48)
+            spacing: 0
+
+            Heading {
+                text: root.detectedGamePath ? "Confirm your game folder" : "Choose your game folder"
+                font.pixelSize: 36
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Caption {
+                text: root.changingGameFolder ? "Choose or paste another RDR 2 install folder. Satchel will validate and remember it." : root.detectedGamePath ? "Satchel found a Steam installation. Confirm the folder before continuing." : "Satchel couldn’t find the game in your Steam libraries. Choose the Red Dead Redemption 2 install folder to continue."
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                Layout.bottomMargin: 28
+                font.pixelSize: 14
+            }
+            Label {
+                text: "GAME FOLDER"
+                color: t.muted
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                Layout.bottomMargin: 8
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Field {
+                    id: gamePathInput
+                    Layout.fillWidth: true
+                    text: root.setupPath
+                    placeholderText: "Paste the path to your RDR 2 install folder"
+                    Accessible.name: "Red Dead Redemption 2 game folder path"
+                    onTextEdited: {
+                        root.setupPath = text;
+                        root.setupError = "";
+                    }
+                }
+                ActionButton {
+                    text: "Browse…"
+                    onClicked: folderPicker.open()
+                }
+            }
+            Label {
+                text: root.setupError
+                visible: !!root.setupError
+                color: t.redHover
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                Accessible.role: Accessible.AlertMessage
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 24
+                spacing: 10
+                ActionButton {
+                    text: root.detectedGamePath ? "Use this folder" : "Validate and continue"
+                    primary: true
+                    implicitWidth: 180
+                    onClicked: root.finishGameSetup(gamePathInput.text)
+                }
+                ActionButton {
+                    text: "Retry Steam search"
+                    quiet: true
+                    visible: !root.changingGameFolder
+                    onClicked: {
+                        root.setupError = "";
+                        root.detectedGamePath = gameSetup.detectGamePath();
+                        if (root.detectedGamePath)
+                            root.setupPath = root.detectedGamePath;
+                        else
+                            root.setupError = "No RDR 2 installation was found in the Steam libraries available to this account.";
+                    }
+                }
+                ActionButton {
+                    text: "Cancel"
+                    quiet: true
+                    visible: root.changingGameFolder
+                    onClicked: {
+                        root.setupError = "";
+                        root.changingGameFolder = false;
+                        root.gameFolderSelected = true;
+                    }
+                }
+            }
+            Caption {
+                text: "Satchel checks for RDR2.exe or PlayRDR2.exe in this folder. Your confirmed location is saved in satchel.ini beside the application."
+                Layout.fillWidth: true
+                Layout.topMargin: 22
             }
         }
     }

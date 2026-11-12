@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include "DependencyInstaller.h"
+#include "GameSetup.h"
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
@@ -21,7 +22,9 @@ int main(int argc, char* argv[]) {
         ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
     QQmlApplicationEngine engine;
     DependencyInstaller dependencyInstaller;
+    GameSetup gameSetup;
     engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
+    engine.rootContext()->setContextProperty("gameSetup", &gameSetup);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
@@ -36,7 +39,16 @@ int main(int argc, char* argv[]) {
         const QString& directory = args.at(captureIndex + 1);
         QDir().mkpath(directory);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        window->setProperty("gamePath", QStringLiteral("Sample game folder · visual preview"));
+        window->setProperty("gameFolderSelected", false);
+        window->setProperty("detectedGamePath", QString());
+        window->setProperty("setupPath", QString());
+        window->setProperty("setupError", QString());
         window->resize(1440, 900);
+        QTimer::singleShot(700, &app, [window, directory] {
+            window->grabWindow().save(directory + "/setup.png");
+            window->setProperty("gameFolderSelected", true);
+        });
         QTimer::singleShot(900, &app, [window, directory] {
             window->grabWindow().save(directory + "/desktop.png");
             window->setProperty("activeTab", 2);

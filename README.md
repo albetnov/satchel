@@ -7,7 +7,10 @@ data. The Dependencies page can fetch the latest OptiScaler release from GitHub,
 and install OptiScaler, ScriptHookRDR2.dll, and LML from selected archives. The
 ScriptHook and LML archives are obtained through their official pages. Existing
 files are backed up before replacement. Satchel does not yet scan mods or verify
-that an installed dependency loads successfully.
+that an installed dependency loads successfully. On first launch, Satchel checks
+Steam library locations for the game and asks you to confirm the detected folder
+or choose one manually. It remembers the validated folder in the readable
+`satchel.ini` file beside the executable.
 
 ## Development setup
 
@@ -108,9 +111,10 @@ There is no production backend test suite yet.
 
 ## Source layout and style
 
-`src/app/main.cpp` boots Qt and supports review captures. `src/app/Main.qml`
-contains the app shell and sample inventory; `src/app/pages/DependenciesPage.qml`
-owns the dependency workflow UI. Dependency orchestration lives in
+`src/app/main.cpp` boots Qt and supports review captures. `src/app/GameSetup`
+handles Steam library detection, game-folder validation, and portable settings.
+`src/app/Main.qml` contains first-run setup, the app shell, and sample inventory;
+`src/app/pages/DependenciesPage.qml` owns the dependency workflow UI. Dependency orchestration lives in
 `src/app/DependencyInstaller`, while `src/app/dependencies/` separates release
 downloads, archive extraction, package layout mapping, and transactional file
 replacement. `Theme.qml` and `ActionButton.qml` hold shared visual styles.

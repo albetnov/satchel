@@ -8,6 +8,8 @@ find_package(LibArchive REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
 set(APP_CPP_SOURCES
     src/app/main.cpp
+    src/app/GameSetup.cpp
+    src/app/GameSetup.h
     src/app/DependencyInstaller.cpp
     src/app/dependencies/ArchiveExtractor.cpp
     src/app/dependencies/FileTransaction.cpp
