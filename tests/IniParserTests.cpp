@@ -49,6 +49,41 @@ qsizetype countInlineComments(const IniDocument& document) {
 class IniParserTests final : public QObject {
     Q_OBJECT
   private slots:
+    void parsesAndEditsSectionlessSettings() {
+        const QString source = QStringLiteral("\ufeffenabled=1  ; note\r\n// comment\r\nsize=42\r\n[Extra] # details\r\nvalue=ok\r\n");
+        const auto document = IniParser::parse(source);
+        QCOMPARE(document.get("enabled")->value(), QStringLiteral("1"));
+        QCOMPARE(document.get("size")->value(), QStringLiteral("42"));
+        QCOMPARE(document.get("value", "Extra")->value(), QStringLiteral("ok"));
+        const auto groups = document.toVariantSections();
+        QCOMPARE(groups.size(), 2);
+        QCOMPARE(groups.at(0).toMap().value("name").toString(), QStringLiteral("General"));
+        QCOMPARE(groups.at(0).toMap().value("entries").toList().size(), 2);
+        QCOMPARE(IniParser::replaceValue(source, 0, "0"),
+                 QStringLiteral("\ufeffenabled=0  ; note\r\n// comment\r\nsize=42\r\n[Extra] # details\r\nvalue=ok\r\n"));
+        QCOMPARE(IniParser::replaceValue(source, 2, "99"),
+                 QStringLiteral("\ufeffenabled=1  ; note\r\n// comment\r\nsize=99\r\n[Extra] # details\r\nvalue=ok\r\n"));
+    }
+
+    void parsesSectionlessModConfiguration() {
+        const QString source = QStringLiteral(
+            "; Default is 1.0\n"
+            "; Set to zero to completely disable.\n"
+            "BountyHuntersSpawnChanceFactor=1.0\n\n"
+            "; Default is 1.0\n"
+            "RewardsScale=1.0\n\n"
+            "; Setting this to 1 will allow playing music during missions.\n"
+            "AllowMissionsMusic=1");
+        const auto groups = IniParser::parseSections(source);
+        QCOMPARE(groups.size(), 1);
+        const auto entries = groups.first().toMap().value("entries").toList();
+        QCOMPARE(entries.size(), 3);
+        QCOMPARE(entries.first().toMap().value("key").toString(),
+                 QStringLiteral("BountyHuntersSpawnChanceFactor"));
+        QCOMPARE(IniParser::replaceValue(source, 5, "1.5"),
+                 QString(source).replace("RewardsScale=1.0", "RewardsScale=1.5"));
+    }
+
     void parsesTheCompleteExampleAndComments() {
         const QString source = fixtureText();
         QVERIFY(!source.isEmpty());

@@ -12,9 +12,16 @@ namespace {
 constexpr quint64 MaximumExpandedBytes = 2ULL * 1024 * 1024 * 1024;
 constexpr qsizetype MaximumEntryCount = 20000;
 
+QString archiveErrorMessage(archive* reader, const QString& fallback) {
+    const char* message = archive_error_string(reader);
+    return message ? QString::fromLocal8Bit(message) : fallback;
+}
+
 QString safeRelativePath(const char* rawPath) {
     QString path = QString::fromUtf8(rawPath).replace('\\', '/');
     if (path.startsWith('/') || (path.size() > 1 && path.at(1) == ':'))
+        return {};
+    if (path.split('/', Qt::SkipEmptyParts).contains(".."))
         return {};
     QString cleaned = QDir::cleanPath(path);
     if (cleaned == "." || cleaned == ".." || cleaned.startsWith("../"))
@@ -46,7 +53,7 @@ bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destinati
     archive_read_support_format_all(reader);
     const QByteArray encodedPath = QFile::encodeName(archivePath);
     if (archive_read_open_filename(reader, encodedPath.constData(), 10240) != ARCHIVE_OK) {
-        error = QString::fromLocal8Bit(archive_error_string(reader));
+        error = archiveErrorMessage(reader, QStringLiteral("Could not open the archive."));
         archive_read_free(reader);
         return false;
     }
@@ -88,7 +95,8 @@ bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destinati
         extractedFiles.append(relative);
     }
     if (status != ARCHIVE_EOF) {
-        error = QString::fromLocal8Bit(archive_error_string(reader));
+        error = archiveErrorMessage(reader,
+                                    QStringLiteral("The archive could not be read completely."));
         archive_read_free(reader);
         return false;
     }

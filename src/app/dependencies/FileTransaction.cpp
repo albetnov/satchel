@@ -44,7 +44,6 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
         operations.makePath = defaults.makePath;
 
     FileTransactionResult result;
-    result.backupPath = backupRoot;
     QList<Replacement> changed;
     const auto rollback = [&] {
         bool recovered = true;
@@ -86,6 +85,7 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
             if (!operations.makePath(QFileInfo(backup).absolutePath()) ||
                 !operations.copy(target, backup))
                 return fail("Could not back up an existing file. Installation stopped.");
+            result.backupPath = backupRoot;
             if (!operations.remove(target))
                 return fail("Could not replace an existing file. Installation stopped.");
             changed.append({target, backup});
@@ -94,8 +94,10 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
             !operations.copy(file.sourcePath, target)) {
             if (backup.isEmpty())
                 changed.append({target, {}});
-            return fail("A file could not be installed. Existing files were backed up to " +
-                        backupRoot + ".");
+            return fail(result.backupPath.isEmpty()
+                            ? QStringLiteral("A file could not be installed.")
+                            : "A file could not be installed. Existing files were backed up to " +
+                                  backupRoot + ".");
         }
         if (backup.isEmpty())
             changed.append({target, {}});

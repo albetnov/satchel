@@ -21,16 +21,24 @@ QString fileReadError(const QString& path, const QString& detail) {
 
 QString resolveFile(const QString& gamePath, const QString& relativePath, QString* error) {
     const QString cleanedRelative = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
-    if (QDir::isAbsolutePath(cleanedRelative) || cleanedRelative != relativePath ||
-        cleanedRelative == QStringLiteral("..") ||
+    if (gamePath.isEmpty() || QDir::isAbsolutePath(cleanedRelative) ||
+        cleanedRelative != relativePath || cleanedRelative == QStringLiteral("..") ||
         cleanedRelative.startsWith(QStringLiteral("../"))) {
         *error = QStringLiteral("The selected file path is invalid.");
         return {};
     }
     const QDir gameDir(QDir::cleanPath(QDir::fromNativeSeparators(gamePath)));
     const QString candidate = gameDir.absoluteFilePath(cleanedRelative);
+    QString current = gameDir.absolutePath();
+    for (const QString& part : cleanedRelative.split('/', Qt::SkipEmptyParts)) {
+        current = QDir(current).filePath(part);
+        if (QFileInfo(current).isSymLink()) {
+            *error = QStringLiteral("The selected file path contains a symbolic link.");
+            return {};
+        }
+    }
     const QFileInfo info(candidate);
-    if (info.isSymLink() || !info.isFile() || info.absolutePath() != gameDir.absolutePath()) {
+    if (!info.isFile()) {
         *error = QStringLiteral("The selected file is missing or outside the game folder.");
         return {};
     }
@@ -196,8 +204,8 @@ bool ModFileController::saveIni() {
         emit iniChanged();
         return false;
     }
-    const QFileInfo info(m_iniAbsolutePath);
-    if (info.isSymLink() || !info.isFile()) {
+    QString pathError;
+    if (resolveFile(m_iniGamePath, m_iniPath, &pathError) != m_iniAbsolutePath) {
         m_iniError = QStringLiteral("The configuration file is no longer a regular file.");
         emit iniChanged();
         return false;

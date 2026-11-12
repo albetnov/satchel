@@ -23,7 +23,8 @@ QString dotEscape(QString value) {
 }
 
 bool parseSection(const QString& line, QString* name) {
-    static const QRegularExpression sectionPattern(QStringLiteral("^\\s*\\[([^]\\r\\n]+)\\]\\s*$"));
+    static const QRegularExpression sectionPattern(
+        QStringLiteral("^\\x{FEFF}?\\s*\\[([^]\\r\\n]+)\\]\\s*(?:(?:;|#|//).*)?$"));
     const auto match = sectionPattern.match(line);
     if (!match.hasMatch())
         return false;
@@ -58,6 +59,8 @@ std::optional<ParsedAssignment> parseAssignment(const QString& line, qsizetype l
 
     ParsedAssignment assignment;
     assignment.key = line.left(equalsIndex).trimmed();
+    if (lineIndex == 0 && assignment.key.startsWith(QChar(0xfeff)))
+        assignment.key.remove(0, 1);
     if (assignment.key.isEmpty())
         return std::nullopt;
 
@@ -138,6 +141,12 @@ const QVector<IniAstNode>& IniDocument::preamble() const { return m_preamble; }
 const QVector<IniSection>& IniDocument::sections() const { return m_sections; }
 
 const IniSetting* IniDocument::get(const QString& key, const QString& section) const {
+    if (section.isEmpty()) {
+        for (const IniAstNode& node : m_preamble) {
+            if (node.type == IniAstNode::Type::Setting && node.setting->key() == key)
+                return &*node.setting;
+        }
+    }
     for (const IniSection& group : m_sections) {
         if (!section.isEmpty() && group.name != section)
             continue;
@@ -151,9 +160,9 @@ const IniSetting* IniDocument::get(const QString& key, const QString& section) c
 
 QVariantList IniDocument::toVariantSections() const {
     QVariantList result;
-    for (const IniSection& section : m_sections) {
+    const auto appendEntries = [&result](const QString& name, const QVector<IniAstNode>& nodes) {
         QVariantList entries;
-        for (const IniAstNode& node : section.nodes) {
+        for (const IniAstNode& node : nodes) {
             if (node.type != IniAstNode::Type::Setting)
                 continue;
             QString inlineComment;
@@ -168,8 +177,11 @@ QVariantList IniDocument::toVariantSections() const {
                                        {"comment", inlineComment}});
         }
         if (!entries.isEmpty())
-            result.append(QVariantMap{{"name", section.name}, {"entries", entries}});
-    }
+            result.append(QVariantMap{{"name", name}, {"entries", entries}});
+    };
+    appendEntries(QStringLiteral("General"), m_preamble);
+    for (const IniSection& section : m_sections)
+        appendEntries(section.name, section.nodes);
     return result;
 }
 
@@ -261,12 +273,12 @@ IniDocument IniParser::parse(const QString& text) {
             node.comment = comment;
         } else if (line.trimmed().isEmpty()) {
             node.type = IniAstNode::Type::Blank;
-        } else if (currentSection) {
+        } else {
             if (const auto assignment = parseAssignment(line, index)) {
                 IniSetting setting;
                 setting.m_key = assignment->key;
                 setting.m_value = assignment->value;
-                setting.m_section = currentSection->name;
+                setting.m_section = currentSection ? currentSection->name : QString{};
                 setting.m_lineIndex = index;
                 setting.m_comment = assignment->inlineComment;
                 node.type = IniAstNode::Type::Setting;
@@ -274,8 +286,6 @@ IniDocument IniParser::parse(const QString& text) {
             } else {
                 node.type = IniAstNode::Type::Other;
             }
-        } else {
-            node.type = IniAstNode::Type::Other;
         }
 
         QVector<IniAstNode>& nodes = currentSection ? currentSection->nodes : document.m_preamble;
@@ -310,16 +320,13 @@ QString IniParser::replaceValue(const QString& text, qsizetype lineIndex, const 
     if (lineIndex >= lines.size())
         return text;
 
-    QString sectionName;
-    bool inSection = false;
     for (qsizetype index = 0; index <= lineIndex; ++index) {
-        if (parseSection(lines.at(index), &sectionName)) {
-            inSection = true;
-            continue;
-        }
-        if (index != lineIndex || !inSection)
+        if (index != lineIndex)
             continue;
 
+        QString sectionName;
+        if (parseSection(lines.at(index), &sectionName))
+            return text;
         const auto assignment = parseAssignment(lines.at(index), index);
         if (!assignment)
             return text;
@@ -356,7 +363,8 @@ QString IniParser::replaceValue(const QString& text, qsizetype lineIndex, const 
         }
         prefix += lines[index].mid(equalsIndex + 1, valueStart - equalsIndex - 1);
         lines[index] = prefix + value + preservedSuffix;
-        return lines.join('\n');
+        return lines.join('\n') +
+               (text.endsWith(QLatin1Char('\n')) ? QStringLiteral("\n") : QString{});
     }
     return text;
 }
