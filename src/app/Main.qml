@@ -125,7 +125,7 @@ ApplicationWindow {
         setupError = "";
         const savedScan = dependencyController.savedScan(gamePath);
         if (Object.keys(savedScan).length === 0)
-            dependencyController.scan(gamePath);
+            dependencyController.scanAsync(gamePath);
         return true;
     }
     function selectMod(index) {
@@ -245,16 +245,31 @@ ApplicationWindow {
                         required property string modelData
                         required property int index
                         Layout.fillWidth: true
-                        implicitHeight: 42
+                        implicitHeight: index === 1 ? 54 : 42
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
-                        contentItem: Text {
-                            text: navButton.modelData
-                            color: root.page === navButton.index ? t.text : t.muted
-                            font.pixelSize: 14
-                            font.weight: root.page === navButton.index ? Font.DemiBold : Font.Normal
-                            verticalAlignment: Text.AlignVCenter
-                            leftPadding: 12
+                        ColumnLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
+                            spacing: 0
+                            Text {
+                                text: navButton.modelData
+                                color: root.page === navButton.index ? t.text : t.muted
+                                font.pixelSize: 14
+                                font.weight: root.page === navButton.index ? Font.DemiBold : Font.Normal
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                visible: navButton.index === 1
+                                text: "EXPERIMENTAL"
+                                color: t.gold
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.4
+                            }
                         }
                         background: Rectangle {
                             radius: 3
@@ -263,7 +278,7 @@ ApplicationWindow {
                             border.color: t.gold
                         }
                         onClicked: root.page = navButton.index
-                        Accessible.name: navButton.modelData
+                        Accessible.name: navButton.index === 1 ? "Dependencies, Experimental" : navButton.modelData
                     }
                 }
                 Item {
@@ -333,11 +348,40 @@ ApplicationWindow {
                             root.gameFolderSelected = false;
                         }
                     }
-                    ActionButton {
-                        text: "Rescan"
-                        visible: !root.compact
-                        quiet: true
-                        onClicked: root.flash("Sample inventory refreshed. Game scanning is not connected.")
+                    Item {
+                        Layout.preferredWidth: scanButton.implicitWidth
+                        Layout.preferredHeight: scanButton.implicitHeight
+                        ActionButton {
+                            id: scanButton
+                            anchors.fill: parent
+                            text: dependencyController.scanning ? "Scanning…" : "Rescan dependencies"
+                            quiet: true
+                            enabled: root.gameFolderSelected
+                            Accessible.name: dependencyController.scanning ? "Scanning dependencies" : "Rescan dependencies"
+                            onClicked: {
+                                if (!dependencyController.scanning)
+                                    dependencyController.scanAsync(root.gamePath);
+                            }
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 2
+                            color: t.line
+                            visible: dependencyController.scanning
+                            Rectangle {
+                                width: parent.width * 0.38
+                                height: parent.height
+                                color: t.gold
+                                NumberAnimation on x {
+                                    from: 0
+                                    to: parent.width * 0.62
+                                    duration: 800
+                                    loops: Animation.Infinite
+                                    running: dependencyController.scanning
+                                }
+                            }
+                        }
                     }
                 }
                 Rectangle {
@@ -412,7 +456,7 @@ ApplicationWindow {
                     root.gameFolderSelected = true;
                     const savedScan = dependencyController.savedScan(savedPath);
                     if (Object.keys(savedScan).length === 0)
-                        dependencyController.scan(savedPath);
+                        dependencyController.scanAsync(savedPath);
                     return;
                 }
                 root.setupPath = savedPath;

@@ -2,13 +2,29 @@
 
 #include "../game/GameLocator.h"
 #include "DependencyScanner.h"
+#include <QtConcurrent/QtConcurrentRun>
 
 DependencyController::DependencyController(QString settingsFilePath, QObject* parent)
-    : QObject(parent), m_store(std::move(settingsFilePath)) {}
+    : QObject(parent), m_store(std::move(settingsFilePath)) {
+    connect(&m_scanWatcher, &QFutureWatcher<QPair<DependencyScanResult, QString>>::finished, this, [this]() {
+        const auto [scanResult, scanError] = m_scanWatcher.result();
+        QString error = scanError;
+        if (error.isEmpty()) {
+            QString saveError;
+            if (!m_store.save(m_scanPath, scanResult.toVariantMap(), &saveError))
+                error = saveError;
+        }
+        setError(error);
+        m_scanResult = scanResult;
+        emit scanResultChanged();
+        setScanning(false);
+    });
+}
 
 QVariantMap DependencyController::scanResult() const { return m_scanResult.toVariantMap(); }
 QString DependencyController::gamePath() const { return m_gamePath; }
 QString DependencyController::error() const { return m_error; }
+bool DependencyController::scanning() const { return m_scanning; }
 
 void DependencyController::setGamePath(const QString& path) {
     if (m_gamePath == path)
@@ -36,14 +52,27 @@ QVariantMap DependencyController::scan(const QString& path) {
     const DependencyScanResult scanResult = DependencyScanner::scan(path);
     const QVariantMap result = scanResult.toVariantMap();
     QString saveError;
-    if (!m_store.save(path, result, &saveError)) {
+    if (!m_store.save(path, result, &saveError))
         setError(saveError);
-    } else {
+    else
         setError({});
-    }
     m_scanResult = scanResult;
     emit scanResultChanged();
     return result;
+}
+
+void DependencyController::scanAsync(const QString& path) {
+    if (m_scanning)
+        return;
+    setGamePath(path);
+    m_scanPath = path;
+    setScanning(true);
+    m_scanWatcher.setFuture(QtConcurrent::run([path]() {
+        const QString validationError = GameLocator::validateGamePath(path);
+        if (!validationError.isEmpty())
+            return qMakePair(DependencyScanResult{}, validationError);
+        return qMakePair(DependencyScanner::scan(path), QString{});
+    }));
 }
 
 void DependencyController::setError(const QString& error) {
@@ -51,4 +80,11 @@ void DependencyController::setError(const QString& error) {
         return;
     m_error = error;
     emit errorChanged();
+}
+
+void DependencyController::setScanning(bool scanning) {
+    if (m_scanning == scanning)
+        return;
+    m_scanning = scanning;
+    emit scanningChanged();
 }

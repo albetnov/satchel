@@ -32,7 +32,7 @@ Item {
     }
 
     function rescan() {
-        dependencyController.scan(gamePath);
+        dependencyController.scanAsync(gamePath);
     }
 
     function status(index) {
@@ -215,11 +215,6 @@ Item {
                 Caption {
                     text: page.scan && page.scan.scannedAt ? "Scanned " + page.scan.scannedAt : "Dependencies have not been scanned yet."
                     Layout.fillWidth: true
-                }
-                ActionButton {
-                    text: "Rescan game folder"
-                    enabled: page.gameFolderSelected
-                    onClicked: page.rescan()
                 }
             }
             Rule {
