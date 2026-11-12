@@ -152,7 +152,7 @@ The palette is warm, low-gloss charcoal with a single red action accent. The fro
 - **Warm off-white** (`text`): primary content and control labels.
 - **Stone text** (`muted`): descriptions, metadata, and read-only logs.
 
-Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, setup guidance, and unknown mod state. Sage (`green`) marks enabled mods and a dependency installed by Satchel in the current session. Neither status proves compatibility or successful loading. These are functional status inks, not additional decorative accents.
+Gold (`gold`) marks keyboard focus, inferred relationships, unsaved edits, setup guidance, and unknown mod state. Sage (`green`) marks a dependency installed by Satchel in the current session; it does not prove compatibility or successful loading. These are functional status inks, not additional decorative accents.
 
 **The Status Has Words Rule.** Pair every state color with a readable label; filename inference, sample data, and install results must remain explicit.
 
@@ -194,11 +194,11 @@ The shared text field is selectable, uses the field surface, and has (12px) left
 
 ### Navigation and inventory
 
-The rail uses two text buttons, with selected ember backgrounds and semibold selected labels. Inventory rows are (88px) high with a mod name, type, subtitle, readable enabled state, and a per-row Enable/Disable action. Disabled and unlisted entries stay visible; unknown or unlisted LML state shows a short recovery action and cannot be toggled. Search, type, and state filters combine without removing disabled entries from the underlying inventory. Workspace tabs are (44px) high with a (2px) bright-red active underline and a one-pixel base rule. Keep text labels; color alone does not name the current location.
+The rail uses two text buttons, with selected ember backgrounds and semibold selected labels. Inventory rows are (88px) high with a mod name, type, and subtitle. Disabled rows stay visible with muted text; enabled rows have no state marker. The selected mod's detail header owns the Enable/Disable action and shows a Disabled tag only when disabled. Unknown or unlisted LML state appears in the detail header with a brief explanation and no toggle. Search, type, and state filters combine without removing disabled mods from the inventory. Workspace tabs are (44px) high with a (2px) bright-red active underline and a one-pixel base rule. Keep text labels; color alone does not name the current location.
 
 ### Tags
 
-Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for sample identity, gold for inferred relationships or unknown state, and sage for enabled mods or a dependency installed by Satchel in the current session. A tag reports information; it does not imply verified ownership or compatibility.
+Tags are compact outlined labels with horizontal space derived from text width plus (14px). Use muted for disabled state, gold for inferred relationships or unknown state, and sage for a dependency installed by Satchel in the current session. A tag reports information; it does not imply verified ownership or compatibility.
 
 ### Settings and switches
 
@@ -218,7 +218,7 @@ The four sample fields and raw text share one in-memory draft during visual revi
 
 - Do use Theme.qml as the palette source and keep bundled headings distinct from readable controls.
 - Do label filename associations as inferred, visual-review fixtures as fictional, and dependency install status as session-only.
-- Do pair mod state colors with readable Enabled, Disabled, Unlisted, or Unknown labels.
+- Do label disabled, unlisted, and unknown states. Do not add an enabled-state badge.
 - Do retain visible gold keyboard focus and text labels alongside status colors.
 - Do preserve the resizable desktop split and the compact Back-to-inventory route.
 - Do keep form and raw views on one sample draft; require Save or Revert before changing editor mode.

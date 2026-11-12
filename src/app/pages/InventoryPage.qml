@@ -32,6 +32,17 @@ Item {
         modFileController.loadIni(page.host.gamePath, mod.key ? (mod.iniPath || "") : "");
         modFileController.loadLog(page.host.gamePath, mod.key ? (mod.logPath || "") : "");
     }
+
+    function toggleSelectedMod() {
+        const mod = page.host.selectedMod;
+        if (!mod.key)
+            return;
+        const enabled = !mod.enabled;
+        if (modController.setModEnabled(mod.key, enabled))
+            page.host.flash(mod.name + (enabled ? " enabled" : " disabled") + " · applies next launch");
+        else
+            page.host.flash(modController.error || "Could not change this mod's state.");
+    }
     SplitView {
         id: inventorySplit
         objectName: "inventorySplit"
@@ -135,22 +146,10 @@ Item {
                                 theme: page.theme
                                 selected: page.host.selectedMod.key === modelData.key
                                 shown: page.matches(modelData)
-                                toggleEnabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
                                 onActivated: modKey => {
                                     const modIndex = page.host.mods.findIndex(mod => mod.key === modKey);
                                     if (modIndex >= 0)
                                         page.host.selectMod(modIndex);
-                                }
-                                onToggleRequested: (modKey, enabled) => {
-                                    const mod = page.host.mods.find(entry => entry.key === modKey);
-                                    if (!mod) {
-                                        page.host.flash("This mod is no longer in the inventory. Rescan and try again.");
-                                        return;
-                                    }
-                                    if (modController.setModEnabled(modKey, enabled))
-                                        page.host.flash(mod.name + (enabled ? " enabled" : " disabled") + " · applies next launch");
-                                    else
-                                        page.host.flash(modController.error || "Could not change this mod's state.");
                                 }
                             }
                         }
@@ -208,14 +207,36 @@ Item {
                         ink: page.theme.text
                     }
                     Tag {
-                        text: page.host.selectedMod.state === "enabled" ? "Enabled" : page.host.selectedMod.state === "disabled" ? "Disabled" : page.host.selectedMod.state === "unlisted" ? "Unlisted in LML" : "State unknown"
-                        ink: page.host.selectedMod.state === "enabled" ? page.theme.green : page.host.selectedMod.state === "disabled" ? page.theme.muted : page.theme.gold
+                        visible: page.host.selectedMod.state === "disabled"
+                        text: "Disabled"
+                        ink: page.theme.muted
+                    }
+                    Tag {
+                        visible: page.host.selectedMod.state === "unlisted" || page.host.selectedMod.state === "unknown"
+                        text: page.host.selectedMod.state === "unlisted" ? "Unlisted in LML" : "State unknown"
+                        ink: page.theme.gold
+                        tooltipText: page.host.selectedMod.toggleHint || "LML's enabled state could not be read."
+                    }
+                    ActionButton {
+                        visible: page.host.selectedMod.canToggle
+                        enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
+                        text: page.host.selectedMod.enabled ? "Disable mod" : "Enable mod"
+                        primary: !page.host.selectedMod.enabled
+                        quiet: page.host.selectedMod.enabled
+                        onClicked: page.toggleSelectedMod()
+                        Accessible.name: (page.host.selectedMod.enabled ? "Disable " : "Enable ") + page.host.selectedMod.name
                     }
                 }
                 Caption {
                     text: page.host.selectedMod.path
                     Layout.fillWidth: true
                     font.pixelSize: 13
+                }
+                Caption {
+                    visible: page.host.selectedMod.type === "LML" && !page.host.selectedMod.canToggle
+                    text: page.host.selectedMod.toggleHint || "This LML entry needs a readable state in mods.xml before it can be toggled."
+                    color: page.theme.gold
+                    Layout.fillWidth: true
                 }
                 RowLayout {
                     Layout.topMargin: 4

@@ -18,7 +18,7 @@ The user explicitly selected this direction after reviewing the slate proposal, 
 
 - Keep the selected game folder visible in the header, with Change folder and Rescan actions. Detect automatically; offer a folder picker when detection fails or finds multiple candidates.
 - Provide Inventory and Dependencies navigation. Inventory is the default after game selection.
-- Place search, type, and enabled-state filters above the mod list. Keep disabled mods visible and show a readable state label with a per-row Enable/Disable action. Selecting a mod opens Overview, Configuration, and Logs tabs in the main workspace.
+- Place search, type, and enabled-state filters above the mod list. Keep disabled mods visible with muted row text; do not add an enabled-state marker to active rows. Put the Enable/Disable action in the selected mod's detail header, with a Disabled badge only when needed. Selecting a mod opens Overview, Configuration, and Logs tabs in the main workspace.
 - Change LML state through the matching entry in `lml/mods.xml`, preserving load order. Change ASI state with a reversible `.asi.disabled` filename. Changes take effect on the next game launch. Keep unlisted or unreadable LML entries visible as Unknown/Unlisted and do not toggle them.
 - Group associated files under the selected mod, with a file selector when several INI or log files apply. Label filename matches as Inferred; do not imply verified ownership.
 - Provide a sectioned INI editor with labeled value fields and raw-text access for unsupported syntax, as confirmed by the user. Preserve comments and unknown settings. Show unsaved changes and explicit Save/Revert actions; warn before leaving a dirty editor.
