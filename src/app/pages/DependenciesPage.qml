@@ -10,32 +10,50 @@ Item {
 
     property string gamePath
     property bool gameFolderSelected: false
-    property var installed: [false, false, false]
-    property int installIndex: -1
+    readonly property int installIndex: dependencyInstaller.busy ? dependencyInstaller.activeTool : -1
     property int pendingInstall: -1
     property string selectedArchive: ""
+    property string installGamePath: ""
     property string graphicsApi: "Vulkan"
     property double downloadReceived: 0
     property double downloadTotal: 0
-    property string lastGamePath: ""
+    readonly property var scan: dependencyController.scanResult
     signal message(string text)
 
-    Component.onCompleted: lastGamePath = gamePath
+    Component.onCompleted: {
+        dependencyController.gamePath = gamePath;
+        if (gameFolderSelected && Object.keys(dependencyController.savedScan(gamePath)).length === 0)
+            rescan();
+    }
     onGamePathChanged: {
-        if (lastGamePath !== gamePath)
-            installed = [false, false, false];
-        lastGamePath = gamePath;
+        dependencyController.gamePath = gamePath;
+        if (Object.keys(dependencyController.savedScan(gamePath)).length === 0 && gameFolderSelected)
+            rescan();
+    }
+
+    function rescan() {
+        dependencyController.scan(gamePath);
+    }
+
+    function status(index) {
+        if (!scan || Object.keys(scan).length === 0)
+            return "Not scanned";
+        if (scan[["optiscaler", "scripthook", "lml"][index]])
+            return "Detected";
+        if (index === 2 && scan.lmlEvidence && scan.lmlEvidence.length > 0)
+            return "Partial files found";
+        return "Not found";
+    }
+
+    function evidence(index) {
+        if (!scan || Object.keys(scan).length === 0)
+            return "No scan available";
+        const files = scan[["optiscalerEvidence", "scripthookEvidence", "lmlEvidence"][index]] || [];
+        return files.length ? "Found: " + files.join(", ") : "No matching files found";
     }
 
     function installSelectedArchive() {
-        installIndex = pendingInstall;
-        const success = dependencyInstaller.installArchive(pendingInstall, selectedArchive, gamePath, graphicsApi);
-        installIndex = -1;
-        if (success) {
-            const next = installed.slice();
-            next[pendingInstall] = true;
-            installed = next;
-        }
+        dependencyInstaller.installArchive(pendingInstall, selectedArchive, installGamePath, graphicsApi);
     }
 
     Theme {
@@ -83,6 +101,7 @@ Item {
         nameFilters: ["Dependency archives (*.zip *.7z *.rar)", "All files (*)"]
         onAccepted: {
             page.selectedArchive = selectedFile.toLocalFile();
+            page.installGamePath = page.gamePath;
             installConfirm.open();
         }
     }
@@ -93,10 +112,10 @@ Item {
         title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader"][page.pendingInstall]
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: page.installSelectedArchive()
-        onRejected: page.installIndex = -1
+        onRejected: {}
         Label {
             width: 420
-            text: "Satchel will install the selected package into:\n" + page.gamePath + "\n\nExisting files are copied to Satchel's backup folder before they are replaced."
+            text: "Satchel will install the selected package into:\n" + page.installGamePath + "\n\nExisting files are copied to Satchel's backup folder before they are replaced."
             color: t.text
             wrapMode: Text.WordWrap
         }
@@ -112,11 +131,11 @@ Item {
             page.downloadTotal = total;
         }
         function onInstallCompleted(tool, backupPath) {
-            page.installIndex = -1;
+            if (page.gamePath === dependencyInstaller.operationGamePath)
+                page.rescan();
             page.message(tool + " installed. Backup: " + backupPath);
         }
         function onInstallFailed(errorText) {
-            page.installIndex = -1;
             page.message(errorText);
         }
     }
@@ -150,6 +169,31 @@ Item {
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
                 Layout.margins: 32
+            }
+            Label {
+                visible: dependencyController.error.length > 0
+                text: dependencyController.error
+                color: t.gold
+                wrapMode: Text.WordWrap
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.bottomMargin: 16
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.bottomMargin: 20
+                Layout.fillWidth: true
+                Caption {
+                    text: page.scan && page.scan.scannedAt ? "Scanned " + page.scan.scannedAt : "Dependencies have not been scanned yet."
+                    Layout.fillWidth: true
+                }
+                ActionButton {
+                    text: "Rescan game folder"
+                    enabled: page.gameFolderSelected
+                    onClicked: page.rescan()
+                }
             }
             Rule {
                 Layout.leftMargin: 32
@@ -223,8 +267,13 @@ Item {
                             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                             spacing: 8
                             Tag {
-                                text: page.installed[dependencyRow.index] ? "Installed by Satchel" : "Not checked"
-                                ink: page.installed[dependencyRow.index] ? t.green : t.muted
+                                text: page.status(dependencyRow.index)
+                                ink: page.scan && page.scan[["optiscaler", "scripthook", "lml"][dependencyRow.index]] ? t.green : t.muted
+                            }
+                            Caption {
+                                text: page.evidence(dependencyRow.index)
+                                horizontalAlignment: Text.AlignRight
+                                Layout.maximumWidth: 250
                             }
                             ColumnLayout {
                                 spacing: 6
@@ -238,22 +287,25 @@ Item {
                                 }
                                 ActionButton {
                                     visible: dependencyRow.index === 0
-                                    text: page.installIndex === 0 ? "Fetching OptiScaler…" : "Fetch latest & install"
+                                    text: dependencyInstaller.busy && dependencyInstaller.activeTool === 0 ? (dependencyInstaller.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…") : "Fetch latest & install"
                                     primary: true
                                     enabled: page.installIndex < 0 && page.gameFolderSelected
                                     onClicked: {
                                         page.pendingInstall = 0;
-                                        page.installIndex = 0;
+                                        page.installGamePath = page.gamePath;
+                                        page.downloadReceived = 0;
+                                        page.downloadTotal = 0;
                                         dependencyInstaller.downloadOptiScaler();
                                     }
                                 }
                                 ActionButton {
                                     visible: dependencyRow.index !== 0
-                                    text: page.installed[dependencyRow.index] ? "Install from archive" : "Select downloaded archive"
-                                    primary: !page.installed[dependencyRow.index]
+                                    text: "Install from archive"
+                                    primary: true
                                     enabled: page.installIndex < 0 && page.gameFolderSelected
                                     onClicked: {
                                         page.pendingInstall = dependencyRow.index;
+                                        page.installGamePath = page.gamePath;
                                         archivePicker.open();
                                     }
                                 }
@@ -262,10 +314,10 @@ Item {
                     }
                     ProgressBar {
                         visible: page.installIndex === dependencyRow.index
-                        indeterminate: dependencyRow.index === 0 && page.downloadTotal <= 0
+                        indeterminate: !dependencyInstaller.downloading || page.downloadTotal <= 0
                         from: 0
                         to: page.downloadTotal > 0 ? page.downloadTotal : 1
-                        value: dependencyRow.index === 0 ? page.downloadReceived : 0
+                        value: dependencyInstaller.downloading ? page.downloadReceived : 0
                         Layout.fillWidth: true
                     }
                     Rule {

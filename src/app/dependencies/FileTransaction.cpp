@@ -5,8 +5,8 @@
 
 namespace {
 bool containsSymlink(const QDir& root, const QString& target) {
-    const QString relativePath = root.relativeFilePath(target);
     QString currentPath = root.absolutePath();
+    const QString relativePath = root.relativeFilePath(target);
     const QStringList parts = relativePath.split(QDir::separator(), Qt::SkipEmptyParts);
     for (const QString& part : parts) {
         currentPath = QDir(currentPath).filePath(part);
@@ -15,61 +15,91 @@ bool containsSymlink(const QDir& root, const QString& target) {
     }
     return false;
 }
+
+FileTransactionOperations defaultOperations() {
+    return {
+        [](const QString& source, const QString& destination) {
+            return QFile::copy(source, destination);
+        },
+        [](const QString& path) { return QFile::remove(path); },
+        [](const QString& path) { return QDir().mkpath(path); },
+    };
+}
 } // namespace
 
-bool FileTransaction::apply(const QDir& gameDirectory, const InstallPlan& plan,
-                            const QString& backupRoot, QString& error) {
+FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const InstallPlan& plan,
+                                             const QString& backupRoot,
+                                             const FileTransactionOperations& suppliedOperations) {
     struct Replacement {
         QString target;
         QString backup;
     };
-    QList<Replacement> completed;
-    const auto rollback = [&completed] {
-        for (auto it = completed.crbegin(); it != completed.crend(); ++it) {
-            QFile::remove(it->target);
-            if (!it->backup.isEmpty())
-                QFile::copy(it->backup, it->target);
+    FileTransactionOperations operations = suppliedOperations;
+    const FileTransactionOperations defaults = defaultOperations();
+    if (!operations.copy)
+        operations.copy = defaults.copy;
+    if (!operations.remove)
+        operations.remove = defaults.remove;
+    if (!operations.makePath)
+        operations.makePath = defaults.makePath;
+
+    FileTransactionResult result;
+    result.backupPath = backupRoot;
+    QList<Replacement> changed;
+    const auto rollback = [&] {
+        bool recovered = true;
+        for (auto it = changed.crbegin(); it != changed.crend(); ++it) {
+            const QFileInfo current(it->target);
+            if (current.exists() && !operations.remove(it->target)) {
+                recovered = false;
+                continue;
+            }
+            if (!it->backup.isEmpty() && !operations.copy(it->backup, it->target))
+                recovered = false;
         }
+        result.recoveryComplete = recovered;
+    };
+    const auto fail = [&](const QString& message) {
+        result.error = message;
+        rollback();
+        if (!result.recoveryComplete)
+            result.error +=
+                " Recovery was incomplete; the original files may remain in " + backupRoot + ".";
+        return result;
     };
 
+    const QString root = QDir::cleanPath(gameDirectory.absolutePath());
     for (const InstallFile& file : plan) {
         const QString target =
             QDir::cleanPath(gameDirectory.absoluteFilePath(file.destinationPath));
-        if (!target.startsWith(gameDirectory.absolutePath() + QDir::separator())) {
-            error = "The package maps a file outside the game folder.";
-            rollback();
-            return false;
-        }
-        if (containsSymlink(gameDirectory, target)) {
-            error =
-                "An install path contains a symbolic link. Remove or replace it before installing.";
-            rollback();
-            return false;
-        }
+        if (!target.startsWith(root + QDir::separator()))
+            return fail("The package maps a file outside the game folder.");
+        if (containsSymlink(QDir(root), target))
+            return fail("An install path contains a symbolic link. Remove or replace it before "
+                        "installing.");
+
         const QFileInfo existing(target);
         QString backup;
         if (existing.exists()) {
-            backup = backupRoot + "/" + gameDirectory.relativeFilePath(target);
-            if (!QDir().mkpath(QFileInfo(backup).absolutePath()) || !QFile::copy(target, backup)) {
-                error = "Could not back up an existing file. Installation stopped.";
-                rollback();
-                return false;
-            }
-            if (!QFile::remove(target)) {
-                error = "Could not replace an existing file. Installation stopped.";
-                rollback();
-                return false;
-            }
+            backup = QDir::cleanPath(
+                QDir(backupRoot).absoluteFilePath(QDir(root).relativeFilePath(target)));
+            if (!operations.makePath(QFileInfo(backup).absolutePath()) ||
+                !operations.copy(target, backup))
+                return fail("Could not back up an existing file. Installation stopped.");
+            if (!operations.remove(target))
+                return fail("Could not replace an existing file. Installation stopped.");
+            changed.append({target, backup});
         }
-        if (!QDir().mkpath(existing.absolutePath()) || !QFile::copy(file.sourcePath, target)) {
-            QFile::remove(target);
-            if (!backup.isEmpty())
-                QFile::copy(backup, target);
-            error = "A file could not be installed. Existing files were backed up to " + backupRoot;
-            rollback();
-            return false;
+        if (!operations.makePath(existing.absolutePath()) ||
+            !operations.copy(file.sourcePath, target)) {
+            if (backup.isEmpty())
+                changed.append({target, {}});
+            return fail("A file could not be installed. Existing files were backed up to " +
+                        backupRoot + ".");
         }
-        completed.append({target, backup});
+        if (backup.isEmpty())
+            changed.append({target, {}});
     }
-    return true;
+    result.success = true;
+    return result;
 }

@@ -3,7 +3,7 @@
 #include <QFileInfo>
 
 InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& extractedFiles,
-                                      const QString& stagingPath, const QString& graphicsApi,
+                                      const QString& stagingPath, GraphicsApi graphicsApi,
                                       QString& error) {
     InstallPlan plan;
     for (const QString& relativePath : extractedFiles) {
@@ -18,7 +18,7 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
                 continue;
             destination = relativePath;
             if (fileName.compare("OptiScaler.dll", Qt::CaseInsensitive) == 0)
-                destination = graphicsApi == "DirectX" ? "dxgi.dll" : "winmm.dll";
+                destination = graphicsApi == GraphicsApi::DirectX ? "dxgi.dll" : "winmm.dll";
             break;
         case DependencyKind::ScriptHook:
             if (fileName.compare("ScriptHookRDR2.dll", Qt::CaseInsensitive) != 0)

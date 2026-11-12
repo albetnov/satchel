@@ -16,7 +16,7 @@ QString safeRelativePath(const char* rawPath) {
     QString path = QString::fromUtf8(rawPath).replace('\\', '/');
     if (path.startsWith('/') || (path.size() > 1 && path.at(1) == ':'))
         return {};
-    const QString cleaned = QDir::cleanPath(path);
+    QString cleaned = QDir::cleanPath(path);
     if (cleaned == "." || cleaned == ".." || cleaned.startsWith("../"))
         return {};
     return cleaned;
@@ -39,7 +39,7 @@ bool extractFile(archive* reader, const QString& target, quint64& totalBytes) {
 }
 } // namespace
 
-bool ArchiveExtractor::extract(const QString& archivePath, const QString& destination,
+bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destination,
                                QStringList& extractedFiles, QString& error) {
     struct archive* reader = archive_read_new();
     archive_read_support_filter_all(reader);
@@ -69,7 +69,7 @@ bool ArchiveExtractor::extract(const QString& archivePath, const QString& destin
             return false;
         }
 
-        const QString target = destination + "/" + relative;
+        const QString target = destination.filePath(relative);
         if (type == AE_IFDIR) {
             if (!QDir().mkpath(target)) {
                 error = "Could not prepare the extracted files.";

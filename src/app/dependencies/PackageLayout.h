@@ -5,6 +5,6 @@
 class PackageLayout final {
   public:
     static InstallPlan createPlan(DependencyKind kind, const QStringList& extractedFiles,
-                                  const QString& stagingPath, const QString& graphicsApi,
+                                  const QString& stagingPath, GraphicsApi graphicsApi,
                                   QString& error);
 };

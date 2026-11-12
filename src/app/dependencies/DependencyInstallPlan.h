@@ -1,9 +1,12 @@
 #pragma once
 
+#include <cstdint>
+
 #include <QList>
 #include <QString>
 
-enum class DependencyKind { OptiScaler, ScriptHook, LennyModLoader };
+enum class DependencyKind : std::uint8_t { OptiScaler, ScriptHook, LennyModLoader };
+enum class GraphicsApi : std::uint8_t { Vulkan, DirectX };
 
 struct InstallFile {
     QString sourcePath;

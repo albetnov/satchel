@@ -30,7 +30,7 @@ void OptiScalerReleaseDownloader::start() {
         const QJsonArray assets =
             QJsonDocument::fromJson(response).object().value("assets").toArray();
         QJsonObject chosen;
-        for (const QJsonValue& value : assets) {
+        for (const auto& value : assets) {
             const QJsonObject asset = value.toObject();
             const QString lowerName = asset.value("name").toString().toLower();
             if (!lowerName.endsWith(".zip") && !lowerName.endsWith(".7z"))
@@ -66,20 +66,25 @@ void OptiScalerReleaseDownloader::start() {
         downloadRequest.setHeader(QNetworkRequest::UserAgentHeader, "Satchel-RDR2-Mod-Manager");
         auto* downloadReply = m_network.get(downloadRequest);
         connect(downloadReply, &QIODevice::readyRead, this, [this, downloadReply] {
-            if (m_downloadFile.write(downloadReply->readAll()) < 0)
+            const QByteArray data = downloadReply->readAll();
+            if (m_downloadFile.write(data) != data.size())
                 downloadReply->abort();
         });
         connect(downloadReply, &QNetworkReply::downloadProgress, this,
                 &OptiScalerReleaseDownloader::progress);
         connect(downloadReply, &QNetworkReply::finished, this, [this, downloadReply, path] {
-            m_downloadFile.write(downloadReply->readAll());
+            const QByteArray remaining = downloadReply->readAll();
+            const bool written =
+                m_downloadFile.write(remaining) == remaining.size() && m_downloadFile.flush();
             m_downloadFile.close();
             const auto error = downloadReply->error();
             const QString reason = downloadReply->errorString();
             downloadReply->deleteLater();
-            if (error != QNetworkReply::NoError) {
+            if (error != QNetworkReply::NoError || !written) {
                 QFile::remove(path);
-                emit failed("OptiScaler download failed: " + reason);
+                emit failed(
+                    "OptiScaler download failed: " +
+                    (written ? reason : QStringLiteral("Could not write the archive to disk.")));
                 return;
             }
             emit archiveReady(path);

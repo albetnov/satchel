@@ -1,0 +1,39 @@
+find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+
+qt_add_executable(file-transaction-tests
+    FileTransactionTests.cpp
+    ../src/app/dependencies/FileTransaction.cpp
+    ../src/app/dependencies/FileTransaction.h
+    ../src/app/dependencies/DependencyInstallPlan.h
+)
+target_link_libraries(file-transaction-tests PRIVATE Qt6::Test)
+add_test(NAME file-transaction-tests COMMAND file-transaction-tests)
+
+qt_add_executable(dependency-installer-tests
+    DependencyInstallerTests.cpp
+    ../src/app/dependencies/DependencyInstaller.cpp
+    ../src/app/dependencies/DependencyInstaller.h
+    ../src/app/dependencies/OptiScalerReleaseDownloader.cpp
+    ../src/app/dependencies/OptiScalerReleaseDownloader.h
+    ../src/app/dependencies/ArchiveExtractor.cpp
+    ../src/app/dependencies/FileTransaction.cpp
+    ../src/app/dependencies/PackageLayout.cpp
+)
+target_link_libraries(dependency-installer-tests PRIVATE Qt6::Test Qt6::Network Qt6::Concurrent LibArchive::LibArchive)
+add_test(NAME dependency-installer-tests COMMAND dependency-installer-tests)
+
+qt_add_executable(dependency-controller-tests
+    DependencyControllerTests.cpp
+    ../src/app/dependencies/DependencyController.cpp
+    ../src/app/dependencies/DependencyController.h
+    ../src/app/dependencies/DependencyScanStore.cpp
+    ../src/app/dependencies/DependencyScanStore.h
+    ../src/app/dependencies/DependencyScanResult.cpp
+    ../src/app/dependencies/DependencyScanResult.h
+    ../src/app/dependencies/DependencyScanner.cpp
+    ../src/app/dependencies/DependencyScanner.h
+    ../src/app/game/GameLocator.cpp
+    ../src/app/game/GameLocator.h
+)
+target_link_libraries(dependency-controller-tests PRIVATE Qt6::Test)
+add_test(NAME dependency-controller-tests COMMAND dependency-controller-tests)
