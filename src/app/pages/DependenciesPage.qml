@@ -77,7 +77,9 @@ Item {
         color: t.line
     }
     component Tag: Rectangle {
+        id: tagRoot
         property string text
+        property string tooltipText
         property color ink: t.muted
         implicitWidth: tagLabel.implicitWidth + 14
         implicitHeight: 24
@@ -91,6 +93,31 @@ Item {
             color: parent.ink
             font.pixelSize: 11
             font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: tagHover
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+        }
+        ToolTip {
+            id: evidenceTooltip
+            visible: tagHover.containsMouse
+            text: tagRoot.tooltipText
+            delay: 350
+            padding: 9
+            contentItem: Label {
+                text: evidenceTooltip.text
+                color: t.text
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+                maximumLineCount: 8
+            }
+            background: Rectangle {
+                color: t.panel
+                border.color: t.line
+                radius: 3
+            }
         }
     }
 
@@ -268,12 +295,8 @@ Item {
                             spacing: 8
                             Tag {
                                 text: page.status(dependencyRow.index)
+                                tooltipText: page.evidence(dependencyRow.index)
                                 ink: page.scan && page.scan[["optiscaler", "scripthook", "lml"][dependencyRow.index]] ? t.green : t.muted
-                            }
-                            Caption {
-                                text: page.evidence(dependencyRow.index)
-                                horizontalAlignment: Text.AlignRight
-                                Layout.maximumWidth: 250
                             }
                             ColumnLayout {
                                 spacing: 6
