@@ -11,10 +11,12 @@ class ModFileController final : public QObject {
     Q_PROPERTY(QString iniText READ iniText NOTIFY iniChanged)
     Q_PROPERTY(QVariantList iniSections READ iniSections NOTIFY iniChanged)
     Q_PROPERTY(bool iniDirty READ iniDirty NOTIFY iniChanged)
+    Q_PROPERTY(bool iniLoading READ iniLoading NOTIFY iniChanged)
     Q_PROPERTY(QString iniError READ iniError NOTIFY iniChanged)
     Q_PROPERTY(QString logPath READ logPath NOTIFY logChanged)
     Q_PROPERTY(QString logText READ logText NOTIFY logChanged)
     Q_PROPERTY(bool logTruncated READ logTruncated NOTIFY logChanged)
+    Q_PROPERTY(bool logLoading READ logLoading NOTIFY logChanged)
     Q_PROPERTY(QString logError READ logError NOTIFY logChanged)
 
   public:
@@ -24,10 +26,12 @@ class ModFileController final : public QObject {
     QString iniText() const;
     QVariantList iniSections() const;
     bool iniDirty() const;
+    bool iniLoading() const;
     QString iniError() const;
     QString logPath() const;
     QString logText() const;
     bool logTruncated() const;
+    bool logLoading() const;
     QString logError() const;
 
     Q_INVOKABLE void loadIni(const QString& gamePath, const QString& relativePath);
@@ -44,8 +48,8 @@ class ModFileController final : public QObject {
     void logChanged();
 
   private:
+    void loadIniInternal(const QString& gamePath, const QString& relativePath, bool force);
     void rebuildSections();
-    QString resolveFile(const QString& gamePath, const QString& relativePath, QString* error) const;
 
     QString m_iniPath;
     QString m_iniGamePath;
@@ -54,10 +58,14 @@ class ModFileController final : public QObject {
     QString m_iniOriginalText;
     QByteArray m_iniOriginalBytes;
     QVariantList m_iniSections;
+    quint64 m_iniRequestId = 0;
+    bool m_iniLoading = false;
     QString m_iniError;
     QString m_logPath;
     QString m_logAbsolutePath;
     QString m_logText;
     QString m_logError;
+    quint64 m_logRequestId = 0;
     bool m_logTruncated = false;
+    bool m_logLoading = false;
 };

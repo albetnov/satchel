@@ -27,12 +27,24 @@ Item {
             }
             ActionButton {
                 text: "Open original"
-                visible: !!modFileController.logPath && !modFileController.logError
+                visible: !!modFileController.logPath && !modFileController.logError && !modFileController.logLoading
                 onClicked: modFileController.openLogExternally()
             }
         }
+        RowLayout {
+            visible: modFileController.logLoading
+            spacing: 10
+            BusyIndicator {
+                running: modFileController.logLoading
+                implicitWidth: 20
+                implicitHeight: 20
+            }
+            Caption {
+                text: "Reading log…"
+            }
+        }
         Label {
-            visible: modFileController.logTruncated
+            visible: modFileController.logTruncated && !modFileController.logLoading
             text: "Showing the last 1 MiB of this log. Open the original to view the full file."
             color: page.theme.gold
             wrapMode: Text.WordWrap
@@ -48,13 +60,13 @@ Item {
         Field {
             id: logSearch
             objectName: "logSearch"
-            visible: !!modFileController.logPath && !modFileController.logError
+            visible: !!modFileController.logPath && !modFileController.logError && !modFileController.logLoading
             Layout.fillWidth: true
             placeholderText: "Find in log…"
             Accessible.name: "Search log file"
         }
         ScrollView {
-            visible: !!modFileController.logPath && !modFileController.logError
+            visible: !!modFileController.logPath && !modFileController.logError && !modFileController.logLoading
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -66,7 +78,7 @@ Item {
                 font.family: page.theme.mono
                 font.pixelSize: 12
                 wrapMode: TextEdit.Wrap
-                text: modFileController.logText.split("\n").filter(line => line.toLowerCase().includes(logSearch.text.toLowerCase())).join("\n")
+                text: logSearch.text.length === 0 ? modFileController.logText : modFileController.logText.split("\n").filter(line => line.toLowerCase().includes(logSearch.text.toLowerCase())).join("\n")
                 background: Rectangle {
                     color: page.theme.rail
                     radius: 3
@@ -93,7 +105,7 @@ Item {
             }
         }
         Caption {
-            visible: !!modFileController.logPath && !modFileController.logError
+            visible: !!modFileController.logPath && !modFileController.logError && !modFileController.logLoading
             text: "Read-only · " + modFileController.logPath
         }
     }

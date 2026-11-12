@@ -5,8 +5,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QSaveFile>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
 #include <utility>
 
 namespace {
@@ -17,6 +19,102 @@ QString fileReadError(const QString& path, const QString& detail) {
     return QStringLiteral("Could not read %1: %2").arg(path, detail);
 }
 
+QString resolveFile(const QString& gamePath, const QString& relativePath, QString* error) {
+    const QString cleanedRelative = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
+    if (QDir::isAbsolutePath(cleanedRelative) || cleanedRelative != relativePath ||
+        cleanedRelative == QStringLiteral("..") ||
+        cleanedRelative.startsWith(QStringLiteral("../"))) {
+        *error = QStringLiteral("The selected file path is invalid.");
+        return {};
+    }
+    const QDir gameDir(QDir::cleanPath(QDir::fromNativeSeparators(gamePath)));
+    const QString candidate = gameDir.absoluteFilePath(cleanedRelative);
+    const QFileInfo info(candidate);
+    if (info.isSymLink() || !info.isFile() || info.absolutePath() != gameDir.absolutePath()) {
+        *error = QStringLiteral("The selected file is missing or outside the game folder.");
+        return {};
+    }
+    return info.absoluteFilePath();
+}
+
+struct IniLoadResult {
+    QString absolutePath;
+    QByteArray bytes;
+    QString text;
+    QVariantList sections;
+    QString error;
+};
+
+struct LogLoadResult {
+    QString absolutePath;
+    QString text;
+    bool truncated = false;
+    QString error;
+};
+
+IniLoadResult readIniFile(const QString& gamePath, const QString& relativePath) {
+    IniLoadResult result;
+    result.absolutePath = resolveFile(gamePath, relativePath, &result.error);
+    if (result.absolutePath.isEmpty())
+        return result;
+
+    QFile file(result.absolutePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        result.error = fileReadError(relativePath, file.errorString());
+        return result;
+    }
+    if (file.size() > MaximumIniBytes) {
+        result.absolutePath.clear();
+        result.error = QStringLiteral("This INI file is larger than the 2 MiB editing limit.");
+        return result;
+    }
+
+    result.bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        result.absolutePath.clear();
+        result.bytes.clear();
+        result.error = fileReadError(relativePath, file.errorString());
+        return result;
+    }
+    result.text = QString::fromUtf8(result.bytes);
+    result.sections = IniParser::parseSections(result.text);
+    return result;
+}
+
+LogLoadResult readLogFile(const QString& gamePath, const QString& relativePath) {
+    LogLoadResult result;
+    result.absolutePath = resolveFile(gamePath, relativePath, &result.error);
+    if (result.absolutePath.isEmpty())
+        return result;
+
+    QFile file(result.absolutePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        result.error = fileReadError(relativePath, file.errorString());
+        return result;
+    }
+    const qint64 size = file.size();
+    result.truncated = size > MaximumLogBytes;
+    if (result.truncated && !file.seek(size - MaximumLogBytes)) {
+        result.absolutePath.clear();
+        result.error = fileReadError(relativePath, file.errorString());
+        return result;
+    }
+    QByteArray bytes = file.read(MaximumLogBytes);
+    if (file.error() != QFileDevice::NoError) {
+        result.absolutePath.clear();
+        result.truncated = false;
+        result.error = fileReadError(relativePath, file.errorString());
+        return result;
+    }
+    if (result.truncated) {
+        const qsizetype firstLine = bytes.indexOf('\n');
+        if (firstLine >= 0)
+            bytes.remove(0, firstLine + 1);
+    }
+    result.text = QString::fromUtf8(bytes);
+    return result;
+}
+
 } // namespace
 
 ModFileController::ModFileController(QObject* parent) : QObject(parent) {}
@@ -25,70 +123,58 @@ QString ModFileController::iniPath() const { return m_iniPath; }
 QString ModFileController::iniText() const { return m_iniText; }
 QVariantList ModFileController::iniSections() const { return m_iniSections; }
 bool ModFileController::iniDirty() const { return m_iniText != m_iniOriginalText; }
+bool ModFileController::iniLoading() const { return m_iniLoading; }
 QString ModFileController::iniError() const { return m_iniError; }
 QString ModFileController::logPath() const { return m_logPath; }
 QString ModFileController::logText() const { return m_logText; }
 bool ModFileController::logTruncated() const { return m_logTruncated; }
+bool ModFileController::logLoading() const { return m_logLoading; }
 QString ModFileController::logError() const { return m_logError; }
 
 void ModFileController::loadIni(const QString& gamePath, const QString& relativePath) {
-    m_iniGamePath = gamePath;
-    QString error;
-    if (relativePath.isEmpty()) {
-        m_iniGamePath = gamePath;
-        m_iniPath.clear();
-        m_iniAbsolutePath.clear();
-        m_iniText.clear();
-        m_iniOriginalText.clear();
-        m_iniOriginalBytes.clear();
-        m_iniSections.clear();
-        m_iniError.clear();
-        emit iniChanged();
+    loadIniInternal(gamePath, relativePath, false);
+}
+
+void ModFileController::loadIniInternal(const QString& gamePath, const QString& relativePath,
+                                        bool force) {
+    if (!force && m_iniPath == relativePath && m_iniGamePath == gamePath && iniDirty())
         return;
-    }
-    QString absolutePath = resolveFile(gamePath, relativePath, &error);
-    if (absolutePath.isEmpty()) {
-        m_iniGamePath = gamePath;
-        m_iniPath = relativePath;
-        m_iniAbsolutePath.clear();
-        m_iniText.clear();
-        m_iniOriginalText.clear();
-        m_iniOriginalBytes.clear();
-        m_iniSections.clear();
-        m_iniError = std::move(error);
-        emit iniChanged();
-        return;
-    }
-    if (m_iniAbsolutePath == absolutePath && iniDirty())
-        return;
-    QFile file(absolutePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_iniPath = relativePath;
-        m_iniAbsolutePath = std::move(absolutePath);
-        m_iniError = fileReadError(relativePath, file.errorString());
-        emit iniChanged();
-        return;
-    }
-    if (file.size() > MaximumIniBytes) {
-        m_iniPath = relativePath;
-        m_iniAbsolutePath.clear();
-        m_iniText.clear();
-        m_iniOriginalText.clear();
-        m_iniOriginalBytes.clear();
-        m_iniSections.clear();
-        m_iniError = QStringLiteral("This INI file is larger than the 2 MiB editing limit.");
-        emit iniChanged();
-        return;
-    }
+
+    const quint64 requestId = ++m_iniRequestId;
     m_iniPath = relativePath;
     m_iniGamePath = gamePath;
-    m_iniAbsolutePath = std::move(absolutePath);
-    m_iniOriginalBytes = file.readAll();
-    m_iniOriginalText = QString::fromUtf8(m_iniOriginalBytes);
-    m_iniText = m_iniOriginalText;
+    m_iniAbsolutePath.clear();
+    m_iniText.clear();
+    m_iniOriginalText.clear();
+    m_iniOriginalBytes.clear();
+    m_iniSections.clear();
     m_iniError.clear();
-    rebuildSections();
+    m_iniLoading = !relativePath.isEmpty();
     emit iniChanged();
+
+    if (relativePath.isEmpty())
+        return;
+
+    auto* watcher = new QFutureWatcher<IniLoadResult>(this);
+    connect(watcher, &QFutureWatcher<IniLoadResult>::finished, this, [this, watcher, requestId] {
+        const IniLoadResult result = watcher->result();
+        watcher->deleteLater();
+        if (requestId != m_iniRequestId)
+            return;
+
+        m_iniLoading = false;
+        m_iniError = result.error;
+        if (result.error.isEmpty()) {
+            m_iniAbsolutePath = result.absolutePath;
+            m_iniOriginalBytes = result.bytes;
+            m_iniOriginalText = result.text;
+            m_iniText = result.text;
+            m_iniSections = result.sections;
+        }
+        emit iniChanged();
+    });
+    watcher->setFuture(QtConcurrent::run(
+        [gamePath, relativePath] { return readIniFile(gamePath, relativePath); }));
 }
 
 void ModFileController::setIniText(const QString& text) {
@@ -156,47 +242,41 @@ void ModFileController::reloadIni() {
         return;
     const QString path = m_iniPath;
     const QString gamePath = m_iniGamePath;
-    m_iniAbsolutePath.clear();
-    loadIni(gamePath, path);
+    loadIniInternal(gamePath, path, true);
 }
 
 void ModFileController::loadLog(const QString& gamePath, const QString& relativePath) {
+    const quint64 requestId = ++m_logRequestId;
     m_logPath = relativePath;
     m_logAbsolutePath.clear();
     m_logText.clear();
     m_logError.clear();
     m_logTruncated = false;
-    if (relativePath.isEmpty()) {
-        emit logChanged();
-        return;
-    }
-    QString absolutePath = resolveFile(gamePath, relativePath, &m_logError);
-    if (absolutePath.isEmpty()) {
-        emit logChanged();
-        return;
-    }
-    QFile file(absolutePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_logError = fileReadError(relativePath, file.errorString());
-        emit logChanged();
-        return;
-    }
-    const qint64 size = file.size();
-    m_logTruncated = size > MaximumLogBytes;
-    if (m_logTruncated && !file.seek(size - MaximumLogBytes)) {
-        m_logError = fileReadError(relativePath, file.errorString());
-        emit logChanged();
-        return;
-    }
-    QByteArray bytes = file.read(MaximumLogBytes);
-    if (m_logTruncated) {
-        const qsizetype firstLine = bytes.indexOf('\n');
-        if (firstLine >= 0)
-            bytes.remove(0, firstLine + 1);
-    }
-    m_logText = QString::fromUtf8(bytes);
-    m_logAbsolutePath = std::move(absolutePath);
+    m_logLoading = !relativePath.isEmpty();
     emit logChanged();
+
+    if (relativePath.isEmpty()) {
+        return;
+    }
+
+    auto* watcher = new QFutureWatcher<LogLoadResult>(this);
+    connect(watcher, &QFutureWatcher<LogLoadResult>::finished, this, [this, watcher, requestId] {
+        const LogLoadResult result = watcher->result();
+        watcher->deleteLater();
+        if (requestId != m_logRequestId)
+            return;
+
+        m_logLoading = false;
+        m_logError = result.error;
+        if (result.error.isEmpty()) {
+            m_logAbsolutePath = result.absolutePath;
+            m_logText = result.text;
+            m_logTruncated = result.truncated;
+        }
+        emit logChanged();
+    });
+    watcher->setFuture(QtConcurrent::run(
+        [gamePath, relativePath] { return readLogFile(gamePath, relativePath); }));
 }
 
 bool ModFileController::openLogExternally() const {
@@ -206,22 +286,3 @@ bool ModFileController::openLogExternally() const {
 }
 
 void ModFileController::rebuildSections() { m_iniSections = IniParser::parseSections(m_iniText); }
-
-QString ModFileController::resolveFile(const QString& gamePath, const QString& relativePath,
-                                       QString* error) const {
-    const QString cleanedRelative = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
-    if (QDir::isAbsolutePath(cleanedRelative) || cleanedRelative != relativePath ||
-        cleanedRelative == QStringLiteral("..") ||
-        cleanedRelative.startsWith(QStringLiteral("../"))) {
-        *error = QStringLiteral("The selected file path is invalid.");
-        return {};
-    }
-    const QDir gameDir(QDir::cleanPath(QDir::fromNativeSeparators(gamePath)));
-    const QString candidate = gameDir.absoluteFilePath(cleanedRelative);
-    const QFileInfo info(candidate);
-    if (info.isSymLink() || !info.isFile() || info.absolutePath() != gameDir.absolutePath()) {
-        *error = QStringLiteral("The selected file is missing or outside the game folder.");
-        return {};
-    }
-    return info.absoluteFilePath();
-}

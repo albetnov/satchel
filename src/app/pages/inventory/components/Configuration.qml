@@ -73,14 +73,14 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             Caption {
-                text: modFileController.iniError || (modFileController.iniDirty ? "Unsaved changes" : "Changes are saved explicitly")
+                text: modFileController.iniLoading ? "Loading configuration…" : modFileController.iniError || (modFileController.iniDirty ? "Unsaved changes" : "Changes are saved explicitly")
                 color: modFileController.iniError ? page.theme.gold : modFileController.iniDirty ? page.theme.gold : page.theme.muted
             }
         }
         ActionButton {
             objectName: "editorMode"
             text: page.rawMode ? "Form view" : "Raw text"
-            visible: !!modFileController.iniPath && !modFileController.iniError
+            visible: !!modFileController.iniPath && !modFileController.iniError && !modFileController.iniLoading
             onClicked: page.rawMode = !page.rawMode
         }
         ActionButton {
@@ -89,8 +89,23 @@ ColumnLayout {
             onClicked: modFileController.reloadIni()
         }
     }
+    RowLayout {
+        visible: modFileController.iniLoading
+        Layout.leftMargin: page.host.compact ? 24 : 32
+        Layout.rightMargin: page.host.compact ? 24 : 32
+        Layout.topMargin: 12
+        spacing: 10
+        BusyIndicator {
+            running: modFileController.iniLoading
+            implicitWidth: 20
+            implicitHeight: 20
+        }
+        Caption {
+            text: "Reading configuration…"
+        }
+    }
     ScrollView {
-        visible: !!modFileController.iniPath && !modFileController.iniError && !page.rawMode
+        visible: !!modFileController.iniPath && !modFileController.iniError && !modFileController.iniLoading && !page.rawMode
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -172,7 +187,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: !!modFileController.iniPath && !modFileController.iniError && page.rawMode
+        visible: !!modFileController.iniPath && !modFileController.iniError && !modFileController.iniLoading && page.rawMode
         Layout.fillWidth: true
         Layout.leftMargin: 32
         Layout.rightMargin: 32
@@ -209,7 +224,7 @@ ColumnLayout {
     }
     Flickable {
         id: rawFlickable
-        visible: !!modFileController.iniPath && !modFileController.iniError && page.rawMode
+        visible: !!modFileController.iniPath && !modFileController.iniError && !modFileController.iniLoading && page.rawMode
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: 32
@@ -259,7 +274,7 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible: !!modFileController.iniPath
+        visible: !!modFileController.iniPath && !modFileController.iniLoading
         Layout.fillWidth: true
         implicitHeight: 76
         color: page.theme.panel
