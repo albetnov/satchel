@@ -20,6 +20,7 @@ Item {
 
     function resetConfigurationMode() {
         configurationView.rawMode = false;
+        configurationView.rawFindText = "";
     }
 
     function loadSelectedFiles() {
@@ -108,12 +109,15 @@ Item {
                             model: page.host.mods
                             delegate: ModItemTile {
                                 required property var modelData
-                                required property int index
                                 mod: modelData
                                 theme: page.theme
-                                selected: page.host.selectedIndex === index
+                                selected: page.host.selectedMod.key === modelData.key
                                 shown: page.matches(modelData)
-                                onActivated: modIndex => page.host.selectMod(modIndex)
+                                onActivated: modKey => {
+                                    const modIndex = page.host.mods.findIndex(mod => mod.key === modKey);
+                                    if (modIndex >= 0)
+                                        page.host.selectMod(modIndex);
+                                }
                             }
                         }
                         Label {

@@ -13,6 +13,7 @@ Dialog {
     modal: true
     title: "Unsaved configuration changes"
     standardButtons: Dialog.NoButton
+    implicitWidth: 460
     Theme {
         id: theme
     }

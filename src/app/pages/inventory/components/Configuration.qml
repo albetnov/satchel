@@ -9,7 +9,54 @@ ColumnLayout {
     required property var host
     required property var theme
     property bool rawMode: false
+    property string rawFindText: ""
+    readonly property var rawMatches: findMatches(modFileController.iniText, rawFindText)
+    property int activeRawMatch: -1
     spacing: 0
+
+    function findMatches(source, query) {
+        const needle = query.toLowerCase();
+        if (!needle.length)
+            return [];
+        const haystack = String(source).toLowerCase();
+        const matches = [];
+        let offset = 0;
+        while (offset <= haystack.length - needle.length) {
+            const match = haystack.indexOf(needle, offset);
+            if (match < 0)
+                break;
+            matches.push(match);
+            offset = match + needle.length;
+        }
+        return matches;
+    }
+
+    function moveToRawMatch(direction) {
+        if (!rawMatches.length)
+            return;
+        activeRawMatch = (activeRawMatch + direction + rawMatches.length) % rawMatches.length;
+        const start = rawMatches[activeRawMatch];
+        rawEditor.select(start, start + rawFindText.length);
+        Qt.callLater(function () {
+            const matchRect = rawEditor.positionToRectangle(start);
+            const matchTop = rawEditor.y + matchRect.y;
+            const visibleTop = rawFlickable.contentY;
+            if (matchTop < visibleTop) {
+                rawFlickable.contentY = Math.max(0, matchTop);
+            } else if (matchTop + matchRect.height > visibleTop + rawFlickable.height) {
+                rawFlickable.contentY = Math.max(0, Math.min(rawFlickable.contentHeight - rawFlickable.height, matchTop + matchRect.height - rawFlickable.height));
+            }
+        });
+    }
+
+    onRawFindTextChanged: {
+        activeRawMatch = -1;
+        if (rawFindText.length)
+            moveToRawMatch(1);
+        else
+            rawEditor.deselect();
+    }
+
     RowLayout {
         Layout.fillWidth: true
         Layout.margins: page.host.compact ? 24 : 32
@@ -89,7 +136,7 @@ ColumnLayout {
                                     }
                                     Field {
                                         text: entryRow.modelData.value
-                                        Layout.preferredWidth: Math.min(260, Math.max(120, parent.width * 0.36))
+                                        Layout.preferredWidth: Math.min(260, Math.max(120, page.width * 0.36))
                                         onEditingFinished: modFileController.setIniValue(entryRow.modelData.lineIndex, text)
                                         Accessible.name: entryRow.modelData.key + " value"
                                     }
@@ -124,14 +171,55 @@ ColumnLayout {
             }
         }
     }
-    ScrollView {
+    RowLayout {
+        visible: !!modFileController.iniPath && !modFileController.iniError && page.rawMode
+        Layout.fillWidth: true
+        Layout.leftMargin: 32
+        Layout.rightMargin: 32
+        Layout.topMargin: 12
+        Layout.bottomMargin: 8
+        Field {
+            Layout.fillWidth: true
+            placeholderText: "Find in raw INI…"
+            text: page.rawFindText
+            Accessible.name: "Find text in raw configuration"
+            onTextEdited: page.rawFindText = text
+            onAccepted: page.moveToRawMatch(1)
+        }
+        Caption {
+            text: page.rawFindText.length === 0 ? "" : page.rawMatches.length === 0 ? "No matches" : (page.activeRawMatch + 1) + " of " + page.rawMatches.length
+            horizontalAlignment: Text.AlignRight
+            Layout.minimumWidth: 70
+            Accessible.name: "Search match count"
+        }
+        ActionButton {
+            text: "Previous"
+            quiet: true
+            implicitHeight: 32
+            enabled: page.rawMatches.length > 0
+            onClicked: page.moveToRawMatch(-1)
+        }
+        ActionButton {
+            text: "Next"
+            quiet: true
+            implicitHeight: 32
+            enabled: page.rawMatches.length > 0
+            onClicked: page.moveToRawMatch(1)
+        }
+    }
+    Flickable {
+        id: rawFlickable
         visible: !!modFileController.iniPath && !modFileController.iniError && page.rawMode
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: 32
         Layout.rightMargin: 32
         clip: true
-        contentWidth: availableWidth
+        contentWidth: width
+        contentHeight: rawEditor.height
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
         TextArea {
             id: rawEditor
             objectName: "rawEditor"
@@ -141,8 +229,8 @@ ColumnLayout {
             font.pixelSize: 13
             selectByMouse: true
             wrapMode: TextEdit.NoWrap
-            width: parent.width
-            height: Math.max(parent.height, implicitHeight)
+            width: rawFlickable.width
+            height: Math.max(rawFlickable.height, implicitHeight)
             onTextChanged: if (activeFocus)
                 modFileController.setIniText(text)
             background: Rectangle {

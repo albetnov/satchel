@@ -178,6 +178,7 @@ ApplicationWindow {
                             }
                         }
                         Rectangle {
+                            id: scanProgressTrack
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: 2
@@ -189,7 +190,7 @@ ApplicationWindow {
                                 color: t.gold
                                 NumberAnimation on x {
                                     from: 0
-                                    to: parent.width * 0.62
+                                    to: scanProgressTrack.width * 0.62
                                     duration: 800
                                     loops: Animation.Infinite
                                     running: dependencyController.scanning || modController.scanning

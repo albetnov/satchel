@@ -7,16 +7,15 @@ import QtQuick.Layouts
 Button {
     id: tile
     required property var mod
-    required property int index
     required property var theme
     property bool selected: false
     property bool shown: true
-    signal activated(int index)
+    signal activated(string modKey)
     width: parent ? parent.width : implicitWidth
     height: shown ? 88 : 0
     visible: shown
     hoverEnabled: true
-    onClicked: tile.activated(index)
+    onClicked: tile.activated(tile.mod.key)
     background: Rectangle {
         color: tile.selected ? tile.theme.selected : tile.hovered ? tile.theme.field : "transparent"
         border.width: tile.visualFocus ? 1 : 0
