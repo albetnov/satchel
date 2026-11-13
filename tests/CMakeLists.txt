@@ -1,5 +1,7 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
 
+add_test(NAME lint-cpp-tests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/LintCppTests.py")
+
 qt_add_executable(ini-parser-tests
     IniParserTests.cpp
     ../src/app/ini/IniParser.cpp

@@ -21,6 +21,11 @@ description = "Analyze application C++ with clang-tidy"
 depends = ["build"]
 run = "cmake --build --preset dev --target lint-cpp"
 
+[tasks."lint:cpp:full"]
+description = "Run clang-tidy on all application sources without using the cache"
+depends = ["build"]
+run = "cmake --build --preset dev --target lint-cpp-full"
+
 [tasks."lint:qml"]
 description = "Check QML types, bindings, and deprecated features"
 depends = ["build"]

@@ -17,16 +17,24 @@ add_custom_target(capture
     VERBATIM
 )
 
-add_custom_target(lint-cpp
-    COMMAND "${CMAKE_COMMAND}"
-        "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
-        "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
-        "-DCPP_SOURCES=${APP_CPP_SOURCES}"
-        -P "${CMAKE_CURRENT_LIST_DIR}/LintCpp.cmake"
-    DEPENDS rdr2-mod-manager
-    USES_TERMINAL
-    VERBATIM
-)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(lint_mode IN ITEMS incremental full)
+    if(lint_mode STREQUAL "full")
+        set(lint_target lint-cpp-full)
+        set(lint_flags --full)
+    else()
+        set(lint_target lint-cpp)
+        set(lint_flags)
+    endif()
+    add_custom_target(${lint_target}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/LintCpp.py"
+            --source-dir "${PROJECT_SOURCE_DIR}" --build-dir "${PROJECT_BINARY_DIR}"
+            ${lint_flags} --sources ${APP_CPP_SOURCES}
+        DEPENDS rdr2-mod-manager
+        USES_TERMINAL
+        VERBATIM
+    )
+endforeach()
 
 foreach(mode IN ITEMS write check)
     if(mode STREQUAL "write")

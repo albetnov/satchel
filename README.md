@@ -20,6 +20,7 @@ on Windows. Backups created by older versions remain in the previous
 Install Qt 6.8 or newer with Qt Quick, Quick Controls, Dialogs, Network, XML,
 and Concurrent, plus a C++20 compiler, CMake, Ninja, LibArchive, and the tools
 in `mise.toml`.
+Python 3 is also required for the C++ lint task.
 
 ```sh
 mise install
@@ -43,11 +44,18 @@ runtime libraries are provided by the host system.
 | `mise run run` | Build and launch Satchel. |
 | `mise run build` | Build the desktop app. |
 | `mise run check` | Build, run linters and behavior checks, and check formatting. |
+| `mise run lint:cpp:full` | Run C++ lint without using cached results. |
 | `mise run format` | Format C++ and QML sources. |
 | `mise run capture` | Capture app screens for visual review. |
 
 Run `mise tasks` to see all available commands. `mise run check` validates
 without rewriting source files.
+The C++ lint task runs up to four files in parallel and caches successful results
+under `build/dev/clang-tidy/`. It invalidates results when compiler-reported
+dependencies, compile commands, or the linter change. Dependency discovery is
+currently supported for GCC and Clang on Unix; on Windows, or if discovery
+fails, the affected source is checked each time. Use `lint:cpp:full` for a fresh
+analysis of all application sources.
 
 ## Project guidance
 
