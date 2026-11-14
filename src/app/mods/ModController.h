@@ -44,6 +44,8 @@ class ModController final : public QObject {
     Q_INVOKABLE QVariantMap inspectPackage(const QString& sourcePath, const QString& target,
                                            const QString& modName);
     Q_INVOKABLE void inspectPackageAsync(const QString& sourcePath);
+    Q_INVOKABLE QVariantMap inspectPackageFolder(const QString& sourcePath,
+                                                  const QString& relativeFolder);
     Q_INVOKABLE QVariantMap previewTarget(const QString& target, const QString& modName) const;
     Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
                                    const QString& modName);
@@ -82,7 +84,11 @@ class ModController final : public QObject {
     bool m_inspecting = false;
     QString m_backupLocation;
     QString m_stagedPackage;
+    QString m_packageStageRoot;
+    QString m_selectedPackageFolder;
+    QString m_selectedLmlWrapper;
     QString m_inspectedSourcePath;
+    QStringList m_packageRootFiles;
     QStringList m_packageFiles;
     std::unique_ptr<QTemporaryDir> m_staging;
     QVariantList m_importedMods;

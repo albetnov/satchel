@@ -68,6 +68,43 @@ QString packageLmlFolder(const QStringList& files) {
     return {};
 }
 
+QString firstPackageFolder(const QStringList& files) {
+    for (const QString& file : files) {
+        const QString normalized = QDir::fromNativeSeparators(file);
+        const qsizetype separator = normalized.indexOf('/');
+        if (separator > 0)
+            return normalized.left(separator);
+    }
+    return {};
+}
+
+QStringList packageFolders(const QStringList& files) {
+    QSet<QString> folders;
+    for (const QString& file : files) {
+        const QString normalized = QDir::fromNativeSeparators(file);
+        const QStringList components = normalized.split('/', Qt::SkipEmptyParts);
+        QString folder;
+        for (qsizetype index = 0; index + 1 < components.size(); ++index) {
+            if (!folder.isEmpty())
+                folder += QLatin1Char('/');
+            folder += components.at(index);
+            folders.insert(folder);
+        }
+    }
+    QStringList result = folders.values();
+    result.sort(Qt::CaseInsensitive);
+    return result;
+}
+
+QString lmlFolderNameInPath(const QString& path) {
+    const QStringList components = QDir::fromNativeSeparators(path).split('/', Qt::SkipEmptyParts);
+    for (qsizetype index = 0; index + 1 < components.size(); ++index) {
+        if (components.at(index).compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0)
+            return components.at(index + 1);
+    }
+    return {};
+}
+
 QString suggestedPackageName(const QStringList& files) {
     for (const QString& file : files) {
         const QString normalized = QDir::fromNativeSeparators(file);
@@ -81,9 +118,9 @@ QString suggestedPackageName(const QStringList& files) {
 QString packagePathForTarget(const QString& file, const QString& target, bool hasLmlRoot,
                              const QString& lmlFolder) {
     QString relative = QDir::fromNativeSeparators(file);
-    if (target == QStringLiteral("LML") && hasLmlRoot &&
-        relative.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive)) {
-        relative.remove(0, 4);
+    if (target == QStringLiteral("LML")) {
+        if (hasLmlRoot && relative.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive))
+            relative.remove(0, 4);
         const QString wrappedFolder = lmlFolder + QLatin1Char('/');
         if (!lmlFolder.isEmpty() && relative.startsWith(wrappedFolder, Qt::CaseInsensitive))
             relative.remove(0, wrappedFolder.size());
@@ -141,11 +178,19 @@ ModController::ModController(QString settingsFilePath, QObject* parent)
         setInspecting(false);
         if (result.preview.value("error").toString().isEmpty()) {
             m_stagedPackage = result.stagedPath;
+            m_packageStageRoot = result.stagedPath;
+            m_packageRootFiles = result.files;
+            m_selectedPackageFolder.clear();
+            m_selectedLmlWrapper.clear();
             m_inspectedSourcePath = cleanPath(result.sourcePath);
             m_packageFiles = result.files;
         } else {
             m_staging.reset();
             m_stagedPackage.clear();
+            m_packageStageRoot.clear();
+            m_packageRootFiles.clear();
+            m_selectedPackageFolder.clear();
+            m_selectedLmlWrapper.clear();
             m_inspectedSourcePath.clear();
             m_packageFiles.clear();
         }
@@ -461,6 +506,10 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
             {"error", QStringLiteral("Select a game folder and wait for current work to finish.")}};
     m_staging = std::make_unique<QTemporaryDir>();
     m_stagedPackage.clear();
+    m_packageStageRoot.clear();
+    m_packageRootFiles.clear();
+    m_selectedPackageFolder.clear();
+    m_selectedLmlWrapper.clear();
     m_inspectedSourcePath.clear();
     if (!m_staging->isValid())
         return {{"error", QStringLiteral("Could not create a temporary package folder.")}};
@@ -500,6 +549,10 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
     if (files.isEmpty())
         return {{"error", QStringLiteral("The selected package contains no files.")}};
     m_stagedPackage = stage.absolutePath();
+    m_packageStageRoot = m_stagedPackage;
+    m_packageRootFiles = files;
+    m_selectedPackageFolder.clear();
+    m_selectedLmlWrapper.clear();
     m_inspectedSourcePath = cleanPath(source.absoluteFilePath());
     m_packageFiles = files;
     bool topAsi = false, topInstallXml = false;
@@ -538,6 +591,7 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
     return {{"error", QString{}},
             {"suggestedTarget", suggestion},
             {"suggestedName", suggestedPackageName(files)},
+            {"candidateFolders", packageFolders(files)},
             {"conflicts", conflicts},
             {"files", files},
             {"count", files.size()}};
@@ -553,15 +607,19 @@ void ModController::inspectPackageAsync(const QString& sourcePath) {
         emit packageInspected({{"error", QStringLiteral("Select a game folder first.")}});
         return;
     }
+    m_stagedPackage.clear();
+    m_packageStageRoot.clear();
+    m_packageRootFiles.clear();
+    m_selectedPackageFolder.clear();
+    m_selectedLmlWrapper.clear();
+    m_inspectedSourcePath.clear();
+    m_packageFiles.clear();
     m_staging = std::make_unique<QTemporaryDir>();
     if (!m_staging->isValid()) {
         emit packageInspected(
             {{"error", QStringLiteral("Could not create a temporary package folder.")}});
         return;
     }
-    m_stagedPackage.clear();
-    m_inspectedSourcePath.clear();
-    m_packageFiles.clear();
     const QString stagePath = m_staging->path();
     const QString path = sourcePath;
     setError({});
@@ -635,10 +693,77 @@ void ModController::inspectPackageAsync(const QString& sourcePath) {
         result.preview = {{"error", QString{}},
                           {"suggestedTarget", suggestion},
                           {"suggestedName", suggestedPackageName(result.files)},
+                          {"candidateFolders", packageFolders(result.files)},
                           {"files", result.files},
                           {"count", result.files.size()}};
         return result;
     }));
+}
+
+QVariantMap ModController::inspectPackageFolder(const QString& sourcePath,
+                                                const QString& relativeFolder) {
+    if (m_inspecting || m_importing || m_staging == nullptr || !m_staging->isValid() ||
+        m_packageStageRoot.isEmpty() ||
+        cleanPath(QFileInfo(sourcePath).absoluteFilePath()) != m_inspectedSourcePath)
+        return {{"error", QStringLiteral("Inspect the archive again before choosing a folder.")}};
+
+    QStringList selectedFiles;
+    QString selectedStage = m_packageStageRoot;
+    if (relativeFolder.isEmpty()) {
+        selectedFiles = m_packageRootFiles;
+        m_selectedPackageFolder.clear();
+        m_selectedLmlWrapper.clear();
+    } else {
+        if (!isSafeRelativePath(relativeFolder) ||
+            !packageFolders(m_packageRootFiles).contains(relativeFolder))
+            return {{"error", QStringLiteral("Choose a folder inside the inspected archive.")}};
+        const QString prefix = relativeFolder + QLatin1Char('/');
+        for (const QString& file : m_packageRootFiles) {
+            if (file.startsWith(prefix))
+                selectedFiles.append(file.mid(prefix.size()));
+        }
+        if (selectedFiles.isEmpty())
+            return {{"error", QStringLiteral("The selected folder contains no files.")}};
+        selectedStage = QDir(m_packageStageRoot).filePath(relativeFolder);
+        m_selectedPackageFolder = relativeFolder;
+        m_selectedLmlWrapper.clear();
+        if (QFileInfo(relativeFolder)
+                .fileName()
+                .compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0)
+            m_selectedLmlWrapper = firstPackageFolder(selectedFiles);
+    }
+
+    m_stagedPackage = selectedStage;
+    m_packageFiles = selectedFiles;
+    bool topAsi = false;
+    bool topInstallXml = false;
+    for (const QString& file : selectedFiles) {
+        if (file.contains('/'))
+            continue;
+        topAsi |= file.endsWith(QStringLiteral(".asi"), Qt::CaseInsensitive);
+        topInstallXml |= file.compare(QStringLiteral("install.xml"), Qt::CaseInsensitive) == 0;
+    }
+    const bool lmlRoot = packageHasLmlRoot(selectedFiles);
+    const bool selectedFromLml = !lmlFolderNameInPath(m_selectedPackageFolder).isEmpty() ||
+                                 QFileInfo(m_selectedPackageFolder)
+                                         .fileName()
+                                         .compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0;
+    const bool lmlEvidence = topInstallXml || lmlRoot || selectedFromLml;
+    const QString suggestion = topAsi == lmlEvidence
+                                   ? QString{}
+                                   : (topAsi ? QStringLiteral("ASI") : QStringLiteral("LML"));
+    QString name = suggestedPackageName(selectedFiles);
+    if (name.isEmpty())
+        name = lmlFolderNameInPath(m_selectedPackageFolder);
+    if (name.isEmpty())
+        name = m_selectedLmlWrapper;
+    return {{"error", QString{}},
+            {"suggestedTarget", suggestion},
+            {"suggestedName", name},
+            {"candidateFolders", packageFolders(m_packageRootFiles)},
+            {"selectedFolder", m_selectedPackageFolder},
+            {"files", selectedFiles},
+            {"count", selectedFiles.size()}};
 }
 
 QVariantMap ModController::previewTarget(const QString& target, const QString& modName) const {
@@ -649,7 +774,9 @@ QVariantMap ModController::previewTarget(const QString& target, const QString& m
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
     QVariantList conflicts;
     const bool hasLmlRoot = packageHasLmlRoot(m_packageFiles);
-    const QString lmlFolder = packageLmlFolder(m_packageFiles);
+    QString lmlFolder = packageLmlFolder(m_packageFiles);
+    if (lmlFolder.isEmpty())
+        lmlFolder = m_selectedLmlWrapper;
     for (const QString& file : m_packageFiles) {
         const QString packagePath = packagePathForTarget(file, target, hasLmlRoot, lmlFolder);
         const QString destination =
@@ -666,6 +793,8 @@ QVariantMap ModController::previewTarget(const QString& target, const QString& m
     return {{"error", QString{}},
             {"suggestedTarget", QString{}},
             {"suggestedName", suggestedPackageName(m_packageFiles)},
+            {"candidateFolders", packageFolders(m_packageRootFiles)},
+            {"selectedFolder", m_selectedPackageFolder},
             {"conflicts", conflicts},
             {"files", m_packageFiles},
             {"count", m_packageFiles.size()}};
@@ -686,7 +815,9 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     const QString gamePath = m_gamePath;
     const QString staged = m_stagedPackage;
     const bool hasLmlRoot = packageHasLmlRoot(m_packageFiles);
-    const QString lmlFolder = packageLmlFolder(m_packageFiles);
+    QString lmlFolder = packageLmlFolder(m_packageFiles);
+    if (lmlFolder.isEmpty())
+        lmlFolder = m_selectedLmlWrapper;
     const QString name = QFileInfo(modName.trimmed()).fileName();
     if (name.isEmpty()) {
         const QString message = QStringLiteral("Enter a valid mod name.");

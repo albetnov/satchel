@@ -18,6 +18,8 @@ Item {
     property string packagePath: ""
     property string packageName: ""
     property string packageTarget: ""
+    property string packageFolderSelection: ""
+    property bool packageFolderSelectionEnabled: false
     property string packageErrorTitle: ""
     property string packageError: ""
     property string packageBackupPath: ""
@@ -46,6 +48,8 @@ Item {
             name = name.substring(0, name.lastIndexOf("."));
         page.packageName = name;
         page.packageTarget = "";
+        page.packageFolderSelection = "";
+        page.packageFolderSelectionEnabled = false;
         page.packagePreview = ({});
         modController.inspectPackageAsync(path);
     }
@@ -56,6 +60,24 @@ Item {
             packageError = packagePreview.error || "";
             packageErrorTitle = packageError ? "Check the mod name" : "";
         }
+    }
+
+    function inspectPackageFolder(folder) {
+        const preview = modController.inspectPackageFolder(page.packagePath, folder);
+        if (preview.error) {
+            page.showPackageError("Could not inspect that folder", preview.error);
+            return;
+        }
+        page.packageFolderSelection = folder;
+        page.packagePreview = preview;
+        page.packageTarget = preview.suggestedTarget || "";
+        if (preview.suggestedName)
+            page.packageName = preview.suggestedName;
+        else if (folder) {
+            const parts = folder.split("/");
+            page.packageName = parts[parts.length - 1];
+        }
+        page.refreshPreview();
     }
 
     FileDialog {
@@ -146,6 +168,36 @@ Item {
                     visible: page.packageDialogMode === "preview"
                     Layout.fillWidth: true
                     spacing: 12
+                    Label {
+                        visible: page.packageFolderSelectionEnabled
+                        text: "Package folder"
+                        color: page.theme.muted
+                    }
+                    Label {
+                        visible: page.packageFolderSelectionEnabled
+                        Layout.fillWidth: true
+                        text: "Detection was inconclusive. Choose a folder to rerun it, or change the selection before installing."
+                        color: page.theme.muted
+                        wrapMode: Text.WordWrap
+                    }
+                    ComboBox {
+                        id: packageFolderChoice
+                        visible: page.packageFolderSelectionEnabled && (page.packagePreview.candidateFolders || []).length > 0
+                        Layout.fillWidth: true
+                        model: ["Package root"].concat(page.packagePreview.candidateFolders || [])
+                        currentIndex: page.packageFolderSelection.length === 0 ? 0 : (page.packagePreview.candidateFolders || []).indexOf(page.packageFolderSelection) + 1
+                        onActivated: index => {
+                            const folders = page.packagePreview.candidateFolders || [];
+                            page.inspectPackageFolder(index === 0 ? "" : folders[index - 1]);
+                        }
+                        Accessible.name: "Folder inside mod archive"
+                    }
+                    Label {
+                        visible: page.packageFolderSelectionEnabled && (page.packagePreview.candidateFolders || []).length === 0
+                        text: "No folders found inside this package. Choose the installation type below."
+                        color: page.theme.muted
+                        wrapMode: Text.WordWrap
+                    }
                     Label {
                         text: "Mod name"
                         color: page.theme.muted
@@ -632,6 +684,8 @@ Item {
             }
             if (preview.suggestedName)
                 page.packageName = preview.suggestedName;
+            page.packageFolderSelection = "";
+            page.packageFolderSelectionEnabled = !preview.suggestedTarget;
             if (preview.suggestedTarget) {
                 page.packageTarget = preview.suggestedTarget;
                 page.refreshPreview();
