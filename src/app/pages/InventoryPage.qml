@@ -630,6 +630,8 @@ Item {
                 page.packageDialogMode = "error";
                 return;
             }
+            if (preview.suggestedName)
+                page.packageName = preview.suggestedName;
             if (preview.suggestedTarget) {
                 page.packageTarget = preview.suggestedTarget;
                 page.refreshPreview();

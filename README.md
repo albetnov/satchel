@@ -7,7 +7,8 @@ associated INI and log files. Add Mod imports a folder or `.zip`, `.7z`, or
 `.rar` archive as one grouped entry, preserving package paths, detecting an
 outer `lml/` folder as an LML package, and backing up replaced files. LML state
 is read from `lml/mods.xml`; ASI state uses a reversible `.asi.disabled`
-filename. It also provides setup for
+filename. The suggested mod name comes from the `.asi` filename or the folder
+inside `lml/`. It also provides setup for
 OptiScaler, ScriptHook V2, and Lenny’s Mod Loader. Dependency installs back up
 files before replacing them.
 
