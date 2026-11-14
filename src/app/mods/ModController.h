@@ -37,6 +37,8 @@ class ModController final : public QObject {
 
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
+    Q_INVOKABLE bool renameMod(const QString& modKey, const QString& name);
+    Q_INVOKABLE bool resetModName(const QString& modKey);
     Q_INVOKABLE bool setModEnabled(const QString& modKey, bool enabled);
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
@@ -45,7 +47,7 @@ class ModController final : public QObject {
                                            const QString& modName);
     Q_INVOKABLE void inspectPackageAsync(const QString& sourcePath);
     Q_INVOKABLE QVariantMap inspectPackageFolder(const QString& sourcePath,
-                                                  const QString& relativeFolder);
+                                                 const QString& relativeFolder);
     Q_INVOKABLE QVariantMap previewTarget(const QString& target, const QString& modName) const;
     Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
                                    const QString& modName);

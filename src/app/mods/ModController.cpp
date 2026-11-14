@@ -268,6 +268,63 @@ void ModController::scanAsync(const QString& path) {
     }));
 }
 
+bool ModController::renameMod(const QString& modKey, const QString& name) {
+    setError({});
+    if (m_scanning || m_importing || m_inspecting) {
+        setError(QStringLiteral("Wait for the current mod operation to finish before renaming."));
+        return false;
+    }
+
+    const auto modIt =
+        std::find_if(m_mods.cbegin(), m_mods.cend(), [&modKey](const QVariant& value) {
+            return value.toMap().value("key").toString() == modKey;
+        });
+    if (modIt == m_mods.cend()) {
+        setError(QStringLiteral("This mod is no longer in the inventory. Rescan and try again."));
+        return false;
+    }
+
+    const QString trimmedName = name.trimmed();
+    if (trimmedName.isEmpty() || trimmedName.size() > 80) {
+        setError(QStringLiteral("Enter a mod name between 1 and 80 characters."));
+        return false;
+    }
+
+    QVariantMap override = m_overrides.value(modKey).toMap();
+    override.insert("name", trimmedName);
+    m_overrides.insert(modKey, override);
+    applyOverrides();
+    saveCache();
+    emit scanResultChanged();
+    return true;
+}
+
+bool ModController::resetModName(const QString& modKey) {
+    setError({});
+    if (m_scanning || m_importing || m_inspecting) {
+        setError(QStringLiteral("Wait for the current mod operation to finish before renaming."));
+        return false;
+    }
+    const auto modIt =
+        std::find_if(m_mods.cbegin(), m_mods.cend(), [&modKey](const QVariant& value) {
+            return value.toMap().value("key").toString() == modKey;
+        });
+    if (modIt == m_mods.cend()) {
+        setError(QStringLiteral("This mod is no longer in the inventory. Rescan and try again."));
+        return false;
+    }
+    QVariantMap override = m_overrides.value(modKey).toMap();
+    override.remove("name");
+    if (override.isEmpty())
+        m_overrides.remove(modKey);
+    else
+        m_overrides.insert(modKey, override);
+    applyOverrides();
+    saveCache();
+    emit scanResultChanged();
+    return true;
+}
+
 bool ModController::setModEnabled(const QString& modKey, bool enabled) {
     setError({});
     if (m_scanning) {
@@ -1002,6 +1059,10 @@ void ModController::applyOverrides() {
     for (QVariant& modValue : m_mods) {
         QVariantMap mod = modValue.toMap();
         const QVariantMap override = m_overrides.value(mod.value("key").toString()).toMap();
+        const QString customName = override.value("name").toString().trimmed();
+        mod.insert("customName", !customName.isEmpty());
+        if (!customName.isEmpty())
+            mod.insert("name", customName);
         for (const QString& kind : {QStringLiteral("ini"), QStringLiteral("log")}) {
             const QString chosen = override.value(kind).toString();
             if (!chosen.isEmpty() && availableFiles.contains(chosen)) {

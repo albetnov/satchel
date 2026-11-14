@@ -25,6 +25,16 @@ Item {
     property string packageBackupPath: ""
     property var packagePreview: ({})
     property string packageDialogMode: ""
+    property bool renameEditing: false
+    property string renameDraft: ""
+    property string renameError: ""
+    property string renameKey: ""
+    readonly property string selectedModKey: page.host.selectedMod.key || ""
+
+    onSelectedModKeyChanged: {
+        if (page.renameEditing && page.renameKey !== page.selectedModKey)
+            page.cancelRename();
+    }
 
     function showPackageError(title, message) {
         page.packageErrorTitle = title;
@@ -78,6 +88,42 @@ Item {
             page.packageName = parts[parts.length - 1];
         }
         page.refreshPreview();
+    }
+
+    function beginRename() {
+        page.renameKey = page.host.selectedMod.key;
+        page.renameDraft = page.host.selectedMod.name;
+        page.renameError = "";
+        page.renameEditing = true;
+        renameField.forceActiveFocus();
+        renameField.selectAll();
+    }
+
+    function cancelRename() {
+        page.renameEditing = false;
+        page.renameDraft = "";
+        page.renameError = "";
+        page.renameKey = "";
+    }
+
+    function saveRename() {
+        if (modController.renameMod(page.renameKey, page.renameDraft)) {
+            page.renameEditing = false;
+            page.renameError = "";
+            page.renameKey = "";
+            page.host.flash("Mod name updated.");
+        } else {
+            page.renameError = modController.error;
+        }
+    }
+
+    function resetRename() {
+        if (modController.resetModName(page.renameKey)) {
+            page.cancelRename();
+            page.host.flash("Detected mod name restored.");
+        } else {
+            page.renameError = modController.error;
+        }
     }
 
     FileDialog {
@@ -505,34 +551,82 @@ Item {
                     Layout.fillWidth: true
                     spacing: 12
                     Heading {
+                        visible: !page.renameEditing
                         text: page.host.selectedMod.name
                         font.pixelSize: 36
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                     }
+                    Field {
+                        id: renameField
+                        visible: page.renameEditing
+                        Layout.fillWidth: true
+                        text: page.renameDraft
+                        placeholderText: "Mod name"
+                        Accessible.name: "Rename mod"
+                        onTextEdited: page.renameDraft = text
+                        onAccepted: page.saveRename()
+                        Keys.onEscapePressed: page.cancelRename()
+                    }
                     Tag {
+                        visible: !page.renameEditing
                         text: page.host.selectedMod.type
                         ink: page.theme.text
                     }
                     Tag {
-                        visible: page.host.selectedMod.state === "disabled"
+                        visible: !page.renameEditing && page.host.selectedMod.state === "disabled"
                         text: "Disabled"
                         ink: page.theme.muted
                     }
                     Tag {
-                        visible: page.host.selectedMod.state === "unlisted" || page.host.selectedMod.state === "unknown"
+                        visible: !page.renameEditing && (page.host.selectedMod.state === "unlisted" || page.host.selectedMod.state === "unknown")
                         text: page.host.selectedMod.state === "unlisted" ? "Unlisted in LML" : "State unknown"
                         ink: page.theme.gold
                         tooltipText: page.host.selectedMod.toggleHint || "LML's enabled state could not be read."
                     }
                     ActionButton {
-                        visible: page.host.selectedMod.canToggle
+                        visible: !page.renameEditing
+                        enabled: !modController.scanning && !modController.importing && !modController.inspecting
+                        text: "Rename"
+                        quiet: true
+                        onClicked: page.beginRename()
+                        Accessible.name: "Rename " + page.host.selectedMod.name
+                    }
+                    ActionButton {
+                        visible: page.renameEditing
+                        text: "Save"
+                        primary: true
+                        onClicked: page.saveRename()
+                    }
+                    ActionButton {
+                        visible: page.renameEditing
+                        text: "Cancel"
+                        quiet: true
+                        onClicked: page.cancelRename()
+                    }
+                    ActionButton {
+                        visible: !page.renameEditing && page.host.selectedMod.canToggle
                         enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
                         text: page.host.selectedMod.enabled ? "Disable mod" : "Enable mod"
                         primary: !page.host.selectedMod.enabled
                         quiet: page.host.selectedMod.enabled
                         onClicked: page.toggleSelectedMod()
                         Accessible.name: (page.host.selectedMod.enabled ? "Disable " : "Enable ") + page.host.selectedMod.name
+                    }
+                }
+                RowLayout {
+                    visible: page.renameEditing
+                    Layout.fillWidth: true
+                    Caption {
+                        text: page.renameError.length > 0 ? page.renameError : "Changes the name shown in Satchel only."
+                        color: page.renameError.length > 0 ? page.theme.gold : page.theme.muted
+                        Layout.fillWidth: true
+                    }
+                    ActionButton {
+                        visible: page.host.selectedMod.customName
+                        text: "Use detected name"
+                        quiet: true
+                        onClicked: page.resetRename()
                     }
                 }
                 Caption {
