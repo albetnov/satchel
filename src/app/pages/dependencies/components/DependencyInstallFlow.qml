@@ -1,0 +1,88 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+
+Item {
+    id: flow
+    required property string gamePath
+    readonly property int installIndex: dependencyInstaller.busy ? dependencyInstaller.activeTool : -1
+    property int pendingInstall: -1
+    property string selectedArchive: ""
+    property string installGamePath: ""
+    property string graphicsApi: "Vulkan"
+    property double downloadReceived: 0
+    property double downloadTotal: 0
+
+    signal message(string text)
+    signal rescanRequested
+
+    Theme {
+        id: t
+    }
+
+    function installSelectedArchive() {
+        dependencyInstaller.installArchive(flow.pendingInstall, flow.selectedArchive, flow.installGamePath, flow.graphicsApi);
+    }
+
+    function openArchivePicker(toolIndex) {
+        flow.pendingInstall = toolIndex;
+        flow.installGamePath = flow.gamePath;
+        archivePicker.open();
+    }
+
+    function fetchOptiScaler() {
+        flow.pendingInstall = 0;
+        flow.installGamePath = flow.gamePath;
+        flow.downloadReceived = 0;
+        flow.downloadTotal = 0;
+        dependencyInstaller.downloadOptiScaler();
+    }
+
+    FileDialog {
+        id: archivePicker
+        title: "Choose the downloaded dependency archive"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Dependency archives (*.zip *.7z *.rar)", "All files (*)"]
+        onAccepted: {
+            flow.selectedArchive = gameSetup.localFilePath(selectedFile);
+            flow.installGamePath = flow.gamePath;
+            installConfirm.open();
+        }
+    }
+    Dialog {
+        id: installConfirm
+        anchors.centerIn: parent
+        modal: true
+        title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader"][flow.pendingInstall]
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: flow.installSelectedArchive()
+        onRejected: {}
+        Label {
+            width: 420
+            text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nExisting files are copied to Satchel's backup folder before they are replaced."
+            color: t.text
+            wrapMode: Text.WordWrap
+        }
+    }
+    Connections {
+        target: dependencyInstaller
+        function onArchiveDownloaded(path) {
+            flow.selectedArchive = path;
+            installConfirm.open();
+        }
+        function onDownloadProgress(received, total) {
+            flow.downloadReceived = received;
+            flow.downloadTotal = total;
+        }
+        function onInstallCompleted(tool, backupPath) {
+            if (flow.gamePath === dependencyInstaller.operationGamePath)
+                flow.rescanRequested();
+            flow.message(tool + " installed." + (backupPath ? " Backup: " + backupPath : ""));
+        }
+        function onInstallFailed(errorText) {
+            flow.message(errorText);
+        }
+    }
+}

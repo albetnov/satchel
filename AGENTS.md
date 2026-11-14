@@ -20,7 +20,7 @@ Use four spaces, PascalCase types/QML files, and camelCase functions/properties.
 
 ### QML component boundaries
 
-Extract a QML component when it owns isolated state, or when declarations are duplicated and differ only by text or content. Keep state at the nearest common parent when sibling components interact through it. Pass shared state into components through properties and report actions through signals. Put reusable components in `src/app/components/` and page-specific components in `src/app/pages/<page>/components/`.
+Extract a QML component around a cohesive UI feature or isolated state, or when declarations are duplicated and differ only by text or content. Keep the controls and content that make a feature work together in its component, including stateless controls that launch or operate the feature. Keep state at the nearest common parent when sibling components interact through it. Pass shared state into components through properties and report actions through signals. Put reusable components in `src/app/components/` and page-specific components in `src/app/pages/<page>/components/`.
 
 ## Testing Guidelines
 

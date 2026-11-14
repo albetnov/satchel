@@ -1,0 +1,139 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: catalog
+    required property bool gameFolderSelected
+    required property var scan
+    required property string scanError
+    required property int installIndex
+    required property bool downloading
+    required property double downloadReceived
+    required property double downloadTotal
+    required property string graphicsApi
+
+    signal fetchLatestRequested
+    signal installArchiveRequested(int toolIndex)
+    signal graphicsApiSelected(string api)
+
+    Theme {
+        id: theme
+    }
+
+    function status(index) {
+        if (!scan || Object.keys(scan).length === 0)
+            return "Not scanned";
+        if (scan[["optiscaler", "scripthook", "lml"][index]])
+            return "Detected";
+        if (index === 2 && scan.lmlEvidence && scan.lmlEvidence.length > 0)
+            return "Partial files found";
+        return "Not found";
+    }
+
+    function evidence(index) {
+        if (!scan || Object.keys(scan).length === 0)
+            return "No scan available";
+        const files = scan[["optiscalerEvidence", "scripthookEvidence", "lmlEvidence"][index]] || [];
+        return files.length ? "Found: " + files.join(", ") : "No matching files found";
+    }
+
+    ScrollView {
+        anchors.fill: parent
+        contentWidth: availableWidth
+        clip: true
+        ColumnLayout {
+            width: parent.width
+            spacing: 0
+            Text {
+                text: "Built-in dependencies"
+                color: theme.text
+                font.family: theme.heading
+                font.pixelSize: 36
+                font.weight: Font.Bold
+                Layout.margins: 32
+                Layout.bottomMargin: 8
+            }
+            Caption {
+                text: "Set up the foundations for your mod collection."
+                font.pixelSize: 14
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+            }
+            Label {
+                text: catalog.gameFolderSelected ? "Choose an official package, then select its downloaded archive for installation." : "Choose your RDR 2 game folder before installing dependencies."
+                color: theme.gold
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.margins: 32
+            }
+            Label {
+                visible: catalog.scanError.length > 0
+                text: catalog.scanError
+                color: theme.gold
+                wrapMode: Text.WordWrap
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.bottomMargin: 16
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.bottomMargin: 20
+                Layout.fillWidth: true
+                Caption {
+                    text: catalog.scan && catalog.scan.scannedAt ? "Scanned " + catalog.scan.scannedAt : "Dependencies have not been scanned yet."
+                    Layout.fillWidth: true
+                }
+            }
+            Rule {
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+            }
+            OptiScalerCard {
+                statusText: catalog.status(0)
+                evidenceText: catalog.evidence(0)
+                detected: !!(catalog.scan && catalog.scan.optiscaler)
+                installIndex: catalog.installIndex
+                gameFolderSelected: catalog.gameFolderSelected
+                downloading: catalog.downloading
+                downloadReceived: catalog.downloadReceived
+                downloadTotal: catalog.downloadTotal
+                graphicsApi: catalog.graphicsApi
+                onGraphicsApiChanged: catalog.graphicsApiSelected(graphicsApi)
+                onFetchLatestRequested: catalog.fetchLatestRequested()
+            }
+            ScriptHookCard {
+                statusText: catalog.status(1)
+                evidenceText: catalog.evidence(1)
+                detected: !!(catalog.scan && catalog.scan.scripthook)
+                installIndex: catalog.installIndex
+                gameFolderSelected: catalog.gameFolderSelected
+                downloading: catalog.downloading
+                downloadReceived: catalog.downloadReceived
+                downloadTotal: catalog.downloadTotal
+                onInstallArchiveRequested: catalog.installArchiveRequested(1)
+            }
+            LmlCard {
+                statusText: catalog.status(2)
+                evidenceText: catalog.evidence(2)
+                detected: !!(catalog.scan && catalog.scan.lml)
+                installIndex: catalog.installIndex
+                gameFolderSelected: catalog.gameFolderSelected
+                downloading: catalog.downloading
+                downloadReceived: catalog.downloadReceived
+                downloadTotal: catalog.downloadTotal
+                onInstallArchiveRequested: catalog.installArchiveRequested(2)
+            }
+            Caption {
+                text: "Satchel backs up replaced files. Installation does not confirm that a dependency is compatible or loads successfully."
+                Layout.margins: 32
+                Layout.fillWidth: true
+            }
+        }
+    }
+}

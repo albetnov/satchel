@@ -73,14 +73,20 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/DependenciesPage.qml
         src/app/pages/InventoryPage.qml
         src/app/pages/dependencies/components/DependencyToolCard.qml
+        src/app/pages/dependencies/components/DependencyCatalog.qml
+        src/app/pages/dependencies/components/DependencyInstallFlow.qml
         src/app/pages/dependencies/components/LmlCard.qml
         src/app/pages/dependencies/components/OptiScalerCard.qml
         src/app/pages/dependencies/components/ScriptHookCard.qml
         src/app/pages/inventory/components/Configuration.qml
+        src/app/pages/inventory/components/DeleteModAction.qml
         src/app/pages/inventory/components/DeleteModDialog.qml
         src/app/pages/inventory/components/Logs.qml
+        src/app/pages/inventory/components/ModDetail.qml
+        src/app/pages/inventory/components/ModList.qml
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/Overview.qml
+        src/app/pages/inventory/components/PackageImport.qml
     RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
