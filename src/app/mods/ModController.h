@@ -3,6 +3,7 @@
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
@@ -18,6 +19,7 @@ class ModController final : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
     Q_PROPERTY(bool inspecting READ inspecting NOTIFY inspectingChanged)
+    Q_PROPERTY(bool deleting READ deleting NOTIFY deletingChanged)
     Q_PROPERTY(QString backupLocation READ backupLocation NOTIFY backupLocationChanged)
 
   public:
@@ -33,12 +35,14 @@ class ModController final : public QObject {
     bool scanning() const;
     bool importing() const;
     bool inspecting() const;
+    bool deleting() const;
     QString backupLocation() const;
 
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
     Q_INVOKABLE bool renameMod(const QString& modKey, const QString& name);
     Q_INVOKABLE bool resetModName(const QString& modKey);
+    Q_INVOKABLE bool deleteMod(const QString& modKey, const QStringList& associatedFiles);
     Q_INVOKABLE bool setModEnabled(const QString& modKey, bool enabled);
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
@@ -59,15 +63,18 @@ class ModController final : public QObject {
     void scanningChanged();
     void importingChanged();
     void inspectingChanged();
+    void deletingChanged();
     void backupLocationChanged();
     void importFinished(bool success, const QString& message, const QString& backupPath);
     void packageInspected(const QVariantMap& preview);
+    void deleteFinished(bool success, const QString& message);
 
   private:
     void setError(const QString& error);
     void setScanning(bool scanning);
     void setImporting(bool importing);
     void setInspecting(bool inspecting);
+    void setDeleting(bool deleting);
     void applyImportedMetadata();
     void applyOverrides();
     void saveCache();
@@ -84,6 +91,7 @@ class ModController final : public QObject {
     bool m_scanning = false;
     bool m_importing = false;
     bool m_inspecting = false;
+    bool m_deleting = false;
     QString m_backupLocation;
     QString m_stagedPackage;
     QString m_packageStageRoot;
@@ -102,6 +110,17 @@ class ModController final : public QObject {
         QVariantMap mod;
     };
     QFutureWatcher<ImportResult> m_importWatcher;
+    struct DeleteResult {
+        bool success = false;
+        bool changed = false;
+        bool targetRemoved = false;
+        QString error;
+        QString modKey;
+        QString targetPath;
+        QStringList removedFiles;
+        QStringList removedFolders;
+    };
+    QFutureWatcher<DeleteResult> m_deleteWatcher;
     struct InspectionResult {
         QVariantMap preview;
         QString stagedPath;

@@ -3,16 +3,7 @@
 Satchel is a Qt Quick desktop app for managing a Red Dead Redemption 2 mod
 collection on Linux (including Steam/Proton) and Windows. It detects ASI and LML
 mods, lets you enable or disable them, filter the inventory, and review
-associated INI and log files. Add Mod imports a folder or `.zip`, `.7z`, or
-`.rar` archive as one grouped entry, preserving package paths, detecting an
-outer `lml/` folder as an LML package, and backing up replaced files. LML state
-is read from `lml/mods.xml`; ASI state uses a reversible `.asi.disabled`
-filename. The suggested mod name comes from the `.asi` filename or the folder
-inside `lml/`. Ambiguous archives let you select a nested folder and rerun
-detection. Inventory mod names can be customized and reset to their detected
-names without changing installed files. It also provides setup for
-OptiScaler, ScriptHook V2, and Lenny’s Mod Loader. Dependency installs back up
-files before replacing them.
+associated INI and log files.
 
 Backups are stored under Satchel's local application data directory: typically
 `~/.local/share/Satchel/backups/` on Linux and `%LOCALAPPDATA%/Satchel/backups/`

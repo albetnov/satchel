@@ -36,13 +36,14 @@ Provide a GUI for inspecting an RDR 2 mod installation and installing built-in m
 - Enable and disable root-level ASI plugins by reversible filename rename and LML mods by changing their existing enabled state in `lml/mods.xml`. Put the Enable/Disable action in the selected mod's detail pane. Keep disabled mods visible but muted, with no extra enabled-state marker for active mods; provide search, type, and enabled-state filters. Never rewrite or guess an unlisted, ambiguous, or malformed LML state. State changes take effect on the next game launch.
 - Provide a sectioned INI editor with labeled fields and raw-text access, plus a log viewer, inside the selected mod's workspace. The form recognizes only `[group]` headers and `key=value` lines inside a group; comments and other syntax stay intact in raw text and are omitted from the form. Files are reached through their mod rather than being the primary navigation entries.
 - Provide built-in automatic installation workflows for OptiScaler via ASI, ScriptHook V2, and LML.
+- Let users permanently delete any detected ASI/LML mod. Select the core mod target by default, offer associated INI/log files as optional selections, and require a confirmation dialog with an irreversible-action warning.
 - Clearly distinguish detected files and dependencies from installation actions and their results.
 
-File detection, associations, INI editing, and log viewing are implemented. Their presence does not establish that a mod or dependency works in game.
+File detection, associations, INI editing, log viewing, and mod deletion are implemented. Their presence does not establish that a mod or dependency works in game.
 
 ### Later scope
 
-General mod installation, removal, and log clearing remain outside the current milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
+General mod installation and log clearing remain outside the current milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
 
 ### Open decisions
 

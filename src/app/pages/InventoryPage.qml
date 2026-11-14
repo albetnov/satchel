@@ -43,7 +43,7 @@ Item {
     }
 
     function previewPackage(path) {
-        if (modController.inspecting || modController.importing) {
+        if (modController.inspecting || modController.importing || modController.deleting) {
             page.host.flash("Wait for the current mod operation to finish first.");
             return;
         }
@@ -333,13 +333,13 @@ Item {
                         ActionButton {
                             text: "Cancel"
                             quiet: true
-                            enabled: !modController.importing
+                            enabled: !modController.importing && !modController.deleting
                             onClicked: page.packageDialogMode = ""
                         }
                         ActionButton {
                             text: modController.importing ? "Installing…" : page.packageError.length > 0 ? "Retry installation" : "Install mod"
                             primary: true
-                            enabled: !modController.importing && !!page.packageTarget && !page.packagePreview.error
+                            enabled: !modController.importing && !modController.deleting && !!page.packageTarget && !page.packagePreview.error
                             onClicked: {
                                 page.packageError = "";
                                 page.packageErrorTitle = "";
@@ -351,6 +351,15 @@ Item {
                 }
             }
         }
+    }
+
+    DeleteModDialog {
+        id: deleteModDialog
+        anchors.fill: parent
+        z: 1001
+        theme: page.theme
+        onDeletionComplete: message => page.host.flash(message)
+        onDeletionFailed: message => page.host.flash(message)
     }
 
     function matches(mod) {
@@ -422,7 +431,7 @@ Item {
                         }
                         ActionButton {
                             text: "Add mod"
-                            enabled: page.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !dependencyInstaller.busy && !modFileController.iniDirty
+                            enabled: page.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty
                             onClicked: addMenu.open()
                         }
                         Menu {
@@ -591,6 +600,14 @@ Item {
                         quiet: true
                         onClicked: page.beginRename()
                         Accessible.name: "Rename " + page.host.selectedMod.name
+                    }
+                    ActionButton {
+                        visible: !page.renameEditing
+                        enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
+                        text: "Delete"
+                        quiet: true
+                        onClicked: deleteModDialog.openForMod(page.host.selectedMod)
+                        Accessible.name: "Delete " + page.host.selectedMod.name
                     }
                     ActionButton {
                         visible: page.renameEditing

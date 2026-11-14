@@ -77,6 +77,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/dependencies/components/OptiScalerCard.qml
         src/app/pages/dependencies/components/ScriptHookCard.qml
         src/app/pages/inventory/components/Configuration.qml
+        src/app/pages/inventory/components/DeleteModDialog.qml
         src/app/pages/inventory/components/Logs.qml
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/Overview.qml
