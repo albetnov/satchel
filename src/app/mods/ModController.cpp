@@ -47,6 +47,21 @@ QString lmlFolderKey(const QString& folder) {
         normalized.remove(0, 2);
     return QFileInfo(normalized).fileName().toCaseFolded();
 }
+
+bool packageHasLmlRoot(const QStringList& files) {
+    return std::any_of(files.cbegin(), files.cend(), [](const QString& file) {
+        return QDir::fromNativeSeparators(file).startsWith(QStringLiteral("lml/"),
+                                                           Qt::CaseInsensitive);
+    });
+}
+
+QString packagePathForTarget(const QString& file, const QString& target, bool hasLmlRoot) {
+    QString relative = QDir::fromNativeSeparators(file);
+    if (target == QStringLiteral("LML") && hasLmlRoot &&
+        relative.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive))
+        relative.remove(0, 4);
+    return relative;
+}
 } // namespace
 
 ModController::ModController(QString settingsFilePath, QObject* parent)
@@ -467,15 +482,20 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
             topInstallXml |= normalized.compare("install.xml", Qt::CaseInsensitive) == 0;
         }
     }
-    const QString suggestion = topAsi == topInstallXml ? QString{} : (topAsi ? "ASI" : "LML");
+    const bool lmlRoot = packageHasLmlRoot(files);
+    const bool lmlEvidence = topInstallXml || lmlRoot;
+    const QString suggestion = topAsi == lmlEvidence ? QString{} : (topAsi ? "ASI" : "LML");
+    const bool hasLmlRoot = packageHasLmlRoot(files);
     QVariantList conflicts;
     if (target == "ASI" || target == "LML") {
         const QString folderName = QFileInfo(modName.trimmed()).fileName();
         if (folderName.isEmpty() || folderName == "." || folderName == "..")
             return {{"error", QStringLiteral("Enter a valid mod name.")}};
         for (const QString& file : files) {
+            const QString packagePath = packagePathForTarget(file, target, hasLmlRoot);
             const QString dest =
-                target == "ASI" ? file : QStringLiteral("lml/") + folderName + "/" + file;
+                target == "ASI" ? packagePath
+                                 : QStringLiteral("lml/") + folderName + "/" + packagePath;
             if (QFileInfo::exists(QDir(m_gamePath).filePath(dest)))
                 conflicts.append(dest);
         }
@@ -578,7 +598,9 @@ void ModController::inspectPackageAsync(const QString& sourcePath) {
                 topInstallXml |= file.compare("install.xml", Qt::CaseInsensitive) == 0;
             }
         }
-        const QString suggestion = topAsi == topInstallXml ? QString{} : (topAsi ? "ASI" : "LML");
+        const bool lmlRoot = packageHasLmlRoot(result.files);
+        const bool lmlEvidence = topInstallXml || lmlRoot;
+        const QString suggestion = topAsi == lmlEvidence ? QString{} : (topAsi ? "ASI" : "LML");
         result.stagedPath = stage.absolutePath();
         result.preview = {{"error", QString{}},
                           {"suggestedTarget", suggestion},
@@ -595,8 +617,11 @@ QVariantMap ModController::previewTarget(const QString& target, const QString& m
     if (folderName.isEmpty() || folderName == "." || folderName == "..")
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
     QVariantList conflicts;
+    const bool hasLmlRoot = packageHasLmlRoot(m_packageFiles);
     for (const QString& file : m_packageFiles) {
-        const QString destination = target == "ASI" ? file : "lml/" + folderName + "/" + file;
+        const QString packagePath = packagePathForTarget(file, target, hasLmlRoot);
+        const QString destination =
+            target == "ASI" ? packagePath : "lml/" + folderName + "/" + packagePath;
         if (QFileInfo::exists(QDir(m_gamePath).filePath(destination)))
             conflicts.append(destination);
     }
@@ -627,6 +652,7 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     }
     const QString gamePath = m_gamePath;
     const QString staged = m_stagedPackage;
+    const bool hasLmlRoot = packageHasLmlRoot(m_packageFiles);
     const QString name = QFileInfo(modName.trimmed()).fileName();
     if (name.isEmpty()) {
         const QString message = QStringLiteral("Enter a valid mod name.");
@@ -638,7 +664,7 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
-    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, backup] {
+    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, backup, hasLmlRoot] {
         ImportResult result;
         const QDir source(staged);
         QDirIterator iterator(staged, QDir::Files | QDir::NoDotAndDotDot,
@@ -647,7 +673,8 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
         QVariantList members;
         while (iterator.hasNext()) {
             const QString file = iterator.next();
-            const QString relative = QDir::fromNativeSeparators(source.relativeFilePath(file));
+            const QString relative = packagePathForTarget(
+                source.relativeFilePath(file), target, hasLmlRoot);
             const QString destination = target == "ASI" ? relative : "lml/" + name + "/" + relative;
             plan.append({file, destination});
             members.append(destination);
