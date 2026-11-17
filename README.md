@@ -35,6 +35,7 @@ The executable is written to `bin/`.
 | `mise run run` | Build and launch Satchel. |
 | `mise run build` | Build the desktop app. |
 | `mise run check` | Build, run linters and behavior checks, and check formatting. |
+| `mise run test:asan` | Run backend tests with AddressSanitizer (GCC or Clang). |
 | `mise run format` | Format C++ and QML sources. |
 
 Run `mise tasks` to see all available development commands.

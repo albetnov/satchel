@@ -50,6 +50,10 @@ description = "Run backend behavior tests"
 depends = ["build"]
 run = "ctest --test-dir build/dev --output-on-failure"
 
+[tasks."test:asan"]
+description = "Build and run backend tests with AddressSanitizer"
+run = ["cmake --preset asan", "cmake --build --preset asan-tests", "ctest --preset asan"]
+
 [tasks.check]
 description = "Build, lint, and check formatting without editing source"
 run = [{ task = "lint" }, { task = "test" }, { task = "format:check" }]
