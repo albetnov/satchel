@@ -56,7 +56,7 @@ Run `mise tasks` to see all available development commands.
 
 GitHub Actions runs the backend tests with AddressSanitizer on branch pushes,
 pull requests, and tag pushes. A passing tag push also builds and publishes a
-Linux x86-64 executable named `rdr2-mod-manager-<tag>`. Release notes list
+Linux x86-64 AppImage named `rdr2-mod-manager-<tag>-x86_64.AppImage`. Release notes list
 commits since the nearest preceding reachable tag, or all commits for the first
 tag. GitHub usernames are included when GitHub can associate an author with an
 account; otherwise the commit author name is shown.
@@ -67,9 +67,11 @@ as well as default-branch updates and deletion, to the owner. Maintain these
 protections: a workflow file on an untrusted tag could otherwise change its own
 release conditions. Releases are skipped if the tag is not protected.
 
-The release executable is dynamically linked and requires compatible system
-libraries, including Qt 6.8.3 or newer, the Qt Quick and QML runtime modules,
-and LibArchive. It is built on Ubuntu 24.04 and is not a self-contained package.
+Download the AppImage, make it executable (`chmod +x <file>.AppImage`), and run
+it. The release bundles Qt and LibArchive and is built on Ubuntu 24.04; it still
+requires a compatible Linux system and architecture. Qt source is provided as a
+separate release asset. License information and instructions for replacing Qt
+libraries are included inside the AppImage.
 
 ## License
 

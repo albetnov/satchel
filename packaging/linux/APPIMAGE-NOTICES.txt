@@ -1,0 +1,14 @@
+Satchel uses dynamically linked Qt libraries, Qt plugins, QML modules, and
+LibArchive. Applicable license texts are in this directory and in the app's
+About page. Qt and other bundled components can contain additional third-party
+code; refer to the license and copyright information in their source packages.
+
+The release includes the corresponding Qt 6.8.3 source archive alongside the
+AppImage. To use compatible modified Qt libraries, extract the AppImage with
+--appimage-extract, replace the libraries in squashfs-root/usr/lib and any
+related plugins or QML modules, then launch squashfs-root/AppRun. Modified Qt
+libraries and plugins must be binary compatible with the bundled application.
+
+The AppImage launcher includes the type2-runtime and its statically linked
+dependencies. See appimage-runtime-LICENSE.txt and the runtime source archive
+provided with the release for details.
