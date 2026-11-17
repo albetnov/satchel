@@ -101,7 +101,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/Overview.qml
         src/app/pages/inventory/components/PackageImport.qml
-    RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
+    RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
 include(cmake/DeveloperTools.cmake)
