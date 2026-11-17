@@ -4,7 +4,7 @@
 
 This project is a desktop RDR 2 mod manager using C++20, Qt 6 Quick, and QML. `src/app/` contains the visual shell, reusable controls, theme tokens, and C++ entry point. `assets/fonts/` contains the embedded display font and license. Read `PRODUCT.md` for scope and `DESIGN.md` for implemented visual guidance.
 
-Introduce backend modules under `src/` and persistent automated checks under `tests/` when needed. Keep the actual layout documented in `README.md`.
+Introduce backend modules under `src/` and persistent automated checks under `tests/` when needed. See `ARCH.md` for the source layout.
 
 ## Build, Test, and Development Commands
 
@@ -12,7 +12,7 @@ Use C++20 with Qt 6 Quick and QML. Compile the application as one executable int
 
 Run `mise install`, then `mise run build` or `mise run run`. Alternatively, use `cmake --preset dev` and `cmake --build --preset dev`. The executable is `bin/rdr2-mod-manager` (`.exe` on Windows). Qt 6.8+ and a compatible system compiler are required separately.
 
-Use `mise run check` before submitting changes: it builds, runs clang-tidy and qmllint, and checks formatting without editing source. `mise run lint:cpp` and `mise run lint:qml` run individual linters; `mise run capture` generates review screenshots. Keep task documentation in `README.md` current. CMake helper scripts live in `cmake/`.
+Use `mise run check` before submitting changes: it builds, runs clang-tidy and qmllint, and checks formatting without editing source. `mise run lint:cpp` and `mise run lint:qml` run individual linters; `mise run capture` generates review screenshots. Update the README when visitor-facing setup or usage changes; keep implementation details in developer documentation. CMake helper scripts live in `cmake/`.
 
 ## Coding Style & Naming Conventions
 
@@ -24,7 +24,7 @@ Extract a QML component around a cohesive UI feature or isolated state, or when 
 
 ## Testing Guidelines
 
-No production backend test suite or coverage threshold is established. Use the `--capture <directory>` option with Qt's offscreen software renderer for visual checks, as documented in `README.md`. Verify interactions and both full and compact desktop layouts. Keep sample data clearly labeled; preview controls must not modify game files. Add behavior-focused tests when implementing the backend.
+No coverage threshold is established. Use `mise run capture` or the `--capture <directory>` option with Qt's offscreen software renderer for visual checks. Verify interactions and both full and compact desktop layouts. Keep sample data clearly labeled; preview controls must not modify game files. Add behavior-focused tests when implementing the backend.
 
 ## Commit & Pull Request Guidelines
 

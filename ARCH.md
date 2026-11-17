@@ -61,4 +61,6 @@ OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `v
 
 ## Documentation and style
 
-Update `README.md` when behavior, commands, or source layout change. Keep module boundaries here, product scope in `PRODUCT.md`, and visual guidance in `DESIGN.md` and `.impeccable/surfaces/`. Use four-space indentation and the repository format/build tasks. Build/output requirements are in `AGENTS.md`.
+Update `README.md` when visitor-facing setup or usage changes. Keep module boundaries here, product scope in `PRODUCT.md`, and visual guidance in `DESIGN.md` and `.impeccable/surfaces/`. Use four-space indentation and the repository format/build tasks. Build/output requirements are in `AGENTS.md`.
+
+Third-party license files under `assets/licenses/<component>/` are embedded and listed in About. The Qt LGPL 3 and GPL 3 texts and libarchive notices are baseline material, not a complete distribution inventory; release packaging must review the actual Qt modules, plugins, transitive dependencies, notices, and applicable obligations. The libarchive notices came from the installed Arch package.
