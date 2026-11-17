@@ -96,9 +96,22 @@ Item {
                     font.pixelSize: 23
                 }
                 Caption {
-                    text: "The project license has not yet been specified."
+                    text: "MIT License"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
+                }
+                TextArea {
+                    text: satchelLicenseText
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    color: theme.text
+                    Layout.fillWidth: true
+                    background: Rectangle {
+                        color: theme.field
+                        border.color: theme.line
+                    }
+                    Accessible.name: "Satchel license text"
                 }
                 Heading {
                     text: "Fira Sans Condensed"

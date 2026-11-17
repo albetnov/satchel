@@ -31,6 +31,11 @@ int main(int argc, char* argv[]) {
     ModController modController(gameSetup.settingsFilePath());
     ModFileController modFileController;
     QQmlApplicationEngine engine;
+    QFile satchelLicense(":/qt/qml/Rdr2ModManager/LICENSE");
+    const QString satchelLicenseText = satchelLicense.open(QIODevice::ReadOnly)
+                                           ? QString::fromUtf8(satchelLicense.readAll())
+                                           : QStringLiteral("License text could not be loaded.");
+    engine.rootContext()->setContextProperty("satchelLicenseText", satchelLicenseText);
     QFile fontLicense(":/qt/qml/Rdr2ModManager/assets/fonts/OFL.txt");
     const QString fontLicenseText = fontLicense.open(QIODevice::ReadOnly)
                                         ? QString::fromUtf8(fontLicense.readAll())

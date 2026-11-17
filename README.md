@@ -41,5 +41,5 @@ Run `mise tasks` to see all available development commands.
 
 ## License
 
-Satchel's license has not yet been specified. Third-party license notices are
+Satchel is available under the [MIT License](LICENSE). Third-party license notices are
 available in the app's About page.
