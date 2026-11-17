@@ -5,12 +5,17 @@
     "binaryDir": "${sourceDir}/build/dev",
     "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "CMAKE_EXPORT_COMPILE_COMMANDS": true}
   }, {
+    "name": "release", "displayName": "Release", "inherits": "dev",
+    "binaryDir": "${sourceDir}/build/release",
+    "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}
+  }, {
     "name": "asan", "displayName": "AddressSanitizer", "inherits": "dev",
     "binaryDir": "${sourceDir}/build/asan",
     "cacheVariables": {"ENABLE_ASAN": true}
   }],
   "buildPresets": [
     {"name": "dev", "configurePreset": "dev"},
+    {"name": "release", "configurePreset": "release"},
     {"name": "asan-tests", "configurePreset": "asan", "targets": ["tests/all"]}
   ],
   "testPresets": [{"name": "asan", "configurePreset": "asan", "output": {"outputOnFailure": true}}]

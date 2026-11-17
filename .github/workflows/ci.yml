@@ -1,0 +1,63 @@
+name: CI and release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  asan:
+    name: AddressSanitizer tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libgl1-mesa-dev libxkbcommon-dev
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+      - name: Configure ASan
+        run: cmake --preset asan
+      - name: Build test executables
+        run: cmake --build --preset asan-tests
+      - name: Run tests with ASan
+        run: ctest --preset asan
+
+  release:
+    name: Linux release
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'albetnov/satchel' &&
+      github.actor == github.repository_owner &&
+      github.ref_type == 'tag' &&
+      github.ref_protected
+    needs: asan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libgl1-mesa-dev libxkbcommon-dev
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+      - name: Build release executable
+        run: |
+          cmake --preset release -DCMAKE_SKIP_RPATH=ON
+          cmake --build --preset release --target rdr2-mod-manager
+      - name: Prepare release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          asset="rdr2-mod-manager-${RELEASE_TAG//\//-}"
+          cp bin/rdr2-mod-manager "$asset"
+          python3 .github/scripts/release-notes.py > release-notes.md
+          gh release create "$RELEASE_TAG" "$asset" --verify-tag --title "$asset" --notes-file release-notes.md

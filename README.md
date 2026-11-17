@@ -28,17 +28,48 @@ mise run build
 
 The executable is written to `bin/`.
 
+To build an optimized release executable:
+
+```sh
+mise run build:release
+```
+
+Development and release builds share the executable in `bin/`. After a release
+build, restore the development executable with
+`cmake --build --preset dev --target rdr2-mod-manager --clean-first` before
+using development tasks that launch it.
+
 ## Common tasks
 
 | Command | Purpose |
 | --- | --- |
 | `mise run run` | Build and launch Satchel. |
 | `mise run build` | Build the desktop app. |
+| `mise run build:release` | Build an optimized release executable. |
 | `mise run check` | Build, run linters and behavior checks, and check formatting. |
 | `mise run test:asan` | Run backend tests with AddressSanitizer (GCC or Clang). |
 | `mise run format` | Format C++ and QML sources. |
 
 Run `mise tasks` to see all available development commands.
+
+## Releases
+
+GitHub Actions runs the backend tests with AddressSanitizer on branch pushes,
+pull requests, and tag pushes. A passing tag push also builds and publishes a
+Linux x86-64 executable named `rdr2-mod-manager-<tag>`. Release notes list
+commits since the nearest preceding reachable tag, or all commits for the first
+tag. GitHub usernames are included when GitHub can associate an author with an
+account; otherwise the commit author name is shown.
+
+Release jobs run only in `albetnov/satchel`, for protected tags pushed by the
+repository owner. GitHub rulesets restrict tag creation, updates, and deletion,
+as well as default-branch updates and deletion, to the owner. Maintain these
+protections: a workflow file on an untrusted tag could otherwise change its own
+release conditions. Releases are skipped if the tag is not protected.
+
+The release executable is dynamically linked and requires compatible system
+libraries, including Qt 6.8.3 or newer, the Qt Quick and QML runtime modules,
+and LibArchive. It is built on Ubuntu 24.04 and is not a self-contained package.
 
 ## License
 

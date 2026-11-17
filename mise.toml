@@ -11,6 +11,10 @@ description = "Build the application into bin/"
 depends = ["configure"]
 run = "cmake --build --preset dev"
 
+[tasks."build:release"]
+description = "Build the optimized application into bin/"
+run = ["cmake --preset release", "cmake --build --preset release --clean-first"]
+
 [tasks.run]
 description = "Build and launch the application"
 depends = ["build"]
