@@ -5,6 +5,7 @@
 #include <QVariantList>
 #include <QVector>
 
+#include <cstdint>
 #include <optional>
 
 struct IniComment {
@@ -36,7 +37,7 @@ class IniSetting final {
 };
 
 struct IniAstNode {
-    enum class Type { SectionHeader, Comment, Setting, Blank, Other };
+    enum class Type : std::uint8_t { SectionHeader, Comment, Setting, Blank, Other };
 
     Type type = Type::Other;
     qsizetype lineIndex = -1;

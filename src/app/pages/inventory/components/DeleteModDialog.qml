@@ -35,7 +35,10 @@ Item {
                 return;
             if (mod.type === "LML" && path.startsWith(mod.path + "/"))
                 return;
-            options.push({kind: kind, path: path});
+            options.push({
+                kind: kind,
+                path: path
+            });
         };
         addOption("INI", mod.iniPath || "");
         addOption("Log", mod.logPath || "");

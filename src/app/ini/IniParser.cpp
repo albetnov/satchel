@@ -99,12 +99,15 @@ QString nodeLabel(const IniAstNode& node) {
     case IniAstNode::Type::SectionHeader:
         return prefix + node.rawLine.trimmed();
     case IniAstNode::Type::Comment:
+        if (!node.comment)
+            return prefix + node.rawLine;
         return prefix + node.comment->delimiter + QLatin1Char(' ') + node.comment->text;
     case IniAstNode::Type::Setting: {
+        if (!node.setting)
+            return prefix + node.rawLine;
         QString label = prefix + node.setting->key() + QLatin1Char('=') + node.setting->value();
-        if (node.setting->comment())
-            label += QStringLiteral("  ") + node.setting->comment()->delimiter + QLatin1Char(' ') +
-                     node.setting->comment()->text;
+        if (const auto comment = node.setting->comment())
+            label += QStringLiteral("  ") + comment->delimiter + QLatin1Char(' ') + comment->text;
         return label;
     }
     case IniAstNode::Type::Blank:
@@ -121,7 +124,9 @@ QVector<IniComment> commentsAdjacentTo(const QVector<IniAstNode>& nodes, qsizety
     for (qsizetype index = settingIndex + direction;
          index >= 0 && index < nodes.size() && nodes.at(index).type == IniAstNode::Type::Comment;
          index += direction) {
-        comments.append(*nodes.at(index).comment);
+        const auto& comment = nodes.at(index).comment;
+        if (comment)
+            comments.append(*comment);
     }
     if (direction < 0)
         std::reverse(comments.begin(), comments.end());
@@ -143,16 +148,22 @@ const QVector<IniSection>& IniDocument::sections() const { return m_sections; }
 const IniSetting* IniDocument::get(const QString& key, const QString& section) const {
     if (section.isEmpty()) {
         for (const IniAstNode& node : m_preamble) {
-            if (node.type == IniAstNode::Type::Setting && node.setting->key() == key)
-                return &*node.setting;
+            if (node.type == IniAstNode::Type::Setting && node.setting) {
+                const IniSetting* setting = &*node.setting;
+                if (setting->key() == key)
+                    return setting;
+            }
         }
     }
     for (const IniSection& group : m_sections) {
         if (!section.isEmpty() && group.name != section)
             continue;
         for (const IniAstNode& node : group.nodes) {
-            if (node.type == IniAstNode::Type::Setting && node.setting->key() == key)
-                return &*node.setting;
+            if (node.type == IniAstNode::Type::Setting && node.setting) {
+                const IniSetting* setting = &*node.setting;
+                if (setting->key() == key)
+                    return setting;
+            }
         }
     }
     return nullptr;
@@ -163,7 +174,7 @@ QVariantList IniDocument::toVariantSections() const {
     const auto appendEntries = [&result](const QString& name, const QVector<IniAstNode>& nodes) {
         QVariantList entries;
         for (const IniAstNode& node : nodes) {
-            if (node.type != IniAstNode::Type::Setting)
+            if (node.type != IniAstNode::Type::Setting || !node.setting)
                 continue;
             QString inlineComment;
             if (const auto comment = node.setting->comment()) {
@@ -295,10 +306,11 @@ IniDocument IniParser::parse(const QString& text) {
     for (IniSection& section : document.m_sections) {
         for (qsizetype index = 0; index < section.nodes.size(); ++index) {
             IniAstNode& node = section.nodes[index];
-            if (node.type != IniAstNode::Type::Setting)
+            if (node.type != IniAstNode::Type::Setting || !node.setting)
                 continue;
-            node.setting->m_leadingComments = commentsAdjacentTo(section.nodes, index, -1);
-            node.setting->m_trailingComments = commentsAdjacentTo(section.nodes, index, 1);
+            IniSetting* setting = &*node.setting;
+            setting->m_leadingComments = commentsAdjacentTo(section.nodes, index, -1);
+            setting->m_trailingComments = commentsAdjacentTo(section.nodes, index, 1);
         }
     }
     return document;

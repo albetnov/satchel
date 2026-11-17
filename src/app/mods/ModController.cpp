@@ -139,6 +139,8 @@ QString suggestedPackageName(const QStringList& files) {
     return packageLmlFolder(files);
 }
 
+// File path and target are distinct values supplied by the package preview.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QString packagePathForTarget(const QString& file, const QString& target, bool hasLmlRoot,
                              const QString& lmlFolder) {
     QString relative = QDir::fromNativeSeparators(file);
@@ -379,6 +381,8 @@ void ModController::scanAsync(const QString& path) {
     }));
 }
 
+// QML invokes this method with the mod key and the requested display name.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool ModController::renameMod(const QString& modKey, const QString& name) {
     setError({});
     if (m_scanning || m_importing || m_inspecting || m_deleting) {
@@ -457,10 +461,9 @@ bool ModController::deleteMod(const QString& modKey, const QStringList& associat
     const QString targetPath = QDir::fromNativeSeparators(mod.value("path").toString());
     QStringList selectedFiles = associatedFiles;
     selectedFiles.removeDuplicates();
-    const QString key = modKey;
     setDeleting(true);
     m_deleteWatcher.setFuture(QtConcurrent::run([gamePath, type, targetPath, selectedFiles, mod,
-                                                 key] {
+                                                 key = modKey] {
         DeleteResult result;
         result.modKey = key;
         result.targetPath = targetPath;
@@ -1040,10 +1043,9 @@ void ModController::inspectPackageAsync(const QString& sourcePath) {
         return;
     }
     const QString stagePath = m_staging->path();
-    const QString path = sourcePath;
     setError({});
     setInspecting(true);
-    m_inspectionWatcher.setFuture(QtConcurrent::run([path, stagePath] {
+    m_inspectionWatcher.setFuture(QtConcurrent::run([path = sourcePath, stagePath] {
         InspectionResult result;
         result.sourcePath = QFileInfo(path).absoluteFilePath();
         const QFileInfo source(path);
@@ -1119,6 +1121,8 @@ void ModController::inspectPackageAsync(const QString& sourcePath) {
     }));
 }
 
+// QML supplies the source path and the folder selected inside that source.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModController::inspectPackageFolder(const QString& sourcePath,
                                                 const QString& relativeFolder) {
     if (m_inspecting || m_importing || m_deleting || m_staging == nullptr ||
@@ -1185,6 +1189,8 @@ QVariantMap ModController::inspectPackageFolder(const QString& sourcePath,
             {"count", selectedFiles.size()}};
 }
 
+// QML supplies an installation target and a display name.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModController::previewTarget(const QString& target, const QString& modName) const {
     if (m_stagedPackage.isEmpty() || (target != "ASI" && target != "LML"))
         return {{"error", QStringLiteral("Select a valid installation target first.")}};
