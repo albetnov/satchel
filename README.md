@@ -45,6 +45,16 @@ runtime libraries are provided by the host system.
 
 Run `mise tasks` to see all available commands. `mise run check` validates
 without rewriting source files.
+
+The About page shows the version from CMake, links to the project, and includes
+the bundled font's license and Qt and libarchive license texts. Satchel's own
+license has not been specified. License files under `assets/licenses/<component>/`
+are automatically embedded and listed in About. These baseline notices do not
+constitute a complete distribution inventory: release packaging must review the
+actual Qt modules, plugins and transitive dependencies, include their required
+notices, and meet the applicable license obligations. The bundled Qt texts are
+the LGPL 3 and GPL 3 texts; licensing alternatives and exceptions depend on the
+particular Qt build. The libarchive notices are from the installed Arch package.
 The C++ lint task runs up to four files in parallel and caches successful results
 under `build/dev/clang-tidy/`. It invalidates results when compiler-reported
 dependencies, compile commands, or the linter change. Dependency discovery is

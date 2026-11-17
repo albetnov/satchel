@@ -85,20 +85,32 @@ Rectangle {
             implicitHeight: 1
             color: theme.line
         }
-        Label {
-            text: sidebar.currentPage === 1 ? "DEPENDENCY SETUP" : "INVENTORY"
-            color: theme.gold
-            font.pixelSize: 10
-            font.weight: Font.DemiBold
-            Layout.topMargin: 12
-        }
-        Caption {
-            text: sidebar.currentPage === 1 ? "Installs target the selected game folder." : "ASI and LML entries are detected.\nFile links remain inferred."
+        Button {
+            id: aboutButton
+            text: "About"
             Layout.fillWidth: true
-            lineHeight: 1.4
+            Layout.topMargin: 12
+            implicitHeight: 42
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            contentItem: Text {
+                text: aboutButton.text
+                color: sidebar.currentPage === 2 ? theme.text : theme.muted
+                font.pixelSize: 14
+                font.weight: sidebar.currentPage === 2 ? Font.DemiBold : Font.Normal
+                leftPadding: 12
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 3
+                color: sidebar.currentPage === 2 ? theme.selected : aboutButton.hovered ? theme.field : "transparent"
+                border.width: aboutButton.visualFocus ? 1 : 0
+                border.color: theme.gold
+            }
+            onClicked: sidebar.navigate(2)
         }
         Caption {
-            text: "0.1 / Desktop"
+            text: Qt.application.version + " / Desktop"
             Layout.topMargin: 14
         }
     }

@@ -1,4 +1,6 @@
 #include <QDir>
+#include <QDirIterator>
+#include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
@@ -18,6 +20,7 @@
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Satchel");
+    QCoreApplication::setApplicationVersion(QStringLiteral(SATCHEL_VERSION));
     app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
@@ -28,6 +31,25 @@ int main(int argc, char* argv[]) {
     ModController modController(gameSetup.settingsFilePath());
     ModFileController modFileController;
     QQmlApplicationEngine engine;
+    QFile fontLicense(":/qt/qml/Rdr2ModManager/assets/fonts/OFL.txt");
+    const QString fontLicenseText = fontLicense.open(QIODevice::ReadOnly)
+                                        ? QString::fromUtf8(fontLicense.readAll())
+                                        : QStringLiteral("License text could not be loaded.");
+    engine.rootContext()->setContextProperty("fontLicenseText", fontLicenseText);
+    QVariantList licenseNotices;
+    QDirIterator licenseFiles(":/qt/qml/Rdr2ModManager/assets/licenses", {"*.txt"}, QDir::Files,
+                              QDirIterator::Subdirectories);
+    while (licenseFiles.hasNext()) {
+        const QString path = licenseFiles.next();
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) {
+            const QFileInfo info(file);
+            licenseNotices.append(QVariantMap{{"component", info.dir().dirName()},
+                                              {"name", info.completeBaseName()},
+                                              {"text", QString::fromUtf8(file.readAll())}});
+        }
+    }
+    engine.rootContext()->setContextProperty("licenseNotices", licenseNotices);
     engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
     engine.rootContext()->setContextProperty("gameSetup", &gameSetup);
     engine.rootContext()->setContextProperty("dependencyController", &dependencyController);
@@ -81,8 +103,17 @@ int main(int argc, char* argv[]) {
             window->setProperty("compactDetail", false);
             window->setProperty("searchQuery", QStringLiteral("nothing-matches"));
         });
-        QTimer::singleShot(3400, &app, [window, directory, &app] {
-            const bool saved = window->grabWindow().save(directory + "/empty.png");
+        QTimer::singleShot(3400, &app, [window, directory] {
+            window->grabWindow().save(directory + "/empty.png");
+            window->resize(1440, 900);
+            window->setProperty("page", 2);
+        });
+        QTimer::singleShot(3900, &app, [window, directory] {
+            window->grabWindow().save(directory + "/about.png");
+            window->resize(760, 620);
+        });
+        QTimer::singleShot(4400, &app, [window, directory, &app] {
+            const bool saved = window->grabWindow().save(directory + "/about-compact.png");
             std::printf("Visual review captures saved to %s\n", qPrintable(directory));
             app.exit(saved ? 0 : 2);
         });

@@ -43,6 +43,7 @@ set(APP_CPP_SOURCES
     src/app/mods/ModFileController.h
 )
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
+target_compile_definitions(rdr2-mod-manager PRIVATE SATCHEL_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(rdr2-mod-manager PRIVATE /W4 /we4996)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -54,6 +55,18 @@ set_target_properties(rdr2-mod-manager PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/$<0:>"
     WIN32_EXECUTABLE TRUE
 )
+file(GLOB_RECURSE THIRD_PARTY_LICENSES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "assets/licenses/*.txt")
+foreach(required_notice IN ITEMS
+    assets/licenses/qt/LGPL-3.0-only.txt
+    assets/licenses/qt/GPL-3.0-only.txt
+    assets/licenses/libarchive/BSD-2-Clause.txt
+    assets/licenses/libarchive/BSD-4-Clause-UC.txt
+)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${required_notice}")
+        message(FATAL_ERROR "Missing bundled license notice: ${required_notice}")
+    endif()
+endforeach()
 qt_add_qml_module(rdr2-mod-manager
     URI Rdr2ModManager
     VERSION 1.0
@@ -71,6 +84,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/Tag.qml
         src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
+        src/app/pages/AboutPage.qml
         src/app/pages/InventoryPage.qml
         src/app/pages/dependencies/components/DependencyToolCard.qml
         src/app/pages/dependencies/components/DependencyCatalog.qml
@@ -87,7 +101,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/Overview.qml
         src/app/pages/inventory/components/PackageImport.qml
-    RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/icon.png
+    RESOURCES assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
 include(cmake/DeveloperTools.cmake)

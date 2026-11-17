@@ -226,6 +226,11 @@ ApplicationWindow {
                 gameFolderSelected: root.gameFolderSelected
                 onMessage: message => root.flash(message)
             }
+            AboutPage {
+                visible: root.page === 2
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: root.notice ? 48 : 32
@@ -235,7 +240,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : "Detected inventory · file links are inferred")
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page >= 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true
