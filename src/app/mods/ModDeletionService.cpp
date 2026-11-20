@@ -79,7 +79,7 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
 
         QStringList targetPaths;
         QStringList optionalPaths;
-        QString lmlFolder;
+        QStringList lmlFolders;
         int asiCount = 0;
         int lmlCount = 0;
         for (const QVariant& item : components) {
@@ -107,7 +107,13 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                         QStringLiteral("The LML component is not an immediate mod folder.");
                     return result;
                 }
-                lmlFolder = parts.constLast();
+                const QString folder = parts.constLast();
+                if (lmlFolders.contains(folder, Qt::CaseInsensitive)) {
+                    result.error =
+                        QStringLiteral("A mod bundle contains the same LML folder twice.");
+                    return result;
+                }
+                lmlFolders.append(folder);
                 ++lmlCount;
             }
             if (containsSymlink(root, path)) {
@@ -128,9 +134,8 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             }
             targetPaths.append(path);
         }
-        if (asiCount == 0 || lmlCount != 1 || lmlFolder.isEmpty()) {
-            result.error =
-                QStringLiteral("The mixed mod must include an ASI plugin and an LML folder.");
+        if (asiCount + lmlCount < 2) {
+            result.error = QStringLiteral("A mod bundle must include at least two components.");
             return result;
         }
 
@@ -172,7 +177,7 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
         bool updateRegistration = false;
         const QString xmlPath = root.filePath("lml/mods.xml");
         QFile xmlFile(xmlPath);
-        if (QFileInfo::exists(xmlPath)) {
+        if (!lmlFolders.isEmpty() && QFileInfo::exists(xmlPath)) {
             if (QFileInfo(xmlPath).isSymLink() || !xmlFile.open(QIODevice::ReadOnly)) {
                 result.error = QStringLiteral("Could not read lml/mods.xml for the LML component.");
                 return result;
@@ -186,24 +191,26 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                     QStringLiteral("Could not parse lml/mods.xml: %1").arg(parsed.errorMessage);
                 return result;
             }
-            QDomElement registration;
-            int matches = 0;
-            const QDomNodeList nodes = updatedDocument.elementsByTagName("Mod");
-            for (int index = 0; index < nodes.size(); ++index) {
-                const QDomElement entry = nodes.at(index).toElement();
-                if (lmlFolderKey(entry.attribute("folder")) != lmlFolder.toCaseFolded())
-                    continue;
-                registration = entry;
-                ++matches;
-            }
-            if (matches > 1) {
-                result.error = QStringLiteral(
-                    "Duplicate LML registrations exist; rescan and resolve them first.");
-                return result;
-            }
-            if (matches == 1) {
-                registration.parentNode().removeChild(registration);
-                updateRegistration = true;
+            for (const QString& folder : lmlFolders) {
+                QDomElement registration;
+                int matches = 0;
+                const QDomNodeList nodes = updatedDocument.elementsByTagName("Mod");
+                for (int index = 0; index < nodes.size(); ++index) {
+                    const QDomElement entry = nodes.at(index).toElement();
+                    if (lmlFolderKey(entry.attribute("folder")) != folder.toCaseFolded())
+                        continue;
+                    registration = entry;
+                    ++matches;
+                }
+                if (matches > 1) {
+                    result.error = QStringLiteral(
+                        "Duplicate LML registrations exist; rescan and resolve them first.");
+                    return result;
+                }
+                if (matches == 1) {
+                    registration.parentNode().removeChild(registration);
+                    updateRegistration = true;
+                }
             }
         }
 
@@ -266,10 +273,11 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                                                   root.filePath(it->originalPath));
                 }
                 result.error =
-                    restored ? QStringLiteral("Could not update lml/mods.xml. Both mod components "
-                                              "were restored.")
-                             : QStringLiteral(
-                                   "Could not update lml/mods.xml or restore both mod components.");
+                    restored
+                        ? QStringLiteral("Could not update lml/mods.xml. All bundle components "
+                                         "were restored.")
+                        : QStringLiteral(
+                              "Could not update lml/mods.xml or restore all bundle components.");
                 result.changed = !restored || !result.removedFiles.isEmpty();
                 result.targetRemoved = !restored;
                 return result;

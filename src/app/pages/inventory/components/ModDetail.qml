@@ -124,7 +124,7 @@ ColumnLayout {
             }
             Tag {
                 visible: !detail.renameEditing
-                text: detail.host.selectedMod.type === "Mixed" ? "ASI + LML" : detail.host.selectedMod.type
+                text: detail.host.selectedMod.type === "Mixed" ? detail.host.selectedMod.bundleLabel || "ASI + LML" : detail.host.selectedMod.type
                 ink: detail.theme.text
             }
             Tag {

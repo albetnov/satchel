@@ -54,7 +54,6 @@ class ModController final : public QObject {
     Q_INVOKABLE void inspectPackageAsync(const QString& sourcePath);
     Q_INVOKABLE QVariantMap inspectPackageFolder(const QString& sourcePath,
                                                  const QString& relativeFolder);
-    Q_INVOKABLE bool selectPackageLmlFolder(const QString& sourcePath, const QString& folderName);
     Q_INVOKABLE QVariantMap previewTarget(const QString& target, const QString& modName) const;
     Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
                                    const QString& modName);

@@ -127,14 +127,16 @@ int main(int argc, char* argv[]) {
                 for (int index = 0; index < 12; ++index)
                     conflicts.append(QStringLiteral("lml/Existing Mod/files/replaced-file-%1.dat")
                                          .arg(index + 1));
-                packageImport->setProperty("packagePreview",
-                                           QVariantMap{{"suggestedTarget", "ASI"},
-                                                       {"conflicts", conflicts},
-                                                       {"count", conflicts.size()},
-                                                       {"error", QString{}}});
+                packageImport->setProperty(
+                    "packagePreview", QVariantMap{{"suggestedTarget", "MIXED"},
+                                                  {"conflicts", conflicts},
+                                                  {"lmlFolders", QStringList{"Base", "Extras"}},
+                                                  {"mixedLayout", true},
+                                                  {"count", conflicts.size()},
+                                                  {"error", QString{}}});
                 packageImport->setProperty("packagePath", QStringLiteral("sample-package.zip"));
                 packageImport->setProperty("packageName", QStringLiteral("Sample package"));
-                packageImport->setProperty("packageTarget", QStringLiteral("ASI"));
+                packageImport->setProperty("packageTarget", QStringLiteral("MIXED"));
                 packageImport->setProperty("packageDialogMode", QStringLiteral("preview"));
             }
             QTimer::singleShot(500, &app, [window, directory, &app, saved] {

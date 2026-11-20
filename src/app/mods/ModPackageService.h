@@ -29,6 +29,7 @@ class ModPackageService final {
         QString backupPath;
         bool hasLmlRoot = false;
         QString lmlFolder;
+        QStringList lmlFolders;
     };
 
     static InspectionResult inspect(const QString& path, const QString& stagePath);
@@ -47,6 +48,10 @@ class ModPackageService final {
                                  const QString& lmlFolder);
     static QString pathForMixedTarget(const QString& file, const QString& modName,
                                       const QString& lmlFolder);
+    static QStringList destinationsForTarget(const QString& file, const QString& target,
+                                             const QString& modName, bool hasLmlRoot,
+                                             const QString& lmlFolder,
+                                             const QStringList& lmlFolders);
     static ImportResult install(const ImportRequest& request);
 
     QString beginInspection();
@@ -61,7 +66,6 @@ class ModPackageService final {
     QStringList packageRootFiles() const;
     QStringList packageFiles() const;
     QVariantMap inspectFolder(const QString& sourcePath, const QString& relativeFolder);
-    bool selectLmlFolder(const QString& sourcePath, const QString& folderName);
     QVariantMap previewTarget(const QString& gamePath, const QString& target,
                               const QString& modName) const;
 

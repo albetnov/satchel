@@ -84,7 +84,7 @@ QStringList packageLmlFoldersInternal(const QStringList& files) {
 }
 
 QString suggestedPackageTargetInternal(const QStringList& files, bool topAsi, bool lmlEvidence) {
-    if (packageHasMixedLayoutInternal(files) && packageLmlFolderCountInternal(files) == 1)
+    if (packageHasMixedLayoutInternal(files))
         return QStringLiteral("MIXED");
     if (topAsi != lmlEvidence)
         return topAsi ? QStringLiteral("ASI") : QStringLiteral("LML");
@@ -182,6 +182,68 @@ QString packagePathForMixedTargetInternal(const QString& file, const QString& mo
     return relative;
 }
 
+QStringList packageDestinationsForTargetInternal(const QString& file, const QString& target,
+                                                 const QString& modName, bool hasLmlRoot,
+                                                 const QString& lmlFolder,
+                                                 const QStringList& lmlFolders) {
+    const QString relative = QDir::fromNativeSeparators(file);
+    const QString firstLmlFolder = lmlFolders.isEmpty() ? QString{} : lmlFolders.constFirst();
+    const bool multipleLmlFolders = lmlFolders.size() > 1;
+
+    if (target == QStringLiteral("MIXED")) {
+        if (relative.compare(QStringLiteral("install.xml"), Qt::CaseInsensitive) == 0) {
+            const QString folder = multipleLmlFolders ? firstLmlFolder
+                                   : firstLmlFolder.isEmpty()
+                                       ? (lmlFolder.isEmpty() ? modName : lmlFolder)
+                                       : firstLmlFolder;
+            return {QStringLiteral("lml/") + folder + QStringLiteral("/install.xml")};
+        }
+        if (relative.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive)) {
+            if (multipleLmlFolders) {
+                QString destination = relative;
+                destination.replace(0, 4, QStringLiteral("lml/"));
+                return {destination};
+            }
+            return {packagePathForMixedTargetInternal(relative, modName, firstLmlFolder)};
+        }
+        return {relative};
+    }
+
+    if (target == QStringLiteral("LML")) {
+        if (multipleLmlFolders) {
+            if (relative.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive)) {
+                QString destination = relative;
+                destination.replace(0, 4, QStringLiteral("lml/"));
+                return {destination};
+            }
+            return {QStringLiteral("lml/") + firstLmlFolder + QLatin1Char('/') + relative};
+        }
+        const QString sourceFolder = firstLmlFolder.isEmpty() ? lmlFolder : firstLmlFolder;
+        const QString packagePath =
+            packagePathForTargetInternal(relative, target, hasLmlRoot, sourceFolder);
+        return {QStringLiteral("lml/") + modName + QLatin1Char('/') + packagePath};
+    }
+
+    return {packagePathForTargetInternal(relative, target, hasLmlRoot, {})};
+}
+
+QStringList installedLmlFolders(const QVariantList& members) {
+    QSet<QString> folderKeys;
+    QHash<QString, QString> folders;
+    for (const QVariant& member : members) {
+        const QStringList parts = QDir::fromNativeSeparators(member.toString()).split('/');
+        if (parts.size() < 3 || parts.constFirst().compare("lml", Qt::CaseInsensitive) != 0)
+            continue;
+        folders.insert(parts.at(1).toCaseFolded(), parts.at(1));
+        folderKeys.insert(parts.at(1).toCaseFolded());
+    }
+    QStringList result;
+    for (const QString& key : std::as_const(folderKeys))
+        result.append(folders.value(key));
+    result.sort(Qt::CaseInsensitive);
+    return result;
+}
+
 } // namespace
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -269,6 +331,7 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     const QString& backup = request.backupPath;
     const bool hasLmlRoot = request.hasLmlRoot;
     const QString& lmlFolder = request.lmlFolder;
+    const QStringList packageLmlFolders = request.lmlFolders;
     ImportResult result;
     const QDir source(staged);
     QDirIterator iterator(staged, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
@@ -277,19 +340,23 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     while (iterator.hasNext()) {
         const QString file = iterator.next();
         const QString packageRelative = source.relativeFilePath(file);
-        const QString relative =
-            target == "MIXED"
-                ? packagePathForMixedTargetInternal(packageRelative, name, lmlFolder)
-                : packagePathForTargetInternal(packageRelative, target, hasLmlRoot, lmlFolder);
-        const QString destination = target == "LML" ? "lml/" + name + "/" + relative : relative;
-        plan.append({file, destination});
-        members.append(destination);
+        const QStringList destinations = packageDestinationsForTargetInternal(
+            packageRelative, target, name, hasLmlRoot, lmlFolder, packageLmlFolders);
+        for (const QString& destination : destinations) {
+            plan.append({file, destination});
+            members.append(destination);
+        }
     }
     if (plan.isEmpty()) {
         result.error = "The package contains no installable files.";
         return result;
     }
+    const QStringList lmlFolders = installedLmlFolders(members);
     if (target == "LML" || target == "MIXED") {
+        if (lmlFolders.isEmpty()) {
+            result.error = "The package contains no installable LML folders.";
+            return result;
+        }
         const QString xml = QDir(gamePath).filePath("lml/mods.xml");
         QFile input(xml);
         if (!QFileInfo(QDir(gamePath).filePath("lml")).isDir() ||
@@ -306,20 +373,51 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
             result.error = "Could not parse lml/mods.xml.";
             return result;
         }
-        const QString folderKey = name.toCaseFolded();
         const QDomNodeList mods = document.elementsByTagName("Mod");
-        for (int index = 0; index < mods.size(); ++index) {
-            if (lmlFolderKey(mods.at(index).toElement().attribute("folder")) == folderKey) {
-                result.error = "An LML entry with this folder name already exists.";
-                return result;
+        for (const QString& folder : lmlFolders) {
+            const QString folderKey = folder.toCaseFolded();
+            QDomElement registration;
+            QList<QDomElement> duplicateRegistrations;
+            for (int index = 0; index < mods.size(); ++index) {
+                const QDomElement candidate = mods.at(index).toElement();
+                if (lmlFolderKey(candidate.attribute("folder")) != folderKey)
+                    continue;
+                if (registration.isNull())
+                    registration = candidate;
+                else
+                    duplicateRegistrations.append(candidate);
             }
+            for (const QDomElement& duplicate : std::as_const(duplicateRegistrations))
+                duplicate.parentNode().removeChild(duplicate);
+
+            if (registration.isNull()) {
+                registration = document.createElement("Mod");
+                document.documentElement().appendChild(registration);
+            }
+            registration.setAttribute("folder", folder);
+            QDomElement enabled;
+            QList<QDomElement> duplicateEnabled;
+            const QDomNodeList children = registration.childNodes();
+            for (int index = 0; index < children.size(); ++index) {
+                const QDomElement candidate = children.at(index).toElement();
+                if (candidate.tagName() != QStringLiteral("Enabled"))
+                    continue;
+                if (enabled.isNull())
+                    enabled = candidate;
+                else
+                    duplicateEnabled.append(candidate);
+            }
+            for (const QDomElement& duplicate : std::as_const(duplicateEnabled))
+                registration.removeChild(duplicate);
+            if (enabled.isNull()) {
+                enabled = document.createElement("Enabled");
+                registration.appendChild(enabled);
+            } else {
+                while (!enabled.firstChild().isNull())
+                    enabled.removeChild(enabled.firstChild());
+            }
+            enabled.appendChild(document.createTextNode("true"));
         }
-        QDomElement entry = document.createElement("Mod");
-        entry.setAttribute("folder", name);
-        QDomElement enabled = document.createElement("Enabled");
-        enabled.appendChild(document.createTextNode("true"));
-        entry.appendChild(enabled);
-        document.documentElement().appendChild(entry);
         QTemporaryDir registrationStaging;
         if (!registrationStaging.isValid()) {
             result.error = "Could not prepare a temporary folder for LML registration.";
@@ -357,49 +455,77 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
             }
         }
     }
-    QString identity = target == "LML" ? "lml/" + name : firstPath;
     QVariantList components;
-    if (target == "MIXED") {
-        QStringList componentKeys;
-        for (const QVariant& item : members) {
-            const QString path = item.toString();
-            if (!path.endsWith(".asi", Qt::CaseInsensitive) || path.contains('/'))
-                continue;
-            const QString componentKey = "ASI:" + path.toCaseFolded();
-            componentKeys.append(componentKey);
-            components.append(QVariantMap{{"key", componentKey},
-                                          {"type", "ASI"},
-                                          {"path", path},
-                                          {"enabled", true},
-                                          {"state", "enabled"},
-                                          {"canToggle", true},
-                                          {"toggleHint", QString{}}});
-        }
-        const QString lmlPath = "lml/" + name;
-        const QString lmlKey = "LML:" + lmlPath.toCaseFolded();
-        componentKeys.append(lmlKey);
-        components.append(QVariantMap{{"key", lmlKey},
-                                      {"type", "LML"},
-                                      {"path", lmlPath},
-                                      {"enabled", true},
-                                      {"state", "enabled"},
-                                      {"canToggle", true},
-                                      {"toggleHint", QString{}}});
-        componentKeys.sort(Qt::CaseInsensitive);
-        identity = componentKeys.join(QLatin1Char('|'));
-    } else {
-        const QString componentKey = target + ":" + identity.toCaseFolded();
+    QStringList componentKeys;
+    QStringList componentPaths;
+    QStringList asiPaths;
+    for (const QVariant& item : members) {
+        const QString path = item.toString();
+        if (!path.contains('/') && path.endsWith(".asi", Qt::CaseInsensitive) &&
+            !asiPaths.contains(path, Qt::CaseInsensitive))
+            asiPaths.append(path);
+    }
+    asiPaths.sort(Qt::CaseInsensitive);
+    for (const QString& path : asiPaths) {
+        const QString componentKey = "ASI:" + path.toCaseFolded();
+        componentKeys.append(componentKey);
+        componentPaths.append(path);
         components.append(QVariantMap{{"key", componentKey},
-                                      {"type", target},
-                                      {"path", target == "ASI" ? firstPath : identity},
+                                      {"type", "ASI"},
+                                      {"path", path},
                                       {"enabled", true},
                                       {"state", "enabled"},
                                       {"canToggle", true},
                                       {"toggleHint", QString{}}});
     }
-    const QString key = (target == "MIXED" ? QStringLiteral("MIXED:") : target + QLatin1Char(':')) +
-                        (target == "MIXED" ? identity : identity.toCaseFolded());
-    const QString modType = target == "MIXED" ? QStringLiteral("Mixed") : target;
+    const QStringList componentLmlFolders =
+        target == "LML" || target == "MIXED" ? lmlFolders : QStringList{};
+    for (const QString& folder : componentLmlFolders) {
+        const QString path = "lml/" + folder;
+        const QString componentKey = "LML:" + path.toCaseFolded();
+        componentKeys.append(componentKey);
+        componentPaths.append(path);
+        components.append(QVariantMap{{"key", componentKey},
+                                      {"type", "LML"},
+                                      {"path", path},
+                                      {"enabled", true},
+                                      {"state", "enabled"},
+                                      {"canToggle", true},
+                                      {"toggleHint", QString{}}});
+    }
+    if (components.isEmpty()) {
+        const QString path = target == "LML" ? "lml/" + name : firstPath;
+        const QString componentKey = target + ":" + path.toCaseFolded();
+        componentKeys.append(componentKey);
+        componentPaths.append(path);
+        components.append(QVariantMap{{"key", componentKey},
+                                      {"type", target},
+                                      {"path", path},
+                                      {"enabled", true},
+                                      {"state", "enabled"},
+                                      {"canToggle", true},
+                                      {"toggleHint", QString{}}});
+    }
+    QString identity = componentPaths.constFirst();
+    if (components.size() > 1) {
+        componentKeys.sort(Qt::CaseInsensitive);
+        identity = componentKeys.join(QLatin1Char('|'));
+    }
+    const QString key =
+        (components.size() > 1
+             ? QStringLiteral("MIXED:")
+             : components.constFirst().toMap().value("type").toString() + QLatin1Char(':')) +
+        (components.size() > 1 ? identity : identity.toCaseFolded());
+    const QString modType = components.size() > 1
+                                ? QStringLiteral("Mixed")
+                                : components.constFirst().toMap().value("type").toString();
+    const int asiCount = asiPaths.size();
+    const int lmlCount = componentLmlFolders.size();
+    const QString bundleLabel = asiCount > 0 && lmlCount > 0
+                                    ? QStringLiteral("%1 ASI · %2 LML").arg(asiCount).arg(lmlCount)
+                                : asiCount > 0 ? QStringLiteral("%1 ASI").arg(asiCount)
+                                : lmlCount > 0 ? QStringLiteral("%1 LML").arg(lmlCount)
+                                               : QString{};
     QString ini, log;
     for (const QVariant& item : members) {
         const QString path = item.toString();
@@ -413,11 +539,9 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
                   {"name", name},
                   {"stem", name},
                   {"sourceName", sourceName},
+                  {"bundleLabel", bundleLabel},
                   {"type", modType},
-                  {"path", target == "MIXED"
-                               ? QStringLiteral("ASI · %1  |  LML · lml/%2").arg(firstPath, name)
-                           : target == "ASI" ? firstPath
-                                             : identity},
+                  {"path", componentPaths.join(QStringLiteral("  |  "))},
                   {"components", components},
                   {"members", members},
                   {"iniPath", ini},
@@ -426,7 +550,7 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
                   {"log", !log.isEmpty()},
                   {"enabled", true},
                   {"state", "enabled"},
-                  {"canToggle", target != "MIXED"},
+                  {"canToggle", components.size() == 1},
                   {"toggleHint", QString{}}};
     result.success = true;
     return result;
@@ -473,6 +597,13 @@ QString ModPackageService::pathForTarget(const QString& file, const QString& tar
 QString ModPackageService::pathForMixedTarget(const QString& file, const QString& modName,
                                               const QString& lmlFolder) {
     return packagePathForMixedTargetInternal(file, modName, lmlFolder);
+}
+QStringList ModPackageService::destinationsForTarget(const QString& file, const QString& target,
+                                                     const QString& modName, bool hasLmlRoot,
+                                                     const QString& lmlFolder,
+                                                     const QStringList& lmlFolders) {
+    return packageDestinationsForTargetInternal(file, target, modName, hasLmlRoot, lmlFolder,
+                                                lmlFolders);
 }
 
 QString ModPackageService::beginInspection() {
@@ -587,14 +718,6 @@ QVariantMap ModPackageService::inspectFolder(const QString& sourcePath,
             {"count", selectedFiles.size()}};
 }
 
-bool ModPackageService::selectLmlFolder(const QString& sourcePath, const QString& folderName) {
-    if (!hasInspection() || !matchesSource(sourcePath) ||
-        !packageLmlFoldersInternal(m_packageFiles).contains(folderName, Qt::CaseInsensitive))
-        return false;
-    m_selectedLmlFolder = folderName;
-    return true;
-}
-
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QString& target,
                                              const QString& modName) const {
@@ -614,28 +737,24 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
     QVariantList conflicts;
     const bool hasLmlRoot = packageHasLmlRootInternal(m_packageFiles);
-    QString lmlFolder = m_selectedLmlFolder;
-    if (lmlFolder.isEmpty())
-        lmlFolder = packageLmlFolderInternal(m_packageFiles);
-    if (target == "MIXED" && packageLmlFolderCountInternal(m_packageFiles) > 1 &&
-        lmlFolder.isEmpty())
-        return {{"error", QStringLiteral("Choose which LML folder belongs in the mixed mod.")},
-                {"lmlFolders", packageLmlFoldersInternal(m_packageFiles)},
-                {"mixedLayout", true},
-                {"conflicts", QVariantList{}},
-                {"candidateFolders", packageFoldersInternal(m_packageRootFiles)}};
+    const QStringList packageLmlFolders = packageLmlFoldersInternal(m_packageFiles);
+    QSet<QString> installedLmlFolders;
     for (const QString& file : m_packageFiles) {
-        const QString packagePath =
-            target == "MIXED" ? packagePathForMixedTargetInternal(file, folderName, lmlFolder)
-                              : packagePathForTargetInternal(file, target, hasLmlRoot, lmlFolder);
-        const QString destination =
-            target == "LML" ? "lml/" + folderName + "/" + packagePath : packagePath;
-        if (QFileInfo::exists(QDir(gamePath).filePath(destination)))
-            conflicts.append(destination);
+        const QStringList destinations = packageDestinationsForTargetInternal(
+            file, target, folderName, hasLmlRoot, m_selectedLmlFolder, packageLmlFolders);
+        for (const QString& destination : destinations) {
+            if (QFileInfo::exists(QDir(gamePath).filePath(destination)))
+                conflicts.append(destination);
+            const QStringList parts = destination.split('/');
+            if (parts.size() >= 3 && parts.constFirst().compare("lml", Qt::CaseInsensitive) == 0)
+                installedLmlFolders.insert(parts.at(1));
+        }
     }
     if (target == "LML" || target == "MIXED") {
-        if (QFileInfo(QDir(gamePath).filePath("lml/" + folderName)).exists())
-            conflicts.append("lml/" + folderName + "/ (folder already exists)");
+        for (const QString& folder : std::as_const(installedLmlFolders)) {
+            if (QFileInfo(QDir(gamePath).filePath("lml/" + folder)).exists())
+                conflicts.append("lml/" + folder + "/ (folder already exists)");
+        }
         if (QFileInfo::exists(QDir(gamePath).filePath("lml/mods.xml")))
             conflicts.append("lml/mods.xml (LML registration)");
     }
