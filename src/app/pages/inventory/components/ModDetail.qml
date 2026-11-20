@@ -254,6 +254,20 @@ ColumnLayout {
             Layout.fillWidth: true
             font.pixelSize: 13
         }
+        RowLayout {
+            visible: detail.host.selectedMod.imported === true
+            spacing: 6
+            Caption {
+                text: "Source import"
+            }
+            Text {
+                text: detail.host.selectedMod.sourceName || "-"
+                color: detail.theme.text
+                font.pixelSize: 12
+                elide: Text.ElideMiddle
+                Layout.fillWidth: true
+            }
+        }
         Caption {
             visible: detail.host.selectedMod.type === "LML" && !detail.host.selectedMod.canToggle
             text: detail.host.selectedMod.toggleHint || "This LML entry needs a readable state in mods.xml before it can be toggled."

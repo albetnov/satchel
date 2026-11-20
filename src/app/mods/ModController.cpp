@@ -749,6 +749,7 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     }
     const QString gamePath = m_gamePath;
     const QString staged = m_packageService.stagedPackage();
+    const QString sourceName = QFileInfo(sourcePath).fileName();
     const bool hasLmlRoot = ModPackageService::hasLmlRoot(m_packageService.packageFiles());
     QString lmlFolder = m_packageService.selectedLmlFolder();
     if (lmlFolder.isEmpty())
@@ -764,10 +765,10 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
-    m_importWatcher.setFuture(
-        QtConcurrent::run([gamePath, staged, target, name, backup, hasLmlRoot, lmlFolder] {
+    m_importWatcher.setFuture(QtConcurrent::run(
+        [gamePath, staged, target, name, sourceName, backup, hasLmlRoot, lmlFolder] {
             return ModPackageService::install(
-                {gamePath, staged, target, name, backup, hasLmlRoot, lmlFolder});
+                {gamePath, staged, target, name, sourceName, backup, hasLmlRoot, lmlFolder});
         }));
 }
 

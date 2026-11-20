@@ -25,6 +25,7 @@ class ModPackageService final {
         QString stagedPath;
         QString target;
         QString name;
+        QString sourceName;
         QString backupPath;
         bool hasLmlRoot = false;
         QString lmlFolder;

@@ -265,6 +265,7 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     const QString& staged = request.stagedPath;
     const QString& target = request.target;
     const QString& name = request.name;
+    const QString& sourceName = request.sourceName;
     const QString& backup = request.backupPath;
     const bool hasLmlRoot = request.hasLmlRoot;
     const QString& lmlFolder = request.lmlFolder;
@@ -411,6 +412,7 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     result.mod = {{"key", key},
                   {"name", name},
                   {"stem", name},
+                  {"sourceName", sourceName},
                   {"type", modType},
                   {"path", target == "MIXED"
                                ? QStringLiteral("ASI · %1  |  LML · lml/%2").arg(firstPath, name)
