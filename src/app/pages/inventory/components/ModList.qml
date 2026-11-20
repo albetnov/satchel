@@ -13,7 +13,6 @@ Rectangle {
     property int stateFilter: 0
 
     signal modActivated(int index)
-    signal folderImportRequested
     signal archiveImportRequested
 
     color: pane.theme.panel
@@ -49,18 +48,7 @@ Rectangle {
                 ActionButton {
                     text: "Add mod"
                     enabled: pane.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty
-                    onClicked: addMenu.open()
-                }
-                Menu {
-                    id: addMenu
-                    MenuItem {
-                        text: "Choose folder…"
-                        onTriggered: pane.folderImportRequested()
-                    }
-                    MenuItem {
-                        text: "Choose archive…"
-                        onTriggered: pane.archiveImportRequested()
-                    }
+                    onClicked: pane.archiveImportRequested()
                 }
             }
             Field {

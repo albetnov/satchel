@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 Item {
     id: flow
@@ -20,6 +19,8 @@ Item {
     property string packageBackupPath: ""
     property var packagePreview: ({})
     property string packageDialogMode: ""
+    property bool showIncludedFiles: true
+    property bool showExcludedFiles: true
 
     function showPackageError(title, message) {
         flow.packageErrorTitle = title;
@@ -76,41 +77,23 @@ Item {
     }
 
     function openFolderPicker() {
-        folderPicker.open();
+        browseModule.openSourceBrowser();
     }
 
     function openArchivePicker() {
-        archivePicker.open();
+        browseModule.openSourceBrowser();
     }
 
-    FileDialog {
-        id: folderPicker
-        title: "Choose a mod folder"
-        fileMode: FileDialog.Directory
-        onAccepted: {
-            const path = gameSetup.localFilePath(folderPicker.selectedFile);
-            if (!path) {
-                flow.showPackageError("Could not open that folder", "The folder picker did not return a local folder.");
-                return;
-            }
-            flow.previewPackage(path);
-        }
+    function setPackageInclusion(sourcePaths, included) {
+        for (const target of sourcePaths || [])
+            modController.setPackageFileIncluded(target, included);
+        flow.refreshPreview();
     }
-    FileDialog {
-        id: archivePicker
-        title: "Choose a mod archive"
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["Mod archives (*.zip *.7z *.rar)", "All files (*)"]
-        onAccepted: {
-            const path = gameSetup.localFilePath(archivePicker.selectedFile);
-            if (!path) {
-                flow.showPackageError("Could not open that archive", "The archive picker did not return a local file.");
-                flow.host.flash(flow.packageError);
-                return;
-            }
-            flow.previewPackage(path);
-        }
+
+    function showSourceOverview() {
+        browseModule.openPackageBrowser(flow.packagePreview.sourceFiles || flow.packagePreview.files || [], flow.packagePreview.includedFiles || []);
     }
+
     Item {
         id: packageOverlay
         anchors.fill: parent
@@ -125,8 +108,8 @@ Item {
         }
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(560, packageOverlay.width - 40)
-            height: Math.min(overlayContent.implicitHeight + 40, packageOverlay.height - 40)
+            width: Math.min(1040, packageOverlay.width - 36)
+            height: Math.min(overlayContent.implicitHeight + 40, packageOverlay.height - 36)
             color: flow.theme.panel
             border.color: flow.theme.line
             border.width: 1
@@ -136,13 +119,22 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 20
                 spacing: 14
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: flow.packageDialogMode === "error" ? flow.packageErrorTitle : "Add grouped mod"
-                    color: flow.packageDialogMode === "error" ? flow.theme.redHover : flow.theme.text
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
+                    Label {
+                        Layout.fillWidth: true
+                        text: flow.packageDialogMode === "error" ? flow.packageErrorTitle : "Add grouped mod"
+                        color: flow.packageDialogMode === "error" ? flow.theme.redHover : flow.theme.text
+                        font.pixelSize: 20
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
+                    }
+                    ActionButton {
+                        visible: flow.packageDialogMode === "preview" && flow.packagePreview.files !== undefined
+                        text: "View source tree"
+                        quiet: true
+                        onClicked: flow.showSourceOverview()
+                    }
                 }
                 ColumnLayout {
                     visible: flow.packageDialogMode === "error"
@@ -172,14 +164,14 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.minimumHeight: 0
-                    spacing: 12
+                    spacing: 10
                     ScrollView {
                         id: previewScroll
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumHeight: 0
-                        Layout.preferredHeight: Math.min(previewFields.implicitHeight, Math.max(160, packageOverlay.height - 220))
-                        Layout.maximumHeight: Math.max(160, packageOverlay.height - 220)
+                        Layout.preferredHeight: Math.min(previewFields.implicitHeight, Math.max(180, packageOverlay.height - 196))
+                        Layout.maximumHeight: Math.max(180, packageOverlay.height - 196)
                         clip: true
                         contentWidth: availableWidth
 
@@ -199,17 +191,11 @@ Item {
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
                             }
-                            ComboBox {
-                                id: packageFolderChoice
+                            ActionButton {
                                 visible: flow.packageFolderSelectionEnabled && (flow.packagePreview.candidateFolders || []).length > 0
-                                Layout.fillWidth: true
-                                model: ["Package root"].concat(flow.packagePreview.candidateFolders || [])
-                                currentIndex: flow.packageFolderSelection.length === 0 ? 0 : (flow.packagePreview.candidateFolders || []).indexOf(flow.packageFolderSelection) + 1
-                                onActivated: index => {
-                                    const folders = flow.packagePreview.candidateFolders || [];
-                                    flow.inspectPackageFolder(index === 0 ? "" : folders[index - 1]);
-                                }
-                                Accessible.name: "Folder inside mod archive"
+                                text: flow.packageFolderSelection ? "Change package folder…" : "Choose package folder…"
+                                quiet: true
+                                onClicked: browseModule.openPackageBrowser(flow.packagePreview.sourceFiles || flow.packagePreview.files || [], flow.packagePreview.includedFiles || [], true, flow.packageFolderSelection)
                             }
                             Label {
                                 visible: flow.packageFolderSelectionEnabled && (flow.packagePreview.candidateFolders || []).length === 0
@@ -217,38 +203,91 @@ Item {
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
                             }
-                            Label {
-                                text: "Mod name"
-                                color: flow.theme.muted
-                            }
-                            Field {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: flow.packageName
-                                onTextEdited: {
-                                    flow.packageName = text;
-                                    flow.refreshPreview();
+                                spacing: 12
+                                Label {
+                                    text: "Mod name"
+                                    color: flow.theme.muted
                                 }
-                                Accessible.name: "Imported mod name"
-                            }
-                            Label {
-                                text: "Install as"
-                                color: flow.theme.muted
-                            }
-                            ComboBox {
-                                id: targetChoice
-                                Layout.fillWidth: true
-                                model: ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
-                                currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : -1
-                                onActivated: index => {
-                                    flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : "MIXED";
-                                    flow.refreshPreview();
+                                Field {
+                                    Layout.fillWidth: true
+                                    text: flow.packageName
+                                    onTextEdited: {
+                                        flow.packageName = text;
+                                        flow.refreshPreview();
+                                    }
+                                    Accessible.name: "Imported mod name"
+                                }
+                                Label {
+                                    text: "Install as"
+                                    color: flow.theme.muted
+                                }
+                                ComboBox {
+                                    id: targetChoice
+                                    Layout.fillWidth: true
+                                    model: ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
+                                    currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : -1
+                                    onActivated: index => {
+                                        flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : "MIXED";
+                                        flow.refreshPreview();
+                                    }
+                                    Accessible.name: "Mod installation target"
                                 }
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: flow.packageTarget === "MIXED" ? "All ASI plugins install in the game root. All LML folders install and register together as one Satchel group." : flow.packageTarget === "ASI" ? "All ASI plugins install in the game root and are grouped under this name." : flow.packageTarget === "LML" ? "LML folders install and register individually, grouped under this name in Satchel." : "This package is ambiguous. Choose ASI, LML, or mixed to continue."
+                                text: flow.packageTarget === "MIXED" ? "ASI files go to the game root; LML folders install and register together." : flow.packageTarget === "ASI" ? "ASI files install in the game root under this mod name." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: (flow.packagePreview.includedCount || 0) + " of " + (flow.packagePreview.count || 0) + " files included in the install."
+                                color: flow.theme.text
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                visible: (flow.packagePreview.includedCount || 0) === 0
+                                Layout.fillWidth: true
+                                text: "Include at least one file to enable installation."
+                                color: flow.theme.gold
+                                wrapMode: Text.WordWrap
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 16
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "Install result tree"
+                                    color: flow.theme.text
+                                    font.weight: Font.DemiBold
+                                }
+                                CheckBox {
+                                    text: "Included"
+                                    checked: flow.showIncludedFiles
+                                    onToggled: flow.showIncludedFiles = checked
+                                    Accessible.name: "Show included files"
+                                }
+                                CheckBox {
+                                    text: "Excluded"
+                                    checked: flow.showExcludedFiles
+                                    onToggled: flow.showExcludedFiles = checked
+                                    Accessible.name: "Show excluded files"
+                                }
+                            }
+                            PackageTree {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.max(160, Math.min(220, packageOverlay.height * 0.31))
+                                theme: flow.theme
+                                files: flow.packagePreview.files || []
+                                fileMappings: flow.packagePreview.resultFiles || []
+                                useFileMappings: true
+                                includedFiles: flow.packagePreview.includedFiles || []
+                                editable: true
+                                showIncluded: flow.showIncludedFiles
+                                showExcluded: flow.showExcludedFiles
+                                onInclusionRequested: (sourcePaths, included) => flow.setPackageInclusion(sourcePaths, included)
                             }
                             ColumnLayout {
                                 visible: (flow.packagePreview.conflicts || []).length > 0
@@ -264,7 +303,7 @@ Item {
                                     id: conflictFilesScroll
                                     Layout.fillWidth: true
                                     Layout.minimumHeight: 88
-                                    Layout.preferredHeight: Math.min(conflictFiles.implicitHeight, 160)
+                                    Layout.preferredHeight: Math.min(conflictFiles.implicitHeight, 104)
                                     clip: true
                                     ScrollBar.vertical.policy: ScrollBar.AsNeeded
                                     Label {
@@ -281,11 +320,6 @@ Item {
                                     color: flow.theme.muted
                                     wrapMode: Text.WordWrap
                                 }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: (flow.packagePreview.count || 0) + " files will be installed."
-                                color: flow.theme.muted
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -339,7 +373,7 @@ Item {
                         ActionButton {
                             text: modController.importing ? "Installing…" : flow.packageError.length > 0 ? "Retry installation" : "Install mod"
                             primary: true
-                            enabled: !modController.importing && !modController.deleting && !!flow.packageTarget && !flow.packagePreview.error
+                            enabled: !modController.importing && !modController.deleting && !!flow.packageTarget && !flow.packagePreview.error && (flow.packagePreview.includedCount || 0) > 0
                             onClicked: {
                                 flow.packageError = "";
                                 flow.packageErrorTitle = "";
@@ -422,5 +456,13 @@ Item {
             flow.packageDialogMode = "";
             flow.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
         }
+    }
+
+    BrowseModule {
+        id: browseModule
+        anchors.fill: parent
+        theme: flow.theme
+        onSourceChosen: path => flow.previewPackage(path)
+        onPackageFolderChosen: path => flow.inspectPackageFolder(path)
     }
 }

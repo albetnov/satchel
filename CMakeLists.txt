@@ -16,6 +16,8 @@ find_package(LibArchive REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
 set(APP_CPP_SOURCES
     src/app/main.cpp
+    src/app/browse/BrowseController.cpp
+    src/app/browse/BrowseController.h
     src/app/game/AppSettings.cpp
     src/app/game/AppSettings.h
     src/app/game/GameLocator.cpp
@@ -107,6 +109,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/dependencies/components/OptiScalerCard.qml
         src/app/pages/dependencies/components/ScriptHookCard.qml
         src/app/pages/inventory/components/Configuration.qml
+        src/app/pages/inventory/components/BrowseModule.qml
         src/app/pages/inventory/components/DeleteModAction.qml
         src/app/pages/inventory/components/DeleteModDialog.qml
         src/app/pages/inventory/components/Logs.qml
@@ -115,6 +118,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/Overview.qml
         src/app/pages/inventory/components/PackageImport.qml
+        src/app/pages/inventory/components/PackageTree.qml
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)

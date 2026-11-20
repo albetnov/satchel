@@ -30,6 +30,7 @@ class ModPackageService final {
         bool hasLmlRoot = false;
         QString lmlFolder;
         QStringList lmlFolders;
+        QStringList includedFiles;
     };
 
     static InspectionResult inspect(const QString& path, const QString& stagePath);
@@ -65,6 +66,9 @@ class ModPackageService final {
     QString selectedLmlFolder() const;
     QStringList packageRootFiles() const;
     QStringList packageFiles() const;
+    QStringList includedPackageFiles() const;
+    bool setPackageFileIncluded(const QString& relativePath, bool included);
+    QVariantMap readPackageText(const QString& relativePath) const;
     QVariantMap inspectFolder(const QString& sourcePath, const QString& relativeFolder);
     QVariantMap previewTarget(const QString& gamePath, const QString& target,
                               const QString& modName) const;
@@ -77,5 +81,6 @@ class ModPackageService final {
     QString m_inspectedSourcePath;
     QStringList m_packageRootFiles;
     QStringList m_packageFiles;
+    QStringList m_includedPackageFiles;
     std::unique_ptr<QTemporaryDir> m_staging;
 };

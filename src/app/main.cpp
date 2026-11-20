@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <cstdio>
 
+#include "browse/BrowseController.h"
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
 #include "game/GameSetup.h"
@@ -30,6 +31,7 @@ int main(int argc, char* argv[]) {
     DependencyController dependencyController(gameSetup.settingsFilePath());
     ModController modController(gameSetup.settingsFilePath());
     ModFileController modFileController;
+    BrowseController browseController;
     QQmlApplicationEngine engine;
     QFile satchelLicense(":/qt/qml/Rdr2ModManager/LICENSE");
     const QString satchelLicenseText = satchelLicense.open(QIODevice::ReadOnly)
@@ -60,6 +62,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("dependencyController", &dependencyController);
     engine.rootContext()->setContextProperty("modController", &modController);
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
+    engine.rootContext()->setContextProperty("browseController", &browseController);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
@@ -121,7 +124,20 @@ int main(int argc, char* argv[]) {
             const bool saved = window->grabWindow().save(directory + "/about-compact.png");
             window->setProperty("page", 0);
             window->setProperty("searchQuery", QString{});
-            window->resize(760, 620);
+            window->resize(1440, 900);
+            const QStringList files{"RanchEffects.asi",
+                                    "docs/README.md",
+                                    "docs/install-notes.txt",
+                                    "lml/Ranch Effects/install.xml",
+                                    "lml/Ranch Effects/stream/horsecoat.ytd",
+                                    "settings.ini",
+                                    "session.log"};
+            const QStringList included{"RanchEffects.asi", "lml/Ranch Effects/install.xml",
+                                       "lml/Ranch Effects/stream/horsecoat.ytd", "settings.ini",
+                                       "session.log"};
+            QVariantList resultFiles;
+            for (const QString& file : files)
+                resultFiles.append(QVariantMap{{"sourcePath", file}, {"path", file}});
             if (QObject* packageImport = window->findChild<QObject*>("packageImport")) {
                 QVariantList conflicts;
                 for (int index = 0; index < 12; ++index)
@@ -132,18 +148,81 @@ int main(int argc, char* argv[]) {
                                                   {"conflicts", conflicts},
                                                   {"lmlFolders", QStringList{"Base", "Extras"}},
                                                   {"mixedLayout", true},
-                                                  {"count", conflicts.size()},
+                                                  {"files", files},
+                                                  {"sourceFiles", files},
+                                                  {"includedFiles", included},
+                                                  {"includedCount", included.size()},
+                                                  {"resultFiles", resultFiles},
+                                                  {"count", files.size()},
                                                   {"error", QString{}}});
                 packageImport->setProperty("packagePath", QStringLiteral("sample-package.zip"));
                 packageImport->setProperty("packageName", QStringLiteral("Sample package"));
                 packageImport->setProperty("packageTarget", QStringLiteral("MIXED"));
                 packageImport->setProperty("packageDialogMode", QStringLiteral("preview"));
             }
-            QTimer::singleShot(500, &app, [window, directory, &app, saved] {
-                const bool conflictSaved =
-                    window->grabWindow().save(directory + "/package-conflicts-compact.png");
-                std::printf("Visual review captures saved to %s\n", qPrintable(directory));
-                app.exit(saved && conflictSaved ? 0 : 2);
+            QTimer::singleShot(500, &app, [window, directory, &app, saved, files, included] {
+                const bool treeSaved = window->grabWindow().save(directory + "/package-tree.png");
+                if (QObject* browser = window->findChild<QObject*>("browseModule")) {
+                    browser->setProperty("files", files);
+                    browser->setProperty("includedFiles", included);
+                    browser->setProperty("mode", QStringLiteral("package"));
+                    browser->setProperty("selectedPath", QStringLiteral("docs/README.md"));
+                    browser->setProperty(
+                        "selectedText",
+                        QStringLiteral("# Ranch Effects\n\nCopy the lml folder into the game "
+                                       "directory.\n\nFor the optional ASI plugin, keep "
+                                       "RanchEffects.asi beside RDR2.exe."));
+                    browser->setProperty("textLoaded", true);
+                    browser->setProperty("textError", QString{});
+                }
+                QTimer::singleShot(500, &app, [window, directory, &app, saved, treeSaved] {
+                    const bool sourceSaved =
+                        window->grabWindow().save(directory + "/package-source.png");
+                    if (QObject* browser = window->findChild<QObject*>("browseModule")) {
+                        browser->setProperty("allowFolderSelection", true);
+                        browser->setProperty("selectedFolderPath",
+                                             QStringLiteral("lml/Ranch Effects"));
+                        browser->setProperty("mode", QStringLiteral("package"));
+                    }
+                    QTimer::singleShot(
+                        500, &app, [window, directory, &app, saved, treeSaved, sourceSaved] {
+                            const bool folderSaved =
+                                window->grabWindow().save(directory + "/package-folder-picker.png");
+                            if (QObject* browser = window->findChild<QObject*>("browseModule")) {
+                                browser->setProperty("allowFolderSelection", false);
+                                browser->setProperty("selectedPath", QString{});
+                                browser->setProperty("selectedText", QString{});
+                                browser->setProperty("textLoaded", false);
+                                browser->setProperty("mode", QStringLiteral("filesystem"));
+                                browser->setProperty("currentPath", QDir::currentPath());
+                            }
+                            QTimer::singleShot(
+                                500, &app,
+                                [window, directory, &app, saved, treeSaved, sourceSaved,
+                                 folderSaved] {
+                                    const bool browseSaved = window->grabWindow().save(
+                                        directory + "/browse-filesystem.png");
+                                    if (QObject* browser =
+                                            window->findChild<QObject*>("browseModule"))
+                                        browser->setProperty("mode", QString{});
+                                    window->resize(760, 620);
+                                    QTimer::singleShot(
+                                        500, &app,
+                                        [window, directory, &app, saved, treeSaved, sourceSaved,
+                                         folderSaved, browseSaved] {
+                                            const bool compactSaved = window->grabWindow().save(
+                                                directory + "/package-tree-compact.png");
+                                            std::printf("Visual review captures saved to %s\n",
+                                                        qPrintable(directory));
+                                            app.exit(saved && treeSaved && sourceSaved &&
+                                                             folderSaved && browseSaved &&
+                                                             compactSaved
+                                                         ? 0
+                                                         : 2);
+                                        });
+                                });
+                        });
+                });
             });
         });
     }

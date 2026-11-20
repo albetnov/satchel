@@ -39,7 +39,6 @@ Item {
             host: page.host
             theme: page.theme
             onModActivated: index => page.host.selectMod(index)
-            onFolderImportRequested: packageImport.openFolderPicker()
             onArchiveImportRequested: packageImport.openArchivePicker()
         }
         ModDetail {

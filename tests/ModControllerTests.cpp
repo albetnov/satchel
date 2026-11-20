@@ -11,6 +11,9 @@
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QSet>
+
+#include <algorithm>
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -128,6 +131,47 @@ class ModControllerTests final : public QObject {
                  QStringList{QStringLiteral("Wrapper")});
     }
 
+    void packageServiceDefaultsAndEditsIncludedFiles() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/plugin.asi", "plugin"));
+        QVERIFY(writeFile(source + "/settings.ini", "[Mod]\n"));
+        QVERIFY(writeFile(source + "/session.log", "log"));
+        QVERIFY(writeFile(source + "/README.md", "instructions"));
+        QVERIFY(writeFile(source + "/notes.txt", "notes"));
+        QVERIFY(writeFile(source + "/lml/Example/content.ydr", "asset"));
+
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                 qPrintable(inspection.preview.value("error").toString()));
+        ModPackageService service;
+        QVERIFY(!service.beginInspection().isEmpty());
+        service.acceptInspection(inspection);
+
+        QSet<QString> defaultIncluded;
+        for (const QString& file : service.includedPackageFiles())
+            defaultIncluded.insert(file);
+        const QSet<QString> expectedIncluded{
+            QStringLiteral("plugin.asi"), QStringLiteral("settings.ini"),
+            QStringLiteral("session.log"), QStringLiteral("lml/Example/content.ydr")};
+        QCOMPARE(defaultIncluded, expectedIncluded);
+        QVERIFY(service.setPackageFileIncluded(QStringLiteral("README.md"), true));
+        QVERIFY(service.setPackageFileIncluded(QStringLiteral("settings.ini"), false));
+        QVERIFY(!service.setPackageFileIncluded(QStringLiteral("../outside.txt"), true));
+
+        const QVariantMap preview = service.previewTarget(root.path(), "ASI", "Example");
+        QVERIFY(preview.value("error").toString().isEmpty());
+        const QStringList included = preview.value("includedFiles").toStringList();
+        QVERIFY(included.contains(QStringLiteral("README.md")));
+        QVERIFY(!included.contains(QStringLiteral("settings.ini")));
+        const QVariantList destinations = preview.value("resultFiles").toList();
+        QVERIFY(std::any_of(destinations.cbegin(), destinations.cend(), [](const QVariant& item) {
+            return item.toMap().value("sourcePath").toString() == QStringLiteral("README.md");
+        }));
+    }
+
     void deletionServiceRejectsUnsafeTarget() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -225,7 +269,7 @@ class ModControllerTests final : public QObject {
         QVERIFY(result.at(2).toString().isEmpty());
         QCOMPARE(readFile(game + "/BountyExpansion.asi"), QByteArray("plugin!"));
         QCOMPARE(readFile(game + "/BountyExpansion/settings.ini"), QByteArray("[Bounty]\n"));
-        QCOMPARE(readFile(game + "/Readme.txt"), QByteArray("Bounty expansion"));
+        QVERIFY(!QFileInfo::exists(game + "/Readme.txt"));
     }
 
     void folderImportPreservesGroupingAndPersists() {
@@ -287,8 +331,8 @@ class ModControllerTests final : public QObject {
         const QString package = root.filePath("Horse Mod");
         QVERIFY(writeFile(game + "/RDR2.exe", "game"));
         QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
-        QVERIFY(writeFile(package + "/install.xml", "<Install/>"));
-        QVERIFY(writeFile(package + "/stream/horse.ydr", "asset"));
+        QVERIFY(writeFile(package + "/lml/Horse Mod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(package + "/lml/Horse Mod/stream/horse.ydr", "asset"));
 
         ModController controller(root.filePath("settings.ini"));
         controller.setGamePath(game);

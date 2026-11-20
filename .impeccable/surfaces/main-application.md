@@ -6,7 +6,7 @@ RDR 2 players on Linux with Steam/Proton and Windows inspect their installation,
 
 ## Outcome and Scope
 
-The primary surface is a mod inventory. Selecting an ASI or LML mod opens a folder-like workspace containing its associated files. The surface includes search, type and enabled-state filters, per-mod enable/disable, an INI editor, a log viewer, and built-in dependency installation. General mod installation, removal, and log clearing remain deferred.
+The primary surface is a mod inventory. Selecting an ASI or LML mod opens a folder-like workspace containing its associated files. The surface includes search, type and enabled-state filters, per-mod enable/disable, an INI editor, a log viewer, built-in dependency installation, and archive or directory mod imports with editable inclusion review. Mod removal and log clearing remain deferred.
 
 ## Selected Direction
 
@@ -24,11 +24,12 @@ The user explicitly selected this direction after reviewing the slate proposal, 
 - Provide a sectioned INI editor with labeled value fields and raw-text access for unsupported syntax, as confirmed by the user. Preserve comments and unknown settings. Show unsaved changes and explicit Save/Revert actions; warn before leaving a dirty editor.
 - Logs are read-only, searchable, and bounded for large files; disclose truncated content and offer opening the original externally.
 - Dependencies installs OptiScaler from GitHub and ScriptHook/LML from archives users obtain from their official pages. Show the selected graphics API (Vulkan by default), archive selection, backup behavior, progress, conflicts, and actionable failures. Do not equate file presence with a verified working installation.
+- Let users add a mod from a local directory or archive through a shared in-app browser. Show the full source tree in a separate explorer with `.md` and `.txt` previews; show the destination-mapped tree in the install review. Include `lml/*`, `.asi`, `.ini`, and `.log` files by default, let users change inclusion per file or folder, and provide separate visibility filters for included and excluded entries.
 - Use a resizable list/detail split on desktop. At narrow widths, open details as a separate view with Back; retain selection and filter state.
 
 ## States and Data Ranges
 
-Handle first run, no mods, no filter matches, scanning, unreadable paths, missing associations, ambiguous matches, disabled mods, unlisted or malformed LML state, unsaved edits, external file changes, unavailable downloads, conflicts, partial installations, and successful installation. Design for one mod through hundreds of entries, long paths, multiple related files, and large logs; these are design test ranges, not measured usage claims.
+Handle first run, no mods, no filter matches, scanning, unreadable paths, missing associations, ambiguous matches, disabled mods, unlisted or malformed LML state, unsaved edits, external file changes, unavailable downloads, conflicts, partial installations, and successful installation. Package review also handles empty inclusion sets, hidden included/excluded groups, ambiguous folder layouts, and unreadable or oversized text previews. Design for one mod through hundreds of entries, long paths, multiple related files, and large logs; these are design test ranges, not measured usage claims.
 
 ## Direction contract
 

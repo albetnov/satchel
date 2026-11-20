@@ -637,7 +637,8 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
     m_packageService.acceptInspection(inspection);
     if (!inspection.preview.value("error").toString().isEmpty())
         return inspection.preview;
-    const QStringList files = m_packageService.packageFiles();
+    const QStringList files = m_packageService.includedPackageFiles();
+    const QStringList sourceFiles = m_packageService.packageFiles();
     bool topAsi = false, topInstallXml = false;
     for (const QString& file : files) {
         const QString normalized = QDir::fromNativeSeparators(file);
@@ -685,8 +686,11 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
             {"lmlFolders", ModPackageService::lmlFolders(files)},
             {"mixedLayout", ModPackageService::hasMixedLayout(files)},
             {"conflicts", conflicts},
-            {"files", files},
-            {"count", files.size()}};
+            {"files", sourceFiles},
+            {"sourceFiles", m_packageService.packageRootFiles()},
+            {"includedFiles", files},
+            {"includedCount", files.size()},
+            {"count", sourceFiles.size()}};
 }
 
 void ModController::inspectPackageAsync(const QString& sourcePath) {
@@ -726,16 +730,36 @@ QVariantMap ModController::previewTarget(const QString& target, const QString& m
     return m_packageService.previewTarget(m_gamePath, target, modName);
 }
 
+QStringList ModController::packageSourceFiles() const {
+    return m_packageService.packageRootFiles();
+}
+
+QStringList ModController::packageIncludedFiles() const {
+    return m_packageService.includedPackageFiles();
+}
+
+bool ModController::setPackageFileIncluded(const QString& relativePath, bool included) {
+    return m_packageService.setPackageFileIncluded(relativePath, included);
+}
+
+QVariantMap ModController::readPackageText(const QString& relativePath) const {
+    return m_packageService.readPackageText(relativePath);
+}
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void ModController::importPackage(const QString& sourcePath, const QString& target,
                                   const QString& modName) {
     if (m_importing || m_deleting || !m_packageService.hasInspection() ||
         !m_packageService.matchesSource(sourcePath) ||
+        m_packageService.includedPackageFiles().isEmpty() ||
         (target != "ASI" && target != "LML" && target != "MIXED") ||
         (target == "MIXED" &&
-         !ModPackageService::hasMixedLayout(m_packageService.packageFiles()))) {
+         !ModPackageService::hasMixedLayout(m_packageService.includedPackageFiles()))) {
         const QString message =
-            QStringLiteral("Preview a valid package and choose an installation target first.");
+            m_packageService.includedPackageFiles().isEmpty()
+                ? QStringLiteral("Include at least one package file before installing.")
+                : QStringLiteral(
+                      "Preview a valid package and choose an installation target first.");
         setError(message);
         emit importFinished(false, message, {});
         return;
@@ -743,11 +767,12 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     const QString gamePath = m_gamePath;
     const QString staged = m_packageService.stagedPackage();
     const QString sourceName = QFileInfo(sourcePath).fileName();
-    const bool hasLmlRoot = ModPackageService::hasLmlRoot(m_packageService.packageFiles());
+    const QStringList includedFiles = m_packageService.includedPackageFiles();
+    const bool hasLmlRoot = ModPackageService::hasLmlRoot(includedFiles);
     QString lmlFolder = m_packageService.selectedLmlFolder();
     if (lmlFolder.isEmpty())
-        lmlFolder = ModPackageService::lmlFolder(m_packageService.packageFiles());
-    const QStringList lmlFolders = ModPackageService::lmlFolders(m_packageService.packageFiles());
+        lmlFolder = ModPackageService::lmlFolder(includedFiles);
+    const QStringList lmlFolders = ModPackageService::lmlFolders(includedFiles);
     const QString name = QFileInfo(modName.trimmed()).fileName();
     if (name.isEmpty()) {
         const QString message = QStringLiteral("Enter a valid mod name.");
@@ -759,11 +784,11 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
-    m_importWatcher.setFuture(QtConcurrent::run(
-        [gamePath, staged, target, name, sourceName, backup, hasLmlRoot, lmlFolder, lmlFolders] {
-            return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
-                                               hasLmlRoot, lmlFolder, lmlFolders});
-        }));
+    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, sourceName, backup,
+                                                 hasLmlRoot, lmlFolder, lmlFolders, includedFiles] {
+        return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
+                                           hasLmlRoot, lmlFolder, lmlFolders, includedFiles});
+    }));
 }
 
 void ModController::setImporting(bool value) {
