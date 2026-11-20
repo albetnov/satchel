@@ -119,8 +119,30 @@ int main(int argc, char* argv[]) {
         });
         QTimer::singleShot(4400, &app, [window, directory, &app] {
             const bool saved = window->grabWindow().save(directory + "/about-compact.png");
-            std::printf("Visual review captures saved to %s\n", qPrintable(directory));
-            app.exit(saved ? 0 : 2);
+            window->setProperty("page", 0);
+            window->setProperty("searchQuery", QString{});
+            window->resize(760, 620);
+            if (QObject* packageImport = window->findChild<QObject*>("packageImport")) {
+                QVariantList conflicts;
+                for (int index = 0; index < 12; ++index)
+                    conflicts.append(QStringLiteral("lml/Existing Mod/files/replaced-file-%1.dat")
+                                         .arg(index + 1));
+                packageImport->setProperty("packagePreview",
+                                           QVariantMap{{"suggestedTarget", "ASI"},
+                                                       {"conflicts", conflicts},
+                                                       {"count", conflicts.size()},
+                                                       {"error", QString{}}});
+                packageImport->setProperty("packagePath", QStringLiteral("sample-package.zip"));
+                packageImport->setProperty("packageName", QStringLiteral("Sample package"));
+                packageImport->setProperty("packageTarget", QStringLiteral("ASI"));
+                packageImport->setProperty("packageDialogMode", QStringLiteral("preview"));
+            }
+            QTimer::singleShot(500, &app, [window, directory, &app, saved] {
+                const bool conflictSaved =
+                    window->grabWindow().save(directory + "/package-conflicts-compact.png");
+                std::printf("Visual review captures saved to %s\n", qPrintable(directory));
+                app.exit(saved && conflictSaved ? 0 : 2);
+            });
         });
     }
     return app.exec();
