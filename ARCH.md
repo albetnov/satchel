@@ -41,6 +41,12 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 - `FileTransaction` returns success, backup location, and recovery status. Rollback failures must be reported as requiring manual recovery. Injectable file operations allow deterministic failure tests.
 - Keep detected presence, installation performed by Satchel, and runtime compatibility as separate facts. A scan does not prove a dependency loads successfully.
 
+### `mods/`
+
+- `ModController` is the QML-facing facade and coordinates scan state, inventory edits, and operation results. Keep its QML properties, invokables, and signals stable when changing internal collaborators.
+- `ModPackageService` owns package staging, layout analysis, previews, destination mapping, and install operations. `ModDeletionService` owns deletion validation and filesystem transactions. `ModCatalogStore` owns scan-cache persistence and imported metadata/override merging.
+- Keep asynchronous UI state and catalog updates in the facade; pass explicit inputs and value results to the package and deletion services.
+
 ## Cross-feature rules
 
 - QML presents backend results and gathers input; it does not traverse game files or parse persistent settings.

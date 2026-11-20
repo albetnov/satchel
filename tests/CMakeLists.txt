@@ -56,6 +56,12 @@ qt_add_executable(mod-controller-tests
     ModControllerTests.cpp
     ../src/app/mods/ModController.cpp
     ../src/app/mods/ModController.h
+    ../src/app/mods/ModCatalogStore.cpp
+    ../src/app/mods/ModCatalogStore.h
+    ../src/app/mods/ModDeletionService.cpp
+    ../src/app/mods/ModDeletionService.h
+    ../src/app/mods/ModPackageService.cpp
+    ../src/app/mods/ModPackageService.h
     ../src/app/mods/ModScanner.cpp
     ../src/app/mods/ModScanner.h
     ../src/app/dependencies/ArchiveExtractor.cpp

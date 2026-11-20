@@ -1,13 +1,13 @@
 #pragma once
 
+#include "ModDeletionService.h"
+#include "ModPackageService.h"
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
-#include <memory>
 
 class ModController final : public QObject {
     Q_OBJECT
@@ -96,39 +96,10 @@ class ModController final : public QObject {
     bool m_inspecting = false;
     bool m_deleting = false;
     QString m_backupLocation;
-    QString m_stagedPackage;
-    QString m_packageStageRoot;
-    QString m_selectedPackageFolder;
-    QString m_selectedLmlWrapper;
-    QString m_inspectedSourcePath;
-    QStringList m_packageRootFiles;
-    QStringList m_packageFiles;
-    std::unique_ptr<QTemporaryDir> m_staging;
     QVariantList m_importedMods;
+    ModPackageService m_packageService;
     QFutureWatcher<QPair<QVariantMap, QString>> m_scanWatcher;
-    struct ImportResult {
-        bool success = false;
-        QString error;
-        QString backupPath;
-        QVariantMap mod;
-    };
-    QFutureWatcher<ImportResult> m_importWatcher;
-    struct DeleteResult {
-        bool success = false;
-        bool changed = false;
-        bool targetRemoved = false;
-        QString error;
-        QString modKey;
-        QString targetPath;
-        QStringList removedFiles;
-        QStringList removedFolders;
-    };
-    QFutureWatcher<DeleteResult> m_deleteWatcher;
-    struct InspectionResult {
-        QVariantMap preview;
-        QString stagedPath;
-        QString sourcePath;
-        QStringList files;
-    };
-    QFutureWatcher<InspectionResult> m_inspectionWatcher;
+    QFutureWatcher<ModPackageService::ImportResult> m_importWatcher;
+    QFutureWatcher<ModDeletionService::Result> m_deleteWatcher;
+    QFutureWatcher<ModPackageService::InspectionResult> m_inspectionWatcher;
 };

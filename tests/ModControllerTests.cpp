@@ -1,6 +1,9 @@
 #include <QtTest>
 
+#include "../src/app/mods/ModCatalogStore.h"
 #include "../src/app/mods/ModController.h"
+#include "../src/app/mods/ModDeletionService.h"
+#include "../src/app/mods/ModPackageService.h"
 
 #include <QDir>
 #include <QDomDocument>
@@ -39,9 +42,9 @@ bool writeZip(const QString& path) {
         archive_entry_set_filetype(entry, directory ? AE_IFDIR : AE_IFREG);
         archive_entry_set_perm(entry, 0644);
         archive_entry_set_size(entry, data.size());
-        const bool wrote = archive_write_header(writer, entry) == ARCHIVE_OK &&
-                           (directory || archive_write_data(writer, data.constData(), data.size()) ==
-                                             data.size());
+        const bool wrote =
+            archive_write_header(writer, entry) == ARCHIVE_OK &&
+            (directory || archive_write_data(writer, data.constData(), data.size()) == data.size());
         archive_entry_free(entry);
         return wrote;
     };
@@ -59,6 +62,118 @@ class ModControllerTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void catalogStoreRoundTripsOverrides() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString settings = root.filePath("settings.ini");
+        const QString game = root.filePath("game");
+        const QVariantList mods{QVariantMap{{"key", "ASI:sample.asi"},
+                                            {"name", "sample"},
+                                            {"type", "ASI"},
+                                            {"path", "sample.asi"},
+                                            {"enabled", true},
+                                            {"state", "enabled"},
+                                            {"iniPath", QString{}}}};
+        const QVariantList files{QVariantMap{{"path", "config.ini"}, {"kind", "ini"}}};
+        const QVariantMap overrides{
+            {"ASI:sample.asi", QVariantMap{{"name", "Renamed"}, {"ini", "config.ini"}}}};
+        QVERIFY(ModCatalogStore::save(settings, game, "now", mods, files, overrides, {}));
+        QVERIFY(ModCatalogStore::hasSavedScan(settings, game));
+
+        const ModCatalogStore::State restored = ModCatalogStore::load(settings, game);
+        QVERIFY(restored.hasScan);
+        QCOMPARE(restored.scannedAt, QStringLiteral("now"));
+        const QVariantList visible =
+            ModCatalogStore::applyOverrides(restored.baseMods, restored.files, restored.overrides);
+        const QVariantMap mod = visible.constFirst().toMap();
+        QCOMPARE(mod.value("name").toString(), QStringLiteral("Renamed"));
+        QCOMPARE(mod.value("iniPath").toString(), QStringLiteral("config.ini"));
+        QCOMPARE(mod.value("iniSource").toString(), QStringLiteral("manual"));
+    }
+
+    void packageServiceInspectsFolder() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/sample.asi", "plugin"));
+        const auto result = ModPackageService::inspect(source, stage);
+        QVERIFY2(result.preview.value("error").toString().isEmpty(),
+                 qPrintable(result.preview.value("error").toString()));
+        QCOMPARE(result.files, QStringList{QStringLiteral("sample.asi")});
+        QCOMPARE(result.preview.value("suggestedTarget").toString(), QStringLiteral("ASI"));
+        QCOMPARE(readFile(stage + "/sample.asi"), QByteArray("plugin"));
+    }
+
+    void packageServicePreviewsMixedLayout() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/sample.asi", "plugin"));
+        QVERIFY(writeFile(source + "/lml/Wrapper/install.xml", "<Install/>"));
+        QVERIFY(writeFile(source + "/lml/Wrapper/content.ydr", "asset"));
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                 qPrintable(inspection.preview.value("error").toString()));
+
+        ModPackageService service;
+        service.beginInspection();
+        service.acceptInspection(inspection);
+        const QVariantMap preview = service.previewTarget(root.path(), "MIXED", "Mixed Mod");
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+        QVERIFY(preview.value("mixedLayout").toBool());
+        QCOMPARE(preview.value("lmlFolders").toStringList(),
+                 QStringList{QStringLiteral("Wrapper")});
+    }
+
+    void deletionServiceRejectsUnsafeTarget() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto result = ModDeletionService::remove(
+            root.path(), QStringLiteral("ASI"), QStringLiteral("../outside.asi"), {},
+            QVariantMap{{"key", "ASI:outside.asi"}}, QStringLiteral("ASI:outside.asi"));
+        QVERIFY(!result.success);
+        QVERIFY(!result.changed);
+        QVERIFY(result.error.contains(QStringLiteral("not safe")));
+    }
+
+    void deletionServiceRemovesAsi() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(writeFile(root.filePath("sample.asi"), "plugin"));
+        const auto result = ModDeletionService::remove(
+            root.path(), QStringLiteral("ASI"), QStringLiteral("sample.asi"), {},
+            QVariantMap{{"key", "ASI:sample.asi"}}, QStringLiteral("ASI:sample.asi"));
+        QVERIFY2(result.success, qPrintable(result.error));
+        QVERIFY(result.targetRemoved);
+        QVERIFY(!QFileInfo::exists(root.filePath("sample.asi")));
+    }
+
+    void deletionServiceRemovesMixedModAndRegistration() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(writeFile(root.filePath("sample.asi"), "plugin"));
+        QVERIFY(writeFile(root.filePath("lml/MyMod/content.ydr"), "asset"));
+        QVERIFY(writeFile(root.filePath("lml/mods.xml"),
+                          "<Mods><Mod folder=\"MyMod\"><Enabled>true</Enabled></Mod></Mods>"));
+        const QVariantList components{QVariantMap{{"type", "ASI"}, {"path", "sample.asi"}},
+                                      QVariantMap{{"type", "LML"}, {"path", "lml/MyMod"}}};
+        const auto result = ModDeletionService::remove(
+            root.path(), QStringLiteral("Mixed"), QStringLiteral("sample.asi"), {},
+            QVariantMap{{"key", "MIXED:sample"}, {"components", components}},
+            QStringLiteral("MIXED:sample"));
+        QVERIFY2(result.success, qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(root.filePath("sample.asi")));
+        QVERIFY(!QFileInfo::exists(root.filePath("lml/MyMod")));
+        QFile xml(root.filePath("lml/mods.xml"));
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Mod").size(), 0);
+    }
+
     void multiplePackageConfigsRemainInferred() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -131,7 +246,8 @@ class ModControllerTests final : public QObject {
         controller.inspectPackageAsync(package);
         QVERIFY(inspected.wait(5000));
         QVariantMap preview = inspected.takeFirst().at(0).toMap();
-        QVERIFY2(preview.value("error").toString().isEmpty(), qPrintable(preview.value("error").toString()));
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
         QCOMPARE(preview.value("suggestedTarget").toString(), QStringLiteral("ASI"));
         preview = controller.previewTarget("ASI", "Cool Mod");
         QVERIFY(preview.value("error").toString().isEmpty());
@@ -145,8 +261,7 @@ class ModControllerTests final : public QObject {
         QVERIFY(!result.at(2).toString().isEmpty());
         QCOMPARE(readFile(result.at(2).toString() + "/CoolMod.asi"), QByteArray("old plugin"));
         QCOMPARE(readFile(game + "/CoolMod.asi"), QByteArray("plugin"));
-        QCOMPARE(readFile(game + "/config/settings.ini"),
-                 QByteArray("[Mod]\nEnabled=true\n"));
+        QCOMPARE(readFile(game + "/config/settings.ini"), QByteArray("[Mod]\nEnabled=true\n"));
         QCOMPARE(controller.mods().size(), 1);
         const QVariantMap imported = controller.mods().constFirst().toMap();
         QCOMPARE(imported.value("name").toString(), QStringLiteral("Cool Mod"));
@@ -179,7 +294,10 @@ class ModControllerTests final : public QObject {
         controller.setGamePath(game);
         const QVariantMap preview = controller.inspectPackage(package, "", "Horse Mod");
         QCOMPARE(preview.value("suggestedTarget").toString(), QStringLiteral("LML"));
-        QVERIFY(controller.inspectPackage(package, "LML", "Horse Mod").value("error").toString().isEmpty());
+        QVERIFY(controller.inspectPackage(package, "LML", "Horse Mod")
+                    .value("error")
+                    .toString()
+                    .isEmpty());
         QSignalSpy completed(&controller, &ModController::importFinished);
         controller.importPackage(package, "LML", "Horse Mod");
         QVERIFY(completed.wait(5000));
