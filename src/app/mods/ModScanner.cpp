@@ -8,6 +8,7 @@
 #include <QFileInfoList>
 #include <QHash>
 #include <QMap>
+#include <QSet>
 #include <QVariantList>
 
 namespace {
@@ -116,6 +117,88 @@ QVariantMap makeMod(const QString& type, const QString& relativePath, const QStr
             {"iniInferred", !iniPath.isEmpty()},
             {"logInferred", !logPath.isEmpty()}};
 }
+
+QVariantMap componentFromMod(const QVariantMap& mod) {
+    return {{"key", mod.value("key")},
+            {"type", mod.value("type")},
+            {"path", mod.value("path")},
+            {"enabled", mod.value("enabled")},
+            {"state", mod.value("state")},
+            {"canToggle", mod.value("canToggle")},
+            {"toggleHint", mod.value("toggleHint")}};
+}
+
+QVariantMap groupMods(const QVariantMap& asi, const QVariantMap& lml) {
+    const QVariantMap asiComponent = componentFromMod(asi);
+    const QVariantMap lmlComponent = componentFromMod(lml);
+    const bool bothEnabled =
+        asi.value("state").toString() == "enabled" && lml.value("state").toString() == "enabled";
+    const bool bothDisabled =
+        asi.value("state").toString() == "disabled" && lml.value("state").toString() == "disabled";
+    const QString state = bothEnabled    ? QStringLiteral("enabled")
+                          : bothDisabled ? QStringLiteral("disabled")
+                                         : QStringLiteral("mixed");
+    const QString key = QStringLiteral("MIXED:") + asi.value("key").toString() + QLatin1Char('|') +
+                        lml.value("key").toString();
+    const QString name = asi.value("name").toString();
+    const QString asiPath = asi.value("path").toString();
+    const QString lmlPath = lml.value("path").toString();
+    QVariantMap grouped = asi;
+    grouped.insert("key", key);
+    grouped.insert("name", name);
+    grouped.insert("stem", asi.value("stem"));
+    grouped.insert("type", QStringLiteral("Mixed"));
+    grouped.insert("path", QStringLiteral("ASI · %1  |  LML · %2").arg(asiPath, lmlPath));
+    grouped.insert("components", QVariantList{asiComponent, lmlComponent});
+    grouped.insert("enabled", bothEnabled);
+    grouped.insert("state", state);
+    grouped.insert("canToggle", false);
+    grouped.insert("toggleHint", QString{});
+    grouped.insert("imported", false);
+    return grouped;
+}
+
+QVariantList groupMatchingMods(const QVariantList& mods) {
+    QHash<QString, QStringList> asiKeysByStem;
+    QHash<QString, QStringList> lmlKeysByStem;
+    QHash<QString, QVariantMap> modsByKey;
+    for (const QVariant& value : mods) {
+        const QVariantMap mod = value.toMap();
+        const QString stem = mod.value("stem").toString().toCaseFolded();
+        const QString key = mod.value("key").toString();
+        modsByKey.insert(key, mod);
+        if (mod.value("type").toString() == "ASI")
+            asiKeysByStem[stem].append(key);
+        else if (mod.value("type").toString() == "LML")
+            lmlKeysByStem[stem].append(key);
+    }
+
+    QSet<QString> groupedKeys;
+    QHash<QString, QVariantMap> groupedByKey;
+    for (auto it = asiKeysByStem.cbegin(); it != asiKeysByStem.cend(); ++it) {
+        const QStringList lmlKeys = lmlKeysByStem.value(it.key());
+        if (it.value().size() != 1 || lmlKeys.size() != 1)
+            continue;
+        const QVariantMap asi = modsByKey.value(it.value().constFirst());
+        const QVariantMap lml = modsByKey.value(lmlKeys.constFirst());
+        const QVariantMap grouped = groupMods(asi, lml);
+        groupedKeys.insert(asi.value("key").toString());
+        groupedKeys.insert(lml.value("key").toString());
+        groupedByKey.insert(asi.value("key").toString(), grouped);
+    }
+
+    QVariantList result;
+    for (const QVariant& value : mods) {
+        const QVariantMap mod = value.toMap();
+        const QString key = mod.value("key").toString();
+        if (!groupedKeys.contains(key)) {
+            result.append(mod);
+        } else if (groupedByKey.contains(key)) {
+            result.append(groupedByKey.value(key));
+        }
+    }
+    return result;
+}
 } // namespace
 
 QVariantMap ModScanner::scan(const QString& gamePath) {
@@ -170,6 +253,7 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
         mod.insert("state", enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"));
         mod.insert("canToggle", true);
         mod.insert("toggleHint", QString{});
+        mod.insert("components", QVariantList{componentFromMod(mod)});
         mods.append(mod);
     }
 
@@ -197,10 +281,11 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
         mod.insert("state", entry.state);
         mod.insert("canToggle", entry.canToggle);
         mod.insert("toggleHint", entry.hint);
+        mod.insert("components", QVariantList{componentFromMod(mod)});
         mods.append(mod);
     }
 
     return {{"scannedAt", QDateTime::currentDateTime().toString(Qt::ISODate)},
-            {"mods", mods},
+            {"mods", groupMatchingMods(mods)},
             {"files", candidates}};
 }

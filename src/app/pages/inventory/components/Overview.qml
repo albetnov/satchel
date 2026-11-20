@@ -13,7 +13,12 @@ Item {
         const mod = page.host.selectedMod;
         if (!mod.key)
             return [];
-        const rows = [
+        const components = mod.components || [];
+        const rows = components.length > 0 ? components.map(component => ({
+                    label: component.path,
+                    detail: (component.type === "ASI" ? "ASI plugin" : "LML folder") + (mod.imported ? " · imported" : " · detected"),
+                    kind: "entry"
+                })) : [
             {
                 label: mod.path,
                 detail: (mod.type === "ASI" ? "ASI plugin" : "LML folder") + (mod.imported ? " · imported" : " · inferred"),

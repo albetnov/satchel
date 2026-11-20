@@ -83,6 +83,14 @@ ColumnLayout {
             detail.host.flash(modController.error || "Could not change this mod's state.");
     }
 
+    function toggleComponent(component) {
+        const mod = detail.host.selectedMod;
+        if (modController.setModComponentEnabled(mod.key, component.key, !component.enabled))
+            detail.host.flash(mod.name + " · " + component.type + (component.enabled ? " disabled" : " enabled") + " · applies next launch");
+        else
+            detail.host.flash(modController.error || "Could not change this component's state.");
+    }
+
     ColumnLayout {
         Layout.fillWidth: true
         Layout.margins: detail.host.compact ? 24 : 32
@@ -116,13 +124,18 @@ ColumnLayout {
             }
             Tag {
                 visible: !detail.renameEditing
-                text: detail.host.selectedMod.type
+                text: detail.host.selectedMod.type === "Mixed" ? "ASI + LML" : detail.host.selectedMod.type
                 ink: detail.theme.text
             }
             Tag {
                 visible: !detail.renameEditing && detail.host.selectedMod.state === "disabled"
                 text: "Disabled"
                 ink: detail.theme.muted
+            }
+            Tag {
+                visible: !detail.renameEditing && detail.host.selectedMod.state === "mixed"
+                text: "Mixed state"
+                ink: detail.theme.gold
             }
             Tag {
                 visible: !detail.renameEditing && (detail.host.selectedMod.state === "unlisted" || detail.host.selectedMod.state === "unknown")
@@ -159,13 +172,66 @@ ColumnLayout {
                 onClicked: detail.cancelRename()
             }
             ActionButton {
-                visible: !detail.renameEditing && detail.host.selectedMod.canToggle
+                visible: !detail.renameEditing && detail.host.selectedMod.canToggle && detail.host.selectedMod.type !== "Mixed"
                 enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
                 text: detail.host.selectedMod.enabled ? "Disable mod" : "Enable mod"
                 primary: !detail.host.selectedMod.enabled
                 quiet: detail.host.selectedMod.enabled
                 onClicked: detail.toggleSelectedMod()
                 Accessible.name: (detail.host.selectedMod.enabled ? "Disable " : "Enable ") + detail.host.selectedMod.name
+            }
+        }
+        ColumnLayout {
+            visible: detail.host.selectedMod.type === "Mixed"
+            Layout.fillWidth: true
+            Layout.leftMargin: 2
+            Layout.rightMargin: 2
+            spacing: 4
+            Repeater {
+                model: detail.host.selectedMod.components || []
+                delegate: ColumnLayout {
+                    id: componentRow
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Tag {
+                            text: componentRow.modelData.type
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: componentRow.modelData.path
+                            font.family: detail.theme.mono
+                            elide: Text.ElideMiddle
+                        }
+                        Tag {
+                            text: componentRow.modelData.state === "enabled" ? "Enabled" : componentRow.modelData.state === "disabled" ? "Disabled" : componentRow.modelData.state === "unlisted" ? "Unlisted" : "Unknown"
+                            ink: componentRow.modelData.state === "enabled" ? detail.theme.green : componentRow.modelData.state === "disabled" ? detail.theme.muted : detail.theme.gold
+                        }
+                        ActionButton {
+                            visible: componentRow.modelData.canToggle
+                            enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
+                            text: componentRow.modelData.enabled ? "Disable" : "Enable"
+                            primary: !componentRow.modelData.enabled
+                            quiet: componentRow.modelData.enabled
+                            onClicked: detail.toggleComponent(componentRow.modelData)
+                            Accessible.name: (componentRow.modelData.enabled ? "Disable " : "Enable ") + componentRow.modelData.type + " component of " + detail.host.selectedMod.name
+                        }
+                    }
+                    Caption {
+                        visible: componentRow.modelData.type === "LML" && !componentRow.modelData.canToggle
+                        Layout.fillWidth: true
+                        text: componentRow.modelData.toggleHint || "This LML component needs a readable entry in lml/mods.xml before it can be toggled."
+                        color: detail.theme.gold
+                    }
+                    Rule {
+                        Layout.fillWidth: true
+                        visible: componentRow.index < (detail.host.selectedMod.components || []).length - 1
+                    }
+                }
             }
         }
         RowLayout {

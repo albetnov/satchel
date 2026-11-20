@@ -50,14 +50,14 @@ Button {
                 elide: Text.ElideRight
             }
             Text {
-                text: tile.mod.type
+                text: tile.mod.type === "Mixed" ? "ASI + LML" : tile.mod.type
                 color: tile.selected ? "#eea39a" : tile.theme.muted
                 font.pixelSize: 10
                 font.weight: Font.Bold
             }
         }
         Text {
-            text: (tile.mod.type === "ASI" ? "ASI plugin" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")
+            text: tile.mod.type === "Mixed" ? "ASI + LML bundle" + (tile.mod.imported ? " · imported" : " · detected") + (tile.mod.state === "mixed" ? " · mixed state" : "") : (tile.mod.type === "ASI" ? "ASI plugin" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")
             color: tile.theme.muted
             opacity: tile.mod.state === "disabled" ? 0.72 : 1
             font.pixelSize: 12
@@ -66,5 +66,5 @@ Button {
         }
     }
 
-    Accessible.name: tile.mod.name + ", " + tile.mod.type + (tile.mod.state === "disabled" ? ", Disabled" : "")
+    Accessible.name: tile.mod.name + ", " + (tile.mod.type === "Mixed" ? "ASI and LML mod" : tile.mod.type) + (tile.mod.state === "mixed" ? ", Mixed enabled state" : tile.mod.state === "disabled" ? ", Disabled" : "")
 }

@@ -16,6 +16,7 @@ Item {
     property string modType: ""
     property string modPath: ""
     property string modState: ""
+    property var modComponents: []
     property var associatedOptions: []
     property var selectedAssociatedFiles: []
     property bool confirming: false
@@ -29,11 +30,12 @@ Item {
         dialog.modType = mod.type;
         dialog.modPath = mod.path;
         dialog.modState = mod.state;
+        dialog.modComponents = mod.components || [];
         const options = [];
         const addOption = (kind, path) => {
             if (!path || path === mod.path || options.some(item => item.path === path))
                 return;
-            if (mod.type === "LML" && path.startsWith(mod.path + "/"))
+            if ((mod.components || []).some(component => component.type === "LML" && (path === component.path || path.startsWith(component.path + "/"))) || (mod.type === "LML" && path.startsWith(mod.path + "/")))
                 return;
             options.push({
                 kind: kind,
@@ -60,8 +62,8 @@ Item {
     }
 
     function confirmationItems() {
-        const items = [dialog.modType + " · " + dialog.modPath];
-        if (dialog.modType === "LML" && dialog.modState !== "unlisted")
+        const items = dialog.modComponents.length > 0 ? dialog.modComponents.map(component => component.type + " · " + component.path) : [dialog.modType + " · " + dialog.modPath];
+        if (dialog.modComponents.some(component => component.type === "LML" && component.state !== "unlisted") || (dialog.modType === "LML" && dialog.modState !== "unlisted"))
             items.push("LML registration · lml/mods.xml");
         for (const path of dialog.selectedAssociatedFiles)
             items.push(path);
@@ -147,7 +149,7 @@ Item {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: dialog.modType === "ASI" ? "Mod target selected · ASI file: " + dialog.modPath : "Mod target selected · LML folder: " + dialog.modPath + (dialog.modState === "unlisted" ? " (no registration entry)" : " + matching registration in lml/mods.xml")
+                    text: dialog.modType === "Mixed" ? "Mod targets selected · ASI plugin and LML folder. Any matching LML registration is removed too." : dialog.modType === "ASI" ? "Mod target selected · ASI file: " + dialog.modPath : "Mod target selected · LML folder: " + dialog.modPath + (dialog.modState === "unlisted" ? " (no registration entry)" : " + matching registration in lml/mods.xml")
                     color: dialog.theme.muted
                     wrapMode: Text.WrapAnywhere
                 }

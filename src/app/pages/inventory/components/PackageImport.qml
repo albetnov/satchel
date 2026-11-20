@@ -13,6 +13,7 @@ Item {
     property string packageName: ""
     property string packageTarget: ""
     property string packageFolderSelection: ""
+    property string packageLmlFolderSelection: ""
     property bool packageFolderSelectionEnabled: false
     property string packageErrorTitle: ""
     property string packageError: ""
@@ -43,6 +44,7 @@ Item {
         flow.packageName = name;
         flow.packageTarget = "";
         flow.packageFolderSelection = "";
+        flow.packageLmlFolderSelection = "";
         flow.packageFolderSelectionEnabled = false;
         flow.packagePreview = ({});
         modController.inspectPackageAsync(path);
@@ -52,7 +54,7 @@ Item {
         if (packagePath && packageTarget) {
             packagePreview = modController.previewTarget(packageTarget, packageName);
             packageError = packagePreview.error || "";
-            packageErrorTitle = packageError ? "Check the mod name" : "";
+            packageErrorTitle = packageError ? (packageError.includes("name") ? "Check the mod name" : "Review the package layout") : "";
         }
     }
 
@@ -63,6 +65,7 @@ Item {
             return;
         }
         flow.packageFolderSelection = folder;
+        flow.packageLmlFolderSelection = "";
         flow.packagePreview = preview;
         flow.packageTarget = preview.suggestedTarget || "";
         if (preview.suggestedName)
@@ -125,7 +128,7 @@ Item {
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(560, packageOverlay.width - 40)
-            implicitHeight: overlayContent.implicitHeight + 40
+            height: Math.min(overlayContent.implicitHeight + 40, packageOverlay.height - 40)
             color: flow.theme.panel
             border.color: flow.theme.line
             border.width: 1
@@ -171,20 +174,20 @@ Item {
                     Layout.fillWidth: true
                     spacing: 12
                     Label {
-                        visible: flow.packageFolderSelectionEnabled
+                        visible: flow.packageFolderSelectionEnabled || flow.packageTarget === "MIXED"
                         text: "Package folder"
                         color: flow.theme.muted
                     }
                     Label {
-                        visible: flow.packageFolderSelectionEnabled
+                        visible: flow.packageFolderSelectionEnabled || flow.packageTarget === "MIXED"
                         Layout.fillWidth: true
-                        text: "Detection was inconclusive. Choose a folder to rerun it, or change the selection before installing."
+                        text: flow.packageTarget === "MIXED" ? "Choose the folder that contains both the ASI file and lml/." : "Detection was inconclusive. Choose a folder to rerun it, or change the selection before installing."
                         color: flow.theme.muted
                         wrapMode: Text.WordWrap
                     }
                     ComboBox {
                         id: packageFolderChoice
-                        visible: flow.packageFolderSelectionEnabled && (flow.packagePreview.candidateFolders || []).length > 0
+                        visible: (flow.packageFolderSelectionEnabled || flow.packageTarget === "MIXED") && (flow.packagePreview.candidateFolders || []).length > 0
                         Layout.fillWidth: true
                         model: ["Package root"].concat(flow.packagePreview.candidateFolders || [])
                         currentIndex: flow.packageFolderSelection.length === 0 ? 0 : (flow.packagePreview.candidateFolders || []).indexOf(flow.packageFolderSelection) + 1
@@ -195,7 +198,7 @@ Item {
                         Accessible.name: "Folder inside mod archive"
                     }
                     Label {
-                        visible: flow.packageFolderSelectionEnabled && (flow.packagePreview.candidateFolders || []).length === 0
+                        visible: (flow.packageFolderSelectionEnabled || flow.packageTarget === "MIXED") && (flow.packagePreview.candidateFolders || []).length === 0
                         text: "No folders found inside this package. Choose the installation type below."
                         color: flow.theme.muted
                         wrapMode: Text.WordWrap
@@ -220,25 +223,71 @@ Item {
                     ComboBox {
                         id: targetChoice
                         Layout.fillWidth: true
-                        model: ["ASI · game root", "LML · lml folder"]
-                        currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : -1
+                        model: ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
+                        currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : -1
                         onActivated: index => {
-                            flow.packageTarget = index === 0 ? "ASI" : "LML";
+                            flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : "MIXED";
                             flow.refreshPreview();
                         }
                     }
                     Label {
-                        Layout.fillWidth: true
-                        text: flow.packageTarget ? (flow.packageTarget === "ASI" ? "Files keep their package paths in the game root." : "Files keep their package paths under lml/" + flow.packageName + "/.") : "This package is ambiguous. Choose ASI or LML to continue."
+                        visible: flow.packageTarget === "MIXED" && (flow.packagePreview.lmlFolders || []).length > 1
+                        text: "LML folder in package"
                         color: flow.theme.muted
-                        wrapMode: Text.WordWrap
+                    }
+                    ComboBox {
+                        id: mixedLmlFolderChoice
+                        visible: flow.packageTarget === "MIXED" && (flow.packagePreview.lmlFolders || []).length > 1
+                        Layout.fillWidth: true
+                        model: ["Choose an LML folder…"].concat(flow.packagePreview.lmlFolders || [])
+                        currentIndex: flow.packageLmlFolderSelection.length === 0 ? -1 : (flow.packagePreview.lmlFolders || []).indexOf(flow.packageLmlFolderSelection) + 1
+                        onActivated: index => {
+                            if (index <= 0)
+                                return;
+                            const folder = (flow.packagePreview.lmlFolders || [])[index - 1];
+                            if (modController.selectPackageLmlFolder(flow.packagePath, folder)) {
+                                flow.packageLmlFolderSelection = folder;
+                                flow.refreshPreview();
+                            }
+                        }
+                        Accessible.name: "LML folder inside mixed package"
                     }
                     Label {
                         Layout.fillWidth: true
-                        visible: (flow.packagePreview.conflicts || []).length > 0
-                        text: "Will replace:\n" + (flow.packagePreview.conflicts || []).join("\n") + "\n\nExisting files are backed up before installation."
-                        color: flow.theme.gold
+                        text: flow.packageTarget === "MIXED" ? "ASI plugins go in the game root. LML files go under lml/" + flow.packageName + "/ and are registered with LML." : flow.packageTarget ? (flow.packageTarget === "ASI" ? "Files keep their package paths in the game root." : "Files keep their package paths under lml/" + flow.packageName + "/.") : "This package is ambiguous. Choose ASI or LML to continue."
+                        color: flow.theme.muted
                         wrapMode: Text.WordWrap
+                    }
+                    ColumnLayout {
+                        visible: (flow.packagePreview.conflicts || []).length > 0
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Will replace:"
+                            color: flow.theme.gold
+                            font.weight: Font.DemiBold
+                        }
+                        ScrollView {
+                            id: conflictFilesScroll
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(conflictFiles.implicitHeight, 160)
+                            clip: true
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                            Label {
+                                id: conflictFiles
+                                width: conflictFilesScroll.availableWidth
+                                text: (flow.packagePreview.conflicts || []).join("\n")
+                                color: flow.theme.gold
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Existing files are backed up before installation."
+                            color: flow.theme.muted
+                            wrapMode: Text.WordWrap
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -353,7 +402,12 @@ Item {
             if (preview.suggestedName)
                 flow.packageName = preview.suggestedName;
             flow.packageFolderSelection = "";
-            flow.packageFolderSelectionEnabled = !preview.suggestedTarget;
+            flow.packageFolderSelectionEnabled = !preview.suggestedTarget && !preview.mixedLayout;
+            flow.packageLmlFolderSelection = "";
+            if (preview.mixedLayout && (preview.lmlFolders || []).length === 1) {
+                flow.packageLmlFolderSelection = preview.lmlFolders[0];
+                modController.selectPackageLmlFolder(flow.packagePath, flow.packageLmlFolderSelection);
+            }
             if (preview.suggestedTarget) {
                 flow.packageTarget = preview.suggestedTarget;
                 flow.refreshPreview();

@@ -19,9 +19,11 @@ Rectangle {
     color: pane.theme.panel
 
     function matches(mod) {
-        const textMatches = (mod.name + " " + mod.stem).toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
-        const typeMatches = typeFilter === 0 || mod.type === (typeFilter === 1 ? "ASI" : "LML");
-        const stateMatches = stateFilter === 0 || (stateFilter === 1 && mod.state === "enabled") || (stateFilter === 2 && mod.state === "disabled");
+        const components = mod.components || [];
+        const searchable = [mod.name, mod.stem, mod.path].concat(components.map(component => component.path)).join(" ");
+        const textMatches = searchable.toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
+        const typeMatches = typeFilter === 0 || components.some(component => component.type === (typeFilter === 1 ? "ASI" : "LML"));
+        const stateMatches = stateFilter === 0 || (stateFilter === 1 && components.some(component => component.state === "enabled")) || (stateFilter === 2 && components.some(component => component.state === "disabled"));
         return textMatches && typeMatches && stateMatches;
     }
 
