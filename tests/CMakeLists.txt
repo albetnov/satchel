@@ -63,6 +63,8 @@ qt_add_executable(mod-controller-tests
     ../src/app/mods/ModPackageService.cpp
     ../src/app/mods/ModPackageService.h
     ../src/app/mods/ModScanner.cpp
+    ../src/app/mods/LmlCatalog.cpp
+    ../src/app/mods/LmlCatalog.h
     ../src/app/mods/ModScanner.h
     ../src/app/dependencies/ArchiveExtractor.cpp
     ../src/app/dependencies/ArchiveExtractor.h
@@ -84,3 +86,24 @@ qt_add_executable(mod-file-controller-tests
 )
 target_link_libraries(mod-file-controller-tests PRIVATE Qt6::Test Qt6::Gui Qt6::Concurrent)
 add_test(NAME mod-file-controller-tests COMMAND mod-file-controller-tests)
+
+qt_add_executable(conflict-analyzer-tests
+    ConflictAnalyzerTests.cpp
+    ../src/app/conflicts/ConflictAnalyzer.cpp
+    ../src/app/conflicts/ConflictAnalyzer.h
+    ../src/app/conflicts/ConflictScanTypes.h
+)
+target_link_libraries(conflict-analyzer-tests PRIVATE Qt6::Test)
+add_test(NAME conflict-analyzer-tests COMMAND conflict-analyzer-tests)
+
+qt_add_executable(conflict-scanner-tests
+    ConflictScannerTests.cpp
+    ../src/app/conflicts/ConflictScanner.cpp
+    ../src/app/conflicts/ModDiscovery.cpp
+    ../src/app/conflicts/LmlManifestParser.cpp
+    ../src/app/conflicts/ResourceResolver.cpp
+    ../src/app/conflicts/ConflictAnalyzer.cpp
+    ../src/app/mods/LmlCatalog.cpp
+)
+target_link_libraries(conflict-scanner-tests PRIVATE Qt6::Test Qt6::Xml)
+add_test(NAME conflict-scanner-tests COMMAND conflict-scanner-tests)

@@ -53,6 +53,21 @@ set(APP_CPP_SOURCES
     src/app/mods/ModPackageService.h
     src/app/mods/ModScanner.cpp
     src/app/mods/ModScanner.h
+    src/app/mods/LmlCatalog.cpp
+    src/app/mods/LmlCatalog.h
+    src/app/conflicts/ConflictScanTypes.h
+    src/app/conflicts/ConflictScanMain.cpp
+    src/app/conflicts/ConflictScanMain.h
+    src/app/conflicts/ConflictScanner.cpp
+    src/app/conflicts/ConflictScanner.h
+    src/app/conflicts/ModDiscovery.cpp
+    src/app/conflicts/ModDiscovery.h
+    src/app/conflicts/LmlManifestParser.cpp
+    src/app/conflicts/LmlManifestParser.h
+    src/app/conflicts/ResourceResolver.cpp
+    src/app/conflicts/ResourceResolver.h
+    src/app/conflicts/ConflictAnalyzer.cpp
+    src/app/conflicts/ConflictAnalyzer.h
     src/app/ini/IniParser.cpp
     src/app/ini/IniParser.h
     src/app/mods/ModFileController.cpp

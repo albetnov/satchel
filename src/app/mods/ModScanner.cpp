@@ -1,9 +1,8 @@
 #include "ModScanner.h"
+#include "LmlCatalog.h"
 
 #include <QDateTime>
 #include <QDir>
-#include <QDomDocument>
-#include <QFile>
 #include <QFileInfo>
 #include <QFileInfoList>
 #include <QHash>
@@ -19,83 +18,6 @@ QString displayName(QString name) {
 }
 
 QString normalizedRelativePath(const QString& path) { return QDir::fromNativeSeparators(path); }
-
-struct LmlEntryState {
-    QString state = QStringLiteral("unknown");
-    QString hint;
-    bool canToggle = false;
-};
-
-struct LmlCatalog {
-    bool readable = false;
-    QString errorHint;
-    QHash<QString, LmlEntryState> entries;
-};
-
-QString lmlFolderKey(const QString& folder) {
-    QString normalized = QDir::fromNativeSeparators(folder.trimmed());
-    while (normalized.startsWith(QStringLiteral("./")))
-        normalized.remove(0, 2);
-    return QFileInfo(normalized).fileName().toCaseFolded();
-}
-
-LmlCatalog readLmlCatalog(const QString& gamePath) {
-    LmlCatalog catalog;
-    const QFileInfo lmlInfo(QDir(gamePath).filePath(QStringLiteral("lml")));
-    if (lmlInfo.isSymLink()) {
-        catalog.errorHint = QStringLiteral("The lml folder is a symbolic link.");
-        return catalog;
-    }
-    const QString path = QDir(gamePath).filePath(QStringLiteral("lml/mods.xml"));
-    if (QFileInfo(path).isSymLink()) {
-        catalog.errorHint = QStringLiteral("lml/mods.xml is a symbolic link.");
-        return catalog;
-    }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        catalog.errorHint = QFileInfo::exists(path) ? QStringLiteral("Could not read lml/mods.xml.")
-                                                    : QStringLiteral("lml/mods.xml is missing.");
-        return catalog;
-    }
-
-    QDomDocument document;
-    const QDomDocument::ParseResult parseResult =
-        document.setContent(&file, QDomDocument::ParseOption::PreserveSpacingOnlyNodes);
-    if (!parseResult) {
-        catalog.errorHint = QStringLiteral("Could not parse lml/mods.xml.");
-        return catalog;
-    }
-    catalog.readable = true;
-
-    const QDomNodeList nodes = document.elementsByTagName(QStringLiteral("Mod"));
-    for (int index = 0; index < nodes.size(); ++index) {
-        const QDomElement modElement = nodes.at(index).toElement();
-        const QString folderKey = lmlFolderKey(modElement.attribute(QStringLiteral("folder")));
-        if (folderKey.isEmpty())
-            continue;
-
-        LmlEntryState entry;
-        const QDomElement enabledElement = modElement.firstChildElement(QStringLiteral("Enabled"));
-        const QString enabledValue = enabledElement.text().trimmed().toCaseFolded();
-        if (!enabledElement.isNull() && (enabledValue == "true" || enabledValue == "false")) {
-            entry.state =
-                enabledValue == "true" ? QStringLiteral("enabled") : QStringLiteral("disabled");
-            entry.canToggle = true;
-        } else {
-            entry.hint = QStringLiteral("The LML entry has no readable enabled state.");
-        }
-
-        if (catalog.entries.contains(folderKey)) {
-            entry.state = QStringLiteral("unknown");
-            entry.hint = QStringLiteral("Duplicate entries exist in lml/mods.xml.");
-            entry.canToggle = false;
-            catalog.entries.insert(folderKey, entry);
-        } else {
-            catalog.entries.insert(folderKey, entry);
-        }
-    }
-    return catalog;
-}
 
 QVariantMap makeMod(const QString& type, const QString& relativePath, const QString& stem,
                     const QMap<QString, QString>& configByStem,
@@ -203,7 +125,7 @@ QVariantList groupMatchingMods(const QVariantList& mods) {
 
 QVariantMap ModScanner::scan(const QString& gamePath) {
     const QDir root(QDir::fromNativeSeparators(gamePath.trimmed()));
-    const LmlCatalog lmlCatalog = readLmlCatalog(root.path());
+    const LmlCatalog::Catalog lmlCatalog = LmlCatalog::read(root.path());
     QVariantList mods;
     QVariantList candidates;
     QMap<QString, QStringList> configCandidatesByStem;
@@ -265,11 +187,12 @@ QVariantMap ModScanner::scan(const QString& gamePath) {
             continue;
         const QString relativePath = QStringLiteral("lml/") + folder.fileName();
         const QString folderKey = folder.fileName().toCaseFolded();
-        LmlEntryState entry;
+        LmlCatalog::Entry entry;
         if (!lmlCatalog.readable) {
             entry.hint = lmlCatalog.errorHint;
-        } else if (lmlCatalog.entries.contains(folderKey)) {
-            entry = lmlCatalog.entries.value(folderKey);
+        } else if (const std::optional<LmlCatalog::Entry> catalogEntry =
+                       lmlCatalog.entryForFolder(folderKey)) {
+            entry = *catalogEntry;
         } else {
             entry.state = QStringLiteral("unlisted");
             entry.hint = QStringLiteral("No matching entry exists in lml/mods.xml.");

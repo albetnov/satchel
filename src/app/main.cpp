@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include "browse/BrowseController.h"
+#include "conflicts/ConflictScanMain.h"
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
 #include "game/GameSetup.h"
@@ -19,6 +20,8 @@
 #include "mods/ModFileController.h"
 
 int main(int argc, char* argv[]) {
+    if (argc > 1 && QByteArray(argv[1]) == "--scan-conflicts")
+        return runConflictScan(argc, argv);
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Satchel");
     QCoreApplication::setApplicationVersion(QStringLiteral(SATCHEL_VERSION));
