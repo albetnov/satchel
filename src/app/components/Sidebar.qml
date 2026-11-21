@@ -45,6 +45,10 @@ Rectangle {
                     page: 3
                 },
                 {
+                    label: "Exception Reporter",
+                    page: 4
+                },
+                {
                     label: "Dependencies",
                     page: 1
                 }
@@ -65,7 +69,7 @@ Rectangle {
                     anchors.rightMargin: 10
                     spacing: 0
                     Text {
-                        text: sidebar.compact && navButton.modelData.page === 3 ? "Conflicts" : navButton.modelData.label
+                        text: sidebar.compact && navButton.modelData.page === 3 ? "Conflicts" : sidebar.compact && navButton.modelData.page === 4 ? "Exceptions" : navButton.modelData.label
                         color: sidebar.currentPage === navButton.modelData.page ? theme.text : theme.muted
                         font.pixelSize: 14
                         font.weight: sidebar.currentPage === navButton.modelData.page ? Font.DemiBold : Font.Normal

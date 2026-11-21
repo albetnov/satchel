@@ -17,8 +17,13 @@ Session ExceptionReporter::collect(const Context& context) {
     WindowsDiagnosticCollector windows;
     ProtonDiagnosticCollector proton;
     QList<const DiagnosticCollector*> collectors{&lml, &windows};
-    if (session.platform == "linux" || !context.protonLogs.isEmpty() ||
-        !context.protonLogDir.isEmpty() || !context.protonCrashDir.isEmpty())
+#ifdef Q_OS_LINUX
+    constexpr bool runningOnLinux = true;
+#else
+    constexpr bool runningOnLinux = false;
+#endif
+    if (runningOnLinux || !context.protonLogs.isEmpty() || !context.protonLogDir.isEmpty() ||
+        !context.protonCrashDir.isEmpty())
         collectors.append(&proton);
     for (const auto* collector : collectors) {
         const auto result = collector->collect(context);

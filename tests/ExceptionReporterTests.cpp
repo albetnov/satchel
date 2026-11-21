@@ -5,14 +5,18 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <algorithm>
 
 class ExceptionReporterTests : public QObject {
     Q_OBJECT
   private slots:
     void artifactsAndPrivacy();
     void snapshotsAndCorrelation();
+    void automaticallyDiscoversDefaultProtonLogOnLinux();
 };
 void ExceptionReporterTests::artifactsAndPrivacy() {
     QTemporaryDir dir;
@@ -64,6 +68,36 @@ void ExceptionReporterTests::snapshotsAndCorrelation() {
     QCOMPARE(second.findings.size(), 1);
     QCOMPARE(second.findings.first().strength, "possible_association");
     QCOMPARE(second.findings.first().evidenceIds.first(), "event1");
+}
+void ExceptionReporterTests::automaticallyDiscoversDefaultProtonLogOnLinux() {
+#ifdef Q_OS_LINUX
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    const QString logPath = home.filePath("steam-1174180.log");
+    QFile log(logPath);
+    QVERIFY(log.open(QIODevice::WriteOnly));
+    log.write("Proton log discovered from the default home directory\n");
+    log.close();
+
+    const QByteArray previousHome = qgetenv("HOME");
+    const bool hadHome = qEnvironmentVariableIsSet("HOME");
+    QVERIFY(qputenv("HOME", home.path().toUtf8()));
+    diagnostics::Context context;
+    context.gamePath = home.path();
+    const diagnostics::Session session = diagnostics::ExceptionReporter::collect(context);
+
+    if (hadHome)
+        qputenv("HOME", previousHome);
+    else
+        qunsetenv("HOME");
+
+    QVERIFY(std::any_of(session.artifacts.cbegin(), session.artifacts.cend(),
+                        [&logPath](const diagnostics::Artifact& artifact) {
+                            return artifact.type == QStringLiteral("proton") &&
+                                   artifact.path == logPath;
+                        }));
+    QCOMPARE(session.platform, QSysInfo::productType());
+#endif
 }
 QTEST_GUILESS_MAIN(ExceptionReporterTests)
 #include "ExceptionReporterTests.moc"

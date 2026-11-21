@@ -191,3 +191,21 @@ qt_add_executable(exception-reporter-tests
 )
 target_link_libraries(exception-reporter-tests PRIVATE Qt6::Test Qt6::Xml)
 add_test(NAME exception-reporter-tests COMMAND exception-reporter-tests)
+
+qt_add_executable(exception-reporter-controller-tests
+    ExceptionReporterControllerTests.cpp
+    ../src/app/diagnostics/ExceptionReporterController.cpp
+    ../src/app/diagnostics/ExceptionReporterController.h
+    ../src/app/diagnostics/Collectors.cpp
+    ../src/app/diagnostics/DiagnosticCorrelator.cpp
+    ../src/app/diagnostics/DiagnosticReportJson.cpp
+    ../src/app/diagnostics/ExceptionReporter.cpp
+    ../src/app/conflicts/ConflictScanner.cpp
+    ../src/app/conflicts/ModDiscovery.cpp
+    ../src/app/conflicts/LmlManifestParser.cpp
+    ../src/app/conflicts/ResourceResolver.cpp
+    ../src/app/conflicts/ConflictAnalyzer.cpp
+    ../src/app/mods/LmlCatalog.cpp
+)
+target_link_libraries(exception-reporter-controller-tests PRIVATE Qt6::Test Qt6::Concurrent Qt6::Xml)
+add_test(NAME exception-reporter-controller-tests COMMAND exception-reporter-controller-tests)

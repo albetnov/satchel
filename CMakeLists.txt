@@ -27,6 +27,8 @@ set(APP_CPP_SOURCES
     src/app/diagnostics/DiagnosticReportJson.cpp
     src/app/diagnostics/DiagnosticMain.h
     src/app/diagnostics/DiagnosticMain.cpp
+    src/app/diagnostics/ExceptionReporterController.cpp
+    src/app/diagnostics/ExceptionReporterController.h
     src/app/main.cpp
     src/app/browse/BrowseController.cpp
     src/app/browse/BrowseController.h
@@ -130,6 +132,8 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
         src/app/pages/ConflictScannerPage.qml
+        src/app/pages/ExceptionReporterPage.qml
+        src/app/pages/diagnostics/components/ExceptionFindingDetail.qml
         src/app/pages/conflicts/components/ConflictFindingRow.qml
         src/app/pages/conflicts/components/ConflictFindingDetail.qml
         src/app/pages/conflicts/components/ConflictWarningList.qml

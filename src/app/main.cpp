@@ -18,6 +18,7 @@
 #include "conflicts/ConflictScanMain.h"
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
+#include "diagnostics/ExceptionReporterController.h"
 #include "game/GameSetup.h"
 #include "mods/ModController.h"
 #include "mods/ModFileController.h"
@@ -41,6 +42,7 @@ int main(int argc, char* argv[]) {
     ModFileController modFileController;
     BrowseController browseController;
     ConflictController conflictController;
+    diagnostics::ExceptionReporterController exceptionReporterController;
     QQmlApplicationEngine engine;
     QFile satchelLicense(":/qt/qml/Rdr2ModManager/LICENSE");
     const QString satchelLicenseText = satchelLicense.open(QIODevice::ReadOnly)
@@ -73,6 +75,8 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
     engine.rootContext()->setContextProperty("browseController", &browseController);
     engine.rootContext()->setContextProperty("conflictController", &conflictController);
+    engine.rootContext()->setContextProperty("exceptionReporterController",
+                                             &exceptionReporterController);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
@@ -104,7 +108,7 @@ int main(int argc, char* argv[]) {
             previewController->setParent(&engine);
             QVariantList previewFindings{
                 QVariantMap{
-                    {"category", "RESOURCE_OVERWRITE"},
+                    {"category", "EVIDENCE_ASSOCIATION"},
                     {"description",
                      "Sample: two mods replace the same resource with different files."},
                     {"resourceId", "update:/common/data/horse.meta"},
@@ -144,6 +148,67 @@ int main(int argc, char* argv[]) {
                 scannerPage->setProperty("controller", QVariant::fromValue(previewController));
                 QMetaObject::invokeMethod(scannerPage, "rebuildFilteredFindings");
             }
+        }
+        QQmlComponent reporterPreviewComponent(&engine);
+        reporterPreviewComponent.setData(R"(
+            import QtQml
+            QtObject {
+                property var result: ({})
+                property bool hasResult: true
+                property bool collecting: false
+                property string status: "Sample report · fictional visual preview"
+                property string error: ""
+                property var lmlLogPaths: []
+                property var protonLogPaths: []
+                property var crashFilePaths: []
+                function collectAsync() {}
+                function exportJson(path) { return true }
+            }
+        )",
+                                         QUrl());
+        QObject* reporterPreviewController = reporterPreviewComponent.create();
+        if (reporterPreviewController) {
+            reporterPreviewController->setParent(&engine);
+            reporterPreviewController->setProperty(
+                "result",
+                QVariantMap{
+                    {"reportId", "sample-report-001"},
+                    {"generatedAt", "Sample timestamp"},
+                    {"platform", "Sample Linux / Proton"},
+                    {"artifacts",
+                     QVariantList{QVariantMap{{"path", "Sample: lml/Sample Mod/ScriptHook.log"},
+                                              {"type", "LML log"}},
+                                  QVariantMap{{"path", "Sample: crash/sample.dmp"},
+                                              {"type", "Crash dump"}}}},
+                    {"events", QVariantList{QVariantMap{{"category", "Sample log event"}}}},
+                    {"conflictFindings", QVariantList{}},
+                    {"runtimeFindings",
+                     QVariantList{QVariantMap{
+                         {"id", "sample-finding-1"},
+                         {"title", "Sample: diagnostic reference to a mod"},
+                         {"category", "RESOURCE_OVERWRITE"},
+                         {"severity", "review"},
+                         {"evidenceStrength", "possible association"},
+                         {"description",
+                          "Sample: a fictional diagnostic event references a mod resource; "
+                          "the cause remains unknown."},
+                         {"affectedMods",
+                          QStringList{"Sample Ranch Effects", "Sample Stable Pack"}},
+                         {"affectedResources", QStringList{"update:/common/data/horse.meta"}},
+                         {"evidenceIds", QStringList{"Sample Ranch Effects/install.xml",
+                                                     "Sample Stable Pack/horse.meta"}},
+                         {"expectedWinner", ""},
+                         {"action", "Review both mods and the source files."}}}},
+                    {"warnings",
+                     QVariantList{QVariantMap{
+                         {"category", "COLLECTION_NOTE"},
+                         {"message",
+                          "This sample is fictional and does not describe the selected game."}}}},
+                    {"suggestedActions", QStringList{"Review included evidence before sharing."}}});
+            if (QObject* reporterPage =
+                    engine.rootObjects().first()->findChild<QObject*>("exceptionReporterPage"))
+                reporterPage->setProperty("controller",
+                                          QVariant::fromValue(reporterPreviewController));
         }
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         window->setProperty("gamePath", QStringLiteral("Sample game folder · visual preview"));
@@ -189,159 +254,450 @@ int main(int argc, char* argv[]) {
             window->grabWindow().save(directory + "/about.png");
             window->resize(760, 620);
         });
-        QTimer::singleShot(4400, &app, [window, directory, &app] {
-            const bool saved = window->grabWindow().save(directory + "/about-compact.png");
-            window->setProperty("page", 0);
-            window->setProperty("searchQuery", QString{});
-            window->resize(1440, 900);
-            const QStringList files{"RanchEffects.asi",
-                                    "docs/README.md",
-                                    "docs/install-notes.txt",
-                                    "lml/Ranch Effects/install.xml",
-                                    "lml/Ranch Effects/stream/horsecoat.ytd",
-                                    "settings.ini",
-                                    "session.log"};
-            const QStringList included{"RanchEffects.asi", "lml/Ranch Effects/install.xml",
-                                       "lml/Ranch Effects/stream/horsecoat.ytd", "settings.ini",
-                                       "session.log"};
-            QVariantList resultFiles;
-            for (const QString& file : files)
-                resultFiles.append(QVariantMap{{"sourcePath", file}, {"path", file}});
-            if (QObject* packageImport = window->findChild<QObject*>("packageImport")) {
-                QVariantList conflicts;
-                for (int index = 0; index < 12; ++index)
-                    conflicts.append(QStringLiteral("lml/Existing Mod/files/replaced-file-%1.dat")
-                                         .arg(index + 1));
-                packageImport->setProperty(
-                    "packagePreview", QVariantMap{{"suggestedTarget", "MIXED"},
-                                                  {"conflicts", conflicts},
-                                                  {"lmlFolders", QStringList{"Base", "Extras"}},
-                                                  {"mixedLayout", true},
-                                                  {"files", files},
-                                                  {"sourceFiles", files},
-                                                  {"includedFiles", included},
-                                                  {"includedCount", included.size()},
-                                                  {"resultFiles", resultFiles},
-                                                  {"count", files.size()},
-                                                  {"error", QString{}}});
-                packageImport->setProperty("packagePath", QStringLiteral("sample-package.zip"));
-                packageImport->setProperty("packageName", QStringLiteral("Sample package"));
-                packageImport->setProperty("packageTarget", QStringLiteral("MIXED"));
-                packageImport->setProperty("packageDialogMode", QStringLiteral("preview"));
-            }
-            QTimer::singleShot(500, &app, [window, directory, &app, saved, files, included] {
-                const bool treeSaved = window->grabWindow().save(directory + "/package-tree.png");
-                if (QObject* browser = window->findChild<QObject*>("browseModule")) {
-                    browser->setProperty("files", files);
-                    browser->setProperty("includedFiles", included);
-                    browser->setProperty("mode", QStringLiteral("package"));
-                    browser->setProperty("selectedPath", QStringLiteral("docs/README.md"));
-                    browser->setProperty(
-                        "selectedText",
-                        QStringLiteral("# Ranch Effects\n\nCopy the lml folder into the game "
-                                       "directory.\n\nFor the optional ASI plugin, keep "
-                                       "RanchEffects.asi beside RDR2.exe."));
-                    browser->setProperty("textLoaded", true);
-                    browser->setProperty("textError", QString{});
-                }
-                QTimer::singleShot(500, &app, [window, directory, &app, saved, treeSaved] {
-                    const bool sourceSaved =
-                        window->grabWindow().save(directory + "/package-source.png");
-                    if (QObject* browser = window->findChild<QObject*>("browseModule")) {
-                        browser->setProperty("allowFolderSelection", true);
-                        browser->setProperty("selectedFolderPath",
-                                             QStringLiteral("lml/Ranch Effects"));
-                        browser->setProperty("mode", QStringLiteral("package"));
-                    }
-                    QTimer::singleShot(
-                        500, &app, [window, directory, &app, saved, treeSaved, sourceSaved] {
-                            const bool folderSaved =
-                                window->grabWindow().save(directory + "/package-folder-picker.png");
-                            if (QObject* browser = window->findChild<QObject*>("browseModule")) {
-                                browser->setProperty("allowFolderSelection", false);
-                                browser->setProperty("selectedPath", QString{});
-                                browser->setProperty("selectedText", QString{});
-                                browser->setProperty("textLoaded", false);
-                                browser->setProperty("mode", QStringLiteral("filesystem"));
-                                browser->setProperty("currentPath", QDir::currentPath());
-                            }
-                            QTimer::singleShot(
-                                500, &app,
-                                [window, directory, &app, saved, treeSaved, sourceSaved,
-                                 folderSaved] {
-                                    const bool browseSaved = window->grabWindow().save(
-                                        directory + "/browse-filesystem.png");
-                                    if (QObject* browser =
-                                            window->findChild<QObject*>("browseModule"))
-                                        browser->setProperty("mode", QString{});
-                                    window->resize(760, 620);
-                                    QTimer::singleShot(
-                                        500, &app,
-                                        [window, directory, &app, saved, treeSaved, sourceSaved,
-                                         folderSaved, browseSaved] {
-                                            const bool compactSaved = window->grabWindow().save(
-                                                directory + "/package-tree-compact.png");
-                                            window->setProperty("page", 3);
-                                            window->resize(1440, 900);
-                                            QTimer::singleShot(
-                                                500, &app,
-                                                [window, directory, &app, saved, treeSaved,
-                                                 sourceSaved, folderSaved, browseSaved,
-                                                 compactSaved] {
-                                                    const bool scannerSaved =
-                                                        window->grabWindow().save(
-                                                            directory + "/conflict-scanner.png");
-                                                    window->resize(760, 620);
-                                                    QTimer::singleShot(
-                                                        500, &app,
-                                                        [window, directory, &app, saved, treeSaved,
-                                                         sourceSaved, folderSaved, browseSaved,
-                                                         compactSaved, scannerSaved] {
-                                                            const bool scannerCompactSaved =
-                                                                window->grabWindow().save(
-                                                                    directory + "/conflict-scanner-"
-                                                                                "compact.png");
-                                                            if (QObject* scannerPage =
-                                                                    window->findChild<QObject*>(
-                                                                        "conflictScannerPage"))
-                                                                scannerPage->setProperty(
-                                                                    "compactDetail", true);
-                                                            QTimer::singleShot(
-                                                                500, &app,
-                                                                [window, directory, &app, saved,
-                                                                 treeSaved, sourceSaved,
-                                                                 folderSaved, browseSaved,
-                                                                 compactSaved, scannerSaved,
-                                                                 scannerCompactSaved] {
-                                                                    const bool detailSaved =
-                                                                        window->grabWindow().save(
-                                                                            directory +
-                                                                            "/conflict-scanner-"
-                                                                            "detail-compact.png");
-                                                                    std::printf(
-                                                                        "Visual review captures "
-                                                                        "saved to %s\n",
-                                                                        qPrintable(directory));
-                                                                    app.exit(
-                                                                        saved && treeSaved &&
-                                                                                sourceSaved &&
-                                                                                folderSaved &&
-                                                                                browseSaved &&
-                                                                                compactSaved &&
-                                                                                scannerSaved &&
-                                                                                scannerCompactSaved &&
-                                                                                detailSaved
-                                                                            ? 0
-                                                                            : 2);
-                                                                });
-                                                        });
-                                                });
-                                        });
-                                });
-                        });
-                });
-            });
-        });
+        QTimer::
+            singleShot(4400, &app,
+                       [window, directory, &app] {
+                           const bool saved =
+                               window->grabWindow().save(directory + "/about-compact.png");
+                           window->setProperty("page", 0);
+                           window->setProperty("searchQuery", QString{});
+                           window->resize(1440, 900);
+                           const QStringList files{"RanchEffects.asi",
+                                                   "docs/README.md",
+                                                   "docs/install-notes.txt",
+                                                   "lml/Ranch Effects/install.xml",
+                                                   "lml/Ranch Effects/stream/horsecoat.ytd",
+                                                   "settings.ini",
+                                                   "session.log"};
+                           const QStringList included{"RanchEffects.asi",
+                                                      "lml/Ranch Effects/install.xml",
+                                                      "lml/Ranch Effects/stream/horsecoat.ytd",
+                                                      "settings.ini", "session.log"};
+                           QVariantList resultFiles;
+                           for (const QString& file : files)
+                               resultFiles.append(
+                                   QVariantMap{{"sourcePath", file}, {"path", file}});
+                           if (QObject* packageImport =
+                                   window->findChild<QObject*>("packageImport")) {
+                               QVariantList conflicts;
+                               for (int index = 0; index < 12; ++index)
+                                   conflicts.append(
+                                       QStringLiteral("lml/Existing Mod/files/replaced-file-%1.dat")
+                                           .arg(index + 1));
+                               packageImport->setProperty(
+                                   "packagePreview",
+                                   QVariantMap{{"suggestedTarget", "MIXED"},
+                                               {"conflicts", conflicts},
+                                               {"lmlFolders", QStringList{"Base", "Extras"}},
+                                               {"mixedLayout", true},
+                                               {"files", files},
+                                               {"sourceFiles", files},
+                                               {"includedFiles", included},
+                                               {"includedCount", included.size()},
+                                               {"resultFiles", resultFiles},
+                                               {"count", files.size()},
+                                               {"error", QString{}}});
+                               packageImport->setProperty("packagePath",
+                                                          QStringLiteral("sample-package.zip"));
+                               packageImport->setProperty("packageName",
+                                                          QStringLiteral("Sample package"));
+                               packageImport->setProperty("packageTarget", QStringLiteral("MIXED"));
+                               packageImport->setProperty("packageDialogMode",
+                                                          QStringLiteral("preview"));
+                           }
+                           QTimer::singleShot(500, &app,
+                                              [window, directory, &app, saved, files, included] {
+                                                  const bool treeSaved = window->grabWindow().save(
+                                                      directory + "/package-tree.png");
+                                                  if (QObject* browser =
+                                                          window->findChild<QObject*>(
+                                                              "browseModule")) {
+                                                      browser->setProperty("files", files);
+                                                      browser->setProperty("includedFiles",
+                                                                           included);
+                                                      browser->setProperty(
+                                                          "mode", QStringLiteral("package"));
+                                                      browser->setProperty(
+                                                          "selectedPath",
+                                                          QStringLiteral("docs/README.md"));
+                                                      browser->setProperty(
+                                                          "selectedText",
+                                                          QStringLiteral(
+                                                              "# Ranch Effects\n\nCopy the lml "
+                                                              "folder into the game "
+                                                              "directory.\n\nFor the optional ASI "
+                                                              "plugin, keep "
+                                                              "RanchEffects.asi beside RDR2.exe."));
+                                                      browser->setProperty("textLoaded", true);
+                                                      browser->setProperty("textError", QString{});
+                                                  }
+                                                  QTimer::singleShot(500, &app,
+                                                                     [window, directory, &app,
+                                                                      saved, treeSaved] {
+                                                                         const bool sourceSaved =
+                                                                             window->grabWindow()
+                                                                                 .save(
+                                                                                     directory +
+                                                                                     "/package-"
+                                                                                     "source.png");
+                                                                         if (QObject* browser =
+                                                                                 window->findChild<
+                                                                                     QObject*>(
+                                                                                     "browseModul"
+                                                                                     "e")) {
+                                                                             browser->setProperty(
+                                                                                 "allowFolderSelect"
+                                                                                 "ion",
+                                                                                 true);
+                                                                             browser->setProperty(
+                                                                                 "selectedFolderPat"
+                                                                                 "h",
+                                                                                 QStringLiteral(
+                                                                                     "lml/Ranch "
+                                                                                     "Effects"));
+                                                                             browser->setProperty(
+                                                                                 "mode",
+                                                                                 QStringLiteral(
+                                                                                     "package"));
+                                                                         }
+                                                                         QTimer::singleShot(500,
+                                                                                            &app, [window, directory, &app, saved, treeSaved, sourceSaved] {
+                                                                                                const bool folderSaved =
+                                                                                                    window
+                                                                                                        ->grabWindow()
+                                                                                                        .save(
+                                                                                                            directory +
+                                                                                                            "/package-folder-picker.png");
+                                                                                                if (QObject* browser =
+                                                                                                        window
+                                                                                                            ->findChild<
+                                                                                                                QObject*>(
+                                                                                                                "browseModule")) {
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "allowFolderSelection",
+                                                                                                            false);
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "selectedPath",
+                                                                                                            QString{});
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "selectedText",
+                                                                                                            QString{});
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "textLoaded",
+                                                                                                            false);
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "mode",
+                                                                                                            QStringLiteral(
+                                                                                                                "filesystem"));
+                                                                                                    browser
+                                                                                                        ->setProperty(
+                                                                                                            "currentPath",
+                                                                                                            QDir::
+                                                                                                                currentPath());
+                                                                                                }
+                                                                                                QTimer::
+                                                                                                    singleShot(500,
+                                                                                                               &app,
+                                                                                                               [window,
+                                                                                                                directory,
+                                                                                                                &app,
+                                                                                                                saved,
+                                                                                                                treeSaved,
+                                                                                                                sourceSaved,
+                                                                                                                folderSaved] {
+                                                                                                                   const bool browseSaved =
+                                                                                                                       window
+                                                                                                                           ->grabWindow()
+                                                                                                                           .save(
+                                                                                                                               directory +
+                                                                                                                               "/browse-filesystem.png");
+                                                                                                                   if (QObject* browser =
+                                                                                                                           window
+                                                                                                                               ->findChild<
+                                                                                                                                   QObject*>(
+                                                                                                                                   "browseModule"))
+                                                                                                                       browser
+                                                                                                                           ->setProperty(
+                                                                                                                               "mode",
+                                                                                                                               QString{});
+                                                                                                                   window
+                                                                                                                       ->resize(
+                                                                                                                           760,
+                                                                                                                           620);
+                                                                                                                   QTimer::singleShot(500,
+                                                                                                                                      &app,
+                                                                                                                                      [window, directory, &app, saved, treeSaved, sourceSaved, folderSaved, browseSaved] {
+                                                                                                                                          const bool compactSaved =
+                                                                                                                                              window
+                                                                                                                                                  ->grabWindow()
+                                                                                                                                                  .save(
+                                                                                                                                                      directory +
+                                                                                                                                                      "/package-tree-compact."
+                                                                                                                                                      "png");
+                                                                                                                                          window
+                                                                                                                                              ->setProperty(
+                                                                                                                                                  "page",
+                                                                                                                                                  3);
+                                                                                                                                          window
+                                                                                                                                              ->resize(
+                                                                                                                                                  1440,
+                                                                                                                                                  900);
+                                                                                                                                          QTimer::
+                                                                                                                                              singleShot(
+                                                                                                                                                  500,
+                                                                                                                                                  &app,
+                                                                                                                                                  [window,
+                                                                                                                                                   directory,
+                                                                                                                                                   &app,
+                                                                                                                                                   saved,
+                                                                                                                                                   treeSaved,
+                                                                                                                                                   sourceSaved,
+                                                                                                                                                   folderSaved,
+                                                                                                                                                   browseSaved,
+                                                                                                                                                   compactSaved] {
+                                                                                                                                                      const bool scannerSaved =
+                                                                                                                                                          window
+                                                                                                                                                              ->grabWindow()
+                                                                                                                                                              .save(
+                                                                                                                                                                  directory +
+                                                                                                                                                                  "/"
+                                                                                                                                                                  "c"
+                                                                                                                                                                  "o"
+                                                                                                                                                                  "n"
+                                                                                                                                                                  "f"
+                                                                                                                                                                  "l"
+                                                                                                                                                                  "i"
+                                                                                                                                                                  "c"
+                                                                                                                                                                  "t"
+                                                                                                                                                                  "-"
+                                                                                                                                                                  "s"
+                                                                                                                                                                  "c"
+                                                                                                                                                                  "a"
+                                                                                                                                                                  "n"
+                                                                                                                                                                  "n"
+                                                                                                                                                                  "e"
+                                                                                                                                                                  "r"
+                                                                                                                                                                  "."
+                                                                                                                                                                  "p"
+                                                                                                                                                                  "n"
+                                                                                                                                                                  "g");
+                                                                                                                                                      window
+                                                                                                                                                          ->resize(
+                                                                                                                                                              760,
+                                                                                                                                                              620);
+                                                                                                                                                      QTimer::singleShot(500,
+                                                                                                                                                                         &app,
+                                                                                                                                                                         [window,
+                                                                                                                                                                          directory,
+                                                                                                                                                                          &app,
+                                                                                                                                                                          saved,
+                                                                                                                                                                          treeSaved,
+                                                                                                                                                                          sourceSaved,
+                                                                                                                                                                          folderSaved,
+                                                                                                                                                                          browseSaved,
+                                                                                                                                                                          compactSaved,
+                                                                                                                                                                          scannerSaved] {
+                                                                                                                                                                             const bool scannerCompactSaved =
+                                                                                                                                                                                 window
+                                                                                                                                                                                     ->grabWindow()
+                                                                                                                                                                                     .save(
+                                                                                                                                                                                         directory +
+                                                                                                                                                                                         "/conflict-scanner-"
+                                                                                                                                                                                         "compact.png");
+                                                                                                                                                                             if (QObject* scannerPage =
+                                                                                                                                                                                     window
+                                                                                                                                                                                         ->findChild<
+                                                                                                                                                                                             QObject*>(
+                                                                                                                                                                                             "conflictScannerPage"))
+                                                                                                                                                                                 scannerPage
+                                                                                                                                                                                     ->setProperty(
+                                                                                                                                                                                         "compactDetail",
+                                                                                                                                                                                         true);
+                                                                                                                                                                             QTimer::singleShot(
+                                                                                                                                                                                 500,
+                                                                                                                                                                                 &app,
+                                                                                                                                                                                 [window,
+                                                                                                                                                                                  directory,
+                                                                                                                                                                                  &app,
+                                                                                                                                                                                  saved,
+                                                                                                                                                                                  treeSaved,
+                                                                                                                                                                                  sourceSaved,
+                                                                                                                                                                                  folderSaved,
+                                                                                                                                                                                  browseSaved,
+                                                                                                                                                                                  compactSaved,
+                                                                                                                                                                                  scannerSaved,
+                                                                                                                                                                                  scannerCompactSaved] {
+                                                                                                                                                                                     const bool detailSaved =
+                                                                                                                                                                                         window
+                                                                                                                                                                                             ->grabWindow()
+                                                                                                                                                                                             .save(
+                                                                                                                                                                                                 directory +
+                                                                                                                                                                                                 "/conflict-scanner-"
+                                                                                                                                                                                                 "detail-compact.png");
+                                                                                                                                                                                     window
+                                                                                                                                                                                         ->setProperty(
+                                                                                                                                                                                             "page",
+                                                                                                                                                                                             4);
+                                                                                                                                                                                     window
+                                                                                                                                                                                         ->resize(
+                                                                                                                                                                                             1440,
+                                                                                                                                                                                             900);
+                                                                                                                                                                                     QTimer::singleShot(
+                                                                                                                                                                                         500,
+                                                                                                                                                                                         &app,
+                                                                                                                                                                                         [window,
+                                                                                                                                                                                          directory,
+                                                                                                                                                                                          &app,
+                                                                                                                                                                                          saved,
+                                                                                                                                                                                          treeSaved,
+                                                                                                                                                                                          sourceSaved,
+                                                                                                                                                                                          folderSaved,
+                                                                                                                                                                                          browseSaved,
+                                                                                                                                                                                          compactSaved,
+                                                                                                                                                                                          scannerSaved,
+                                                                                                                                                                                          scannerCompactSaved,
+                                                                                                                                                                                          detailSaved] {
+                                                                                                                                                                                             const bool reporterSaved =
+                                                                                                                                                                                                 window
+                                                                                                                                                                                                     ->grabWindow()
+                                                                                                                                                                                                     .save(
+                                                                                                                                                                                                         directory +
+                                                                                                                                                                                                         "/exception-reporter.png");
+                                                                                                                                                                                             window
+                                                                                                                                                                                                 ->resize(
+                                                                                                                                                                                                     760,
+                                                                                                                                                                                                     620);
+                                                                                                                                                                                             QTimer::singleShot(
+                                                                                                                                                                                                 500,
+                                                                                                                                                                                                 &app,
+                                                                                                                                                                                                 [window,
+                                                                                                                                                                                                  directory,
+                                                                                                                                                                                                  &app,
+                                                                                                                                                                                                  saved,
+                                                                                                                                                                                                  treeSaved,
+                                                                                                                                                                                                  sourceSaved,
+                                                                                                                                                                                                  folderSaved,
+                                                                                                                                                                                                  browseSaved,
+                                                                                                                                                                                                  compactSaved,
+                                                                                                                                                                                                  scannerSaved,
+                                                                                                                                                                                                  scannerCompactSaved,
+                                                                                                                                                                                                  detailSaved,
+                                                                                                                                                                                                  reporterSaved] {
+                                                                                                                                                                                                     const bool reporterCompactSaved =
+                                                                                                                                                                                                         window
+                                                                                                                                                                                                             ->grabWindow()
+                                                                                                                                                                                                             .save(
+                                                                                                                                                                                                                 directory +
+                                                                                                                                                                                                                 "/exception-reporter-compact.png");
+                                                                                                                                                                                                     QObject* reporterPage =
+                                                                                                                                                                                                         window
+                                                                                                                                                                                                             ->findChild<
+                                                                                                                                                                                                                 QObject*>(
+                                                                                                                                                                                                                 "exceptionReporterPage");
+                                                                                                                                                                                                     if (reporterPage) {
+                                                                                                                                                                                                         reporterPage
+                                                                                                                                                                                                             ->setProperty(
+                                                                                                                                                                                                                 "selectedFindingId",
+                                                                                                                                                                                                                 "sample-finding-1");
+                                                                                                                                                                                                         reporterPage
+                                                                                                                                                                                                             ->setProperty(
+                                                                                                                                                                                                                 "compactDetail",
+                                                                                                                                                                                                                 true);
+                                                                                                                                                                                                     }
+                                                                                                                                                                                                     QTimer::
+                                                                                                                                                                                                         singleShot(
+                                                                                                                                                                                                             500, &app, [window, directory, &app, saved, treeSaved, sourceSaved, folderSaved, browseSaved, compactSaved, scannerSaved, scannerCompactSaved, detailSaved, reporterSaved, reporterCompactSaved, reporterPage] {
+                                                                                                                                                                                                                 const bool reporterDetailCompactSaved =
+                                                                                                                                                                                                                     window
+                                                                                                                                                                                                                         ->grabWindow()
+                                                                                                                                                                                                                         .save(
+                                                                                                                                                                                                                             directory +
+                                                                                                                                                                                                                             "/exception-reporter-detail-compact.png");
+                                                                                                                                                                                                                 if (reporterPage) {
+                                                                                                                                                                                                                     reporterPage
+                                                                                                                                                                                                                         ->setProperty(
+                                                                                                                                                                                                                             "compactDetail",
+                                                                                                                                                                                                                             false);
+                                                                                                                                                                                                                     const QObjectList descendants =
+                                                                                                                                                                                                                         reporterPage
+                                                                                                                                                                                                                             ->findChildren<
+                                                                                                                                                                                                                                 QObject*>();
+                                                                                                                                                                                                                     for (
+                                                                                                                                                                                                                         QObject*
+                                                                                                                                                                                                                             item :
+                                                                                                                                                                                                                         descendants) {
+                                                                                                                                                                                                                         const int contentYIndex =
+                                                                                                                                                                                                                             item->metaObject()
+                                                                                                                                                                                                                                 ->indexOfProperty(
+                                                                                                                                                                                                                                     "contentY");
+                                                                                                                                                                                                                         const int contentHeightIndex =
+                                                                                                                                                                                                                             item->metaObject()
+                                                                                                                                                                                                                                 ->indexOfProperty(
+                                                                                                                                                                                                                                     "contentHeight");
+                                                                                                                                                                                                                         if (contentYIndex >=
+                                                                                                                                                                                                                                 0 &&
+                                                                                                                                                                                                                             contentHeightIndex >=
+                                                                                                                                                                                                                                 0) {
+                                                                                                                                                                                                                             const double maxY =
+                                                                                                                                                                                                                                 item->property(
+                                                                                                                                                                                                                                         "contentHeight")
+                                                                                                                                                                                                                                     .toDouble() -
+                                                                                                                                                                                                                                 item->property(
+                                                                                                                                                                                                                                         "height")
+                                                                                                                                                                                                                                     .toDouble();
+                                                                                                                                                                                                                             if (maxY >
+                                                                                                                                                                                                                                 0) {
+                                                                                                                                                                                                                                 item->setProperty(
+                                                                                                                                                                                                                                     "contentY",
+                                                                                                                                                                                                                                     maxY);
+                                                                                                                                                                                                                                 break;
+                                                                                                                                                                                                                             }
+                                                                                                                                                                                                                         }
+                                                                                                                                                                                                                     }
+                                                                                                                                                                                                                 }
+                                                                                                                                                                                                                 window
+                                                                                                                                                                                                                     ->resize(
+                                                                                                                                                                                                                         1440,
+                                                                                                                                                                                                                         900);
+                                                                                                                                                                                                                 QTimer::
+                                                                                                                                                                                                                     singleShot(
+                                                                                                                                                                                                                         500,
+                                                                                                                                                                                                                         &app, [window, directory, &app, saved, treeSaved, sourceSaved, folderSaved, browseSaved, compactSaved, scannerSaved, scannerCompactSaved, detailSaved, reporterSaved, reporterCompactSaved, reporterDetailCompactSaved] {
+                                                                                                                                                                                                                             const bool reporterArtifactsSaved =
+                                                                                                                                                                                                                                 window
+                                                                                                                                                                                                                                     ->grabWindow()
+                                                                                                                                                                                                                                     .save(
+                                                                                                                                                                                                                                         directory +
+                                                                                                                                                                                                                                         "/exception-reporter-artifacts.png");
+                                                                                                                                                                                                                             std::printf(
+                                                                                                                                                                                                                                 "Visual review captures saved to %s\n",
+                                                                                                                                                                                                                                 qPrintable(
+                                                                                                                                                                                                                                     directory));
+                                                                                                                                                                                                                             app
+                                                                                                                                                                                                                                 .exit(saved &&
+                                                                                                                                                                                                                                               treeSaved &&
+                                                                                                                                                                                                                                               sourceSaved && folderSaved && browseSaved && compactSaved && scannerSaved && scannerCompactSaved && detailSaved && reporterSaved && reporterCompactSaved && reporterDetailCompactSaved &&
+                                                                                                                                                                                                                                               reporterArtifactsSaved
+                                                                                                                                                                                                                                           ? 0
+                                                                                                                                                                                                                                           : 2);
+                                                                                                                                                                                                                         });
+                                                                                                                                                                                                             });
+                                                                                                                                                                                                 });
+                                                                                                                                                                                         });
+                                                                                                                                                                                 });
+                                                                                                                                                                         });
+                                                                                                                                                  });
+                                                                                                                                      });
+                                                                                                               });
+                                                                                            });
+                                                                     });
+                                              });
+                       });
     }
     return app.exec();
 }
