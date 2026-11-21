@@ -19,6 +19,7 @@ Item {
     property string query: ""
     property string categoryFilter: "All categories"
     property var filteredFindings: []
+    property bool warningsOpen: false
 
     signal backRequested
 
@@ -114,8 +115,12 @@ Item {
         target: page.controller
         function onResultChanged() {
             page.rebuildFilteredFindings();
+            if (!page.controller || !page.controller.hasResult)
+                page.warningsOpen = false;
         }
     }
+
+    onGamePathChanged: warningsOpen = false
 
     ColumnLayout {
         anchors.fill: parent
@@ -153,7 +158,7 @@ Item {
                         }
                         Caption {
                             Layout.fillWidth: true
-                            text: "Read-only inspection of resource claims in the selected game folder."
+                            text: "Read-only inspection of mod files and resource entries in the selected game folder."
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -174,6 +179,26 @@ Item {
                 }
 
                 RowLayout {
+                    visible: !!page.controller && page.controller.hasResult
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 12
+                    ActionButton {
+                        id: scanNotesButton
+                        objectName: "scanNotesButton"
+                        z: 2
+                        Layout.preferredWidth: 150
+                        Layout.preferredHeight: 36
+                        Layout.alignment: Qt.AlignRight
+                        text: "Scan notes (" + page.warnings().length + ")"
+                        quiet: true
+                        Accessible.name: "Open scan notes, " + page.warnings().length + (page.warnings().length === 1 ? " note" : " notes")
+                        onClicked: page.warningsOpen = true
+                    }
+                }
+
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.leftMargin: page.compact ? 24 : 32
                     Layout.rightMargin: page.compact ? 24 : 32
@@ -190,7 +215,7 @@ Item {
                     }
                     Text {
                         visible: !!page.controller && page.controller.hasResult
-                        text: page.controller && page.controller.result ? page.controller.result.sourceCount + " sources · " + page.controller.result.claimCount + " claims" : ""
+                        text: page.controller && page.controller.result ? page.controller.result.sourceCount + " sources · " + page.controller.result.claimCount + " resource entries" : ""
                         color: theme.muted
                         font.pixelSize: 12
                         Accessible.name: text
@@ -293,7 +318,7 @@ Item {
                     Layout.rightMargin: page.compact ? 24 : 32
                     Layout.topMargin: 20
                     Layout.bottomMargin: 20
-                    text: page.findings().length === 0 ? "No competing claims were reported." : "No findings match this search or category."
+                    text: page.findings().length === 0 ? "No conflicts detected. Scan notes may still list missing files or resources the scanner could not resolve. Notes do not confirm compatibility or runtime behavior." : "No findings match this search or category."
                     color: theme.muted
                     wrapMode: Text.WordWrap
                 }
@@ -378,17 +403,23 @@ Item {
                         claimCount: page.controller && page.controller.result ? page.controller.result.claimCount || 0 : 0
                     }
                 }
-
-                ConflictWarningList {
-                    visible: !!page.controller && page.controller.hasResult && page.warnings().length > 0
-                    Layout.fillWidth: true
-                    Layout.leftMargin: page.compact ? 24 : 32
-                    Layout.rightMargin: page.compact ? 24 : 32
-                    Layout.bottomMargin: 24
-                    Layout.topMargin: 16
-                    warnings: page.warnings()
-                }
             }
+        }
+    }
+
+    ConflictWarningList {
+        id: warningSheet
+        objectName: "scanNotesSheet"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: page.compact ? 12 : 24
+        anchors.rightMargin: page.compact ? 12 : 24
+        warnings: page.warnings()
+        opened: page.warningsOpen
+        onCloseRequested: {
+            page.warningsOpen = false;
+            Qt.callLater(() => scanNotesButton.forceActiveFocus());
         }
     }
 }

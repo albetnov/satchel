@@ -12,6 +12,7 @@ namespace conflicts {
 namespace {
 constexpr int MaxLegacyEntries = 20000;
 constexpr int MaxLegacyDepth = 64;
+constexpr int MaxCaseLookupEntries = 10000;
 
 bool isWithin(const QString& path, const QString& root) {
     const QString cleanPath = QDir::cleanPath(path);
@@ -49,7 +50,12 @@ bool isHashNamed(const QString& name) {
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool ResourceResolver::resolveSourcePath(const QString& root, const QString& relativePath,
-                                         QString* absolutePath, bool* exists) {
+                                         // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+                                         QString* absolutePath, bool* exists, bool* ambiguous) {
+    if (exists != nullptr)
+        *exists = false;
+    if (ambiguous != nullptr)
+        *ambiguous = false;
     if (absolutePath == nullptr || relativePath.trimmed().isEmpty())
         return false;
     const QString normalized =
@@ -75,13 +81,43 @@ bool ResourceResolver::resolveSourcePath(const QString& root, const QString& rel
 
     QString current = canonicalRoot;
     for (qsizetype index = 0; index < components.size(); ++index) {
-        current = QDir(current).filePath(components.at(index));
-        const QFileInfo info(current);
+        const QString& requested = components.at(index);
+        QString candidate = QDir(current).filePath(requested);
+        QFileInfo info(candidate);
+        if (!info.exists() && !info.isSymLink()) {
+            QStringList matches;
+            QDirIterator entries(current, QDir::AllEntries | QDir::Hidden | QDir::System |
+                                              QDir::NoDotAndDotDot);
+            int visited = 0;
+            while (entries.hasNext()) {
+                const QString entry = entries.next();
+                if (++visited > MaxCaseLookupEntries) {
+                    if (ambiguous != nullptr)
+                        *ambiguous = true;
+                    return false;
+                }
+                const QString entryName = QFileInfo(entry).fileName();
+                if (entryName.compare(requested, Qt::CaseInsensitive) == 0)
+                    matches.append(entryName);
+                if (matches.size() > 1) {
+                    if (ambiguous != nullptr)
+                        *ambiguous = true;
+                    return false;
+                }
+            }
+            if (matches.size() == 1) {
+                candidate = QDir(current).filePath(matches.constFirst());
+                info.setFile(candidate);
+            }
+        }
+        current = candidate;
         if (info.isSymLink())
             return false;
         if (!info.exists()) {
             if (exists != nullptr)
                 *exists = false;
+            for (qsizetype remaining = index + 1; remaining < components.size(); ++remaining)
+                current = QDir(current).filePath(components.at(remaining));
             *absolutePath = QDir::cleanPath(current);
             return true;
         }

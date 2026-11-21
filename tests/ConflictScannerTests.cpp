@@ -131,6 +131,99 @@ class ConflictScannerTests final : public QObject {
         QVERIFY(unresolved.canonicalId.isEmpty());
         QVERIFY(unresolved.originalGamePath.isEmpty());
     }
+
+    void sourcePathCaseMismatchResolvesToUniqueEntry() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        put(dir.path(), "lml/mods.xml",
+            "<Mods><Mod folder=\"case\"><Enabled>true</Enabled></Mod></Mods>");
+        put(dir.path(), "lml/case/install.xml",
+            "<EasyInstall><Resource><FileReplacement>"
+            "<FilePath>x64/Mp009/content.xml</FilePath>"
+            "<GamePath>dlc_mp009:/content.xml</GamePath>"
+            "</FileReplacement></Resource></EasyInstall>");
+        put(dir.path(), "lml/case/x64/mp009/content.xml", "content");
+
+        const auto result = ConflictScanner::scan(dir.path());
+        QCOMPARE(result.claims.size(), 1);
+        QCOMPARE(result.claims.constFirst().resolution, conflicts::Resolution::Resolved);
+        QCOMPARE(result.claims.constFirst().physicalPath,
+                 QFileInfo(QDir(dir.path()).filePath("lml/case/x64/mp009/content.xml"))
+                     .canonicalFilePath());
+        QVERIFY(!hasWarning(result, QStringLiteral("missing_resource")));
+        QVERIFY(!hasWarning(result, QStringLiteral("ambiguous_source_path")));
+    }
+
+    void missingSourcePathWarningIncludesAllComponents() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        put(dir.path(), "lml/mods.xml",
+            "<Mods><Mod folder=\"missing\"><Enabled>true</Enabled></Mod></Mods>");
+        put(dir.path(), "lml/missing/install.xml",
+            "<EasyInstall><Resource><FileReplacement>"
+            "<FilePath>replace/not-installed/deep/asset.ytd</FilePath>"
+            "<GamePath>update:/x64/asset.ytd</GamePath>"
+            "</FileReplacement></Resource></EasyInstall>");
+        put(dir.path(), "lml/missing/replace/present.txt", "present");
+
+        const auto result = ConflictScanner::scan(dir.path());
+        QCOMPARE(result.claims.size(), 1);
+        QCOMPARE(result.claims.constFirst().resolution, conflicts::Resolution::Missing);
+        bool fullPathReported = false;
+        for (const auto& warning : result.warnings) {
+            if (warning.category == QLatin1String("missing_resource") &&
+                warning.path.endsWith(QStringLiteral("/replace/not-installed/deep/asset.ytd")))
+                fullPathReported = true;
+        }
+        QVERIFY(fullPathReported);
+    }
+
+    void ambiguousCaseInsensitiveSourcePathIsReported() {
+#ifdef Q_OS_WIN
+        QSKIP("Case-distinct sibling names cannot coexist on typical Windows filesystems.");
+#else
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        put(dir.path(), "lml/mods.xml",
+            "<Mods><Mod folder=\"case\"><Enabled>true</Enabled></Mod></Mods>");
+        put(dir.path(), "lml/case/install.xml",
+            "<EasyInstall><Resource><FileReplacement>"
+            "<FilePath>x64/MP009/content.xml</FilePath>"
+            "<GamePath>dlc_mp009:/content.xml</GamePath>"
+            "</FileReplacement></Resource></EasyInstall>");
+        put(dir.path(), "lml/case/x64/mp009/content.xml", "lower");
+        put(dir.path(), "lml/case/x64/Mp009/content.xml", "upper");
+
+        const auto result = ConflictScanner::scan(dir.path());
+        QVERIFY(result.claims.isEmpty());
+        QVERIFY(hasWarning(result, QStringLiteral("ambiguous_source_path")));
+        QVERIFY(!hasWarning(result, QStringLiteral("missing_resource")));
+#endif
+    }
+
+    void ambiguousCaseInsensitiveFolderPathIsReported() {
+#ifdef Q_OS_WIN
+        QSKIP("Case-distinct sibling names cannot coexist on typical Windows filesystems.");
+#else
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        put(dir.path(), "lml/mods.xml",
+            "<Mods><Mod folder=\"case\"><Enabled>true</Enabled></Mod></Mods>");
+        put(dir.path(), "lml/case/install.xml",
+            "<EasyInstall><Resource><FileReplacements>"
+            "<FilePath>replace/ITEMS</FilePath>"
+            "<GamePath>update:/items/</GamePath>"
+            "</FileReplacements></Resource></EasyInstall>");
+        put(dir.path(), "lml/case/replace/items/one.ytd", "lower");
+        put(dir.path(), "lml/case/replace/Items/two.ytd", "upper");
+
+        const auto result = ConflictScanner::scan(dir.path());
+        QVERIFY(result.claims.isEmpty());
+        QVERIFY(hasWarning(result, QStringLiteral("ambiguous_source_path")));
+        QVERIFY(!hasWarning(result, QStringLiteral("unsafe_manifest_path")));
+        QVERIFY(!hasWarning(result, QStringLiteral("missing_resource")));
+#endif
+    }
 };
 
 QTEST_MAIN(ConflictScannerTests)

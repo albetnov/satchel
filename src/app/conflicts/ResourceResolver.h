@@ -10,7 +10,8 @@ class ResourceResolver final {
     // Resolves a manifest path below the mod root. Symlinks and traversal are rejected.
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     static bool resolveSourcePath(const QString& root, const QString& relativePath,
-                                  QString* absolutePath, bool* exists = nullptr);
+                                  QString* absolutePath, bool* exists = nullptr,
+                                  bool* ambiguous = nullptr);
     static QString canonicalGameResourceId(const QString& gamePath);
     static QString canonicalStreamingId(const QString& resourceName);
 };

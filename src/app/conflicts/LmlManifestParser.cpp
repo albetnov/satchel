@@ -70,7 +70,16 @@ void addFileClaim(const Source& source, const QString& relativeSource, const QSt
                   ResourceKind kind, const QString& manifestPath, int line, ScanResult& result) {
     QString absolute;
     bool exists = false;
-    if (!ResourceResolver::resolveSourcePath(source.path, relativeSource, &absolute, &exists)) {
+    bool ambiguous = false;
+    if (!ResourceResolver::resolveSourcePath(source.path, relativeSource, &absolute, &exists,
+                                             &ambiguous)) {
+        if (ambiguous) {
+            addWarning(result, QStringLiteral("ambiguous_source_path"),
+                       QStringLiteral("A manifest source path could not be resolved uniquely "
+                                      "and was left unresolved."),
+                       manifestPath, line);
+            return;
+        }
         addWarning(result, QStringLiteral("unsafe_manifest_path"),
                    QStringLiteral("A manifest source path was absolute, traversed outside the mod, "
                                   "or crossed a symbolic link."),
@@ -184,7 +193,16 @@ void parseFolder(const Source& source, const QDomElement& element, const QString
     }
     QString absoluteDir;
     bool exists = false;
-    if (!ResourceResolver::resolveSourcePath(source.path, sourceDir, &absoluteDir, &exists)) {
+    bool ambiguous = false;
+    if (!ResourceResolver::resolveSourcePath(source.path, sourceDir, &absoluteDir, &exists,
+                                             &ambiguous)) {
+        if (ambiguous) {
+            addWarning(result, QStringLiteral("ambiguous_source_path"),
+                       QStringLiteral("A manifest source directory could not be resolved "
+                                      "uniquely and was left unresolved."),
+                       manifestPath, element.lineNumber());
+            return;
+        }
         addWarning(result, QStringLiteral("unsafe_manifest_path"),
                    QStringLiteral("A manifest folder path was absolute, traversed outside the mod, "
                                   "or crossed a symbolic link."),

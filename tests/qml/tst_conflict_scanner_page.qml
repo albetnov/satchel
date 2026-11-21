@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import Rdr2ModManager 1.0
 
@@ -6,6 +7,7 @@ TestCase {
     id: testCase
     name: "ConflictScannerPageSelection"
     when: windowShown
+    visible: true
     width: 1100
     height: 760
 
@@ -19,10 +21,13 @@ TestCase {
             claimCount: 3,
             findings: [
                 { category: "RESOURCE_OVERWRITE", description: "First replacement", resourceId: "resource-1", sourceModIds: ["Mod A"], evidencePaths: ["mods/a/install.xml"], expectedWinner: "Mod A" },
-                { category: "MISSING_RESOURCE", description: "Second replacement", resourceId: "resource-2", sourceModIds: ["Mod B"], evidencePaths: ["mods/b/install.xml"], expectedWinner: "" },
-                { category: "UNRESOLVED_RESOURCE", description: "Third replacement", resourceId: "resource-3", sourceModIds: ["Mod C"], evidencePaths: ["mods/c/install.xml"], expectedWinner: "" }
+                { category: "IDENTICAL_DUPLICATE", description: "Second replacement", resourceId: "resource-2", sourceModIds: ["Mod B"], evidencePaths: ["mods/b/install.xml"], expectedWinner: "" },
+                { category: "RESOURCE_OVERWRITE", description: "Third replacement", resourceId: "resource-3", sourceModIds: ["Mod C"], evidencePaths: ["mods/c/install.xml"], expectedWinner: "" }
             ],
-            warnings: []
+            warnings: [
+                { category: "MISSING_RESOURCE", message: "File not found", path: "mods/b/file.meta", line: 0, sources: ["Mod B"], evidencePaths: ["mods/b/install.xml"] },
+                { category: "UNRESOLVED_RESOURCE", message: "Target unknown", path: "mods/c/file.ytd", line: 0, sources: ["Mod C"], evidencePaths: ["mods/c/file.ytd"] }
+            ]
         })
         function scanAsync() {}
     }
@@ -41,6 +46,11 @@ TestCase {
     property var page
 
     function init() {
+        var testWindow = Window.window
+        if (testWindow.width < width)
+            testWindow.width = width
+        if (testWindow.height < height)
+            testWindow.height = height
         page = pageComponent.createObject(testCase)
         verify(page !== null)
     }
@@ -61,6 +71,34 @@ TestCase {
 
         compare(page.selectedIndex, 1)
         compare(JSON.parse(page.selectedFindingKey)[1], "resource-2")
+    }
+
+    function test_scanNotesOpenAndClose() {
+        var button = findChild(page, "scanNotesButton")
+        var sheet = findChild(page, "scanNotesSheet")
+        verify(button !== null)
+        verify(sheet !== null)
+        var buttonPosition = button.mapToItem(Window.window.contentItem, 0, 0)
+        verify(buttonPosition.x >= 0 && buttonPosition.y >= 0
+               && buttonPosition.x + button.width <= Window.window.width
+               && buttonPosition.y + button.height <= Window.window.height,
+               "scan notes button should be inside the QuickTest window")
+        compare(button.text, "Scan notes (2)")
+        verify(!sheet.visible)
+        mouseClick(button, button.width / 2, button.height / 2)
+        tryVerify(() => sheet.visible)
+        compare(sheet.warnings.length, 2)
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !sheet.visible)
+        button.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        tryVerify(() => sheet.visible)
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !sheet.visible)
+        mouseClick(button, button.width / 2, button.height / 2)
+        tryVerify(() => sheet.visible)
+        page.gamePath = "/other-game"
+        tryVerify(() => !sheet.visible)
     }
 
     function test_filterRestoresSelectionByFindingIdentity() {

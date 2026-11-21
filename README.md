@@ -22,7 +22,7 @@ Existing destination files are backed up before replacement.
 
 Open **Conflict Scanner** and select **Scan** to inspect the selected game
 folder. Select a finding to review the resources, mods, and evidence involved;
-review scan warnings for files or mappings that could not be analyzed. The scan
+open **Scan notes** for missing files and mappings that could not be analyzed. The scan
 is read-only. Resource overlap does not establish that mods are incompatible at
 runtime, and a scan with no findings does not prove compatibility.
 

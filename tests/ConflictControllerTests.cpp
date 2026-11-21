@@ -78,6 +78,112 @@ class ConflictControllerTests final : public QObject {
         QCOMPARE(warning.value("line").toInt(), 12);
     }
 
+    void presentsResourceDiagnosticsAsWarningsAndMergesDuplicates() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString gamePath = makeGamePath(root);
+        QVERIFY(!gamePath.isEmpty());
+
+        ConflictController controller([](const QString&) {
+            conflicts::ScanResult result = sampleResult();
+            result.findings.append(
+                {QStringLiteral("MISSING_RESOURCE"),
+                 QStringLiteral("The manifest references a source file that is missing."),
+                 QStringLiteral("missing-a"),
+                 {QStringLiteral("lml:example")},
+                 {QStringLiteral("/mods/Example Mod/install.xml"),
+                  QStringLiteral("/mods/Example Mod/missing.dat")},
+                 {}});
+            result.findings.append(
+                {QStringLiteral("MISSING_RESOURCE"),
+                 QStringLiteral("The manifest references a source file that is missing."),
+                 QStringLiteral("missing-b"),
+                 {QStringLiteral("lml:example")},
+                 {QStringLiteral("/mods/Example Mod/install.xml"),
+                  QStringLiteral("/mods/Example Mod/another-missing.dat")},
+                 {}});
+            result.findings.append(
+                {QStringLiteral("UNRESOLVED_RESOURCE"),
+                 QStringLiteral("The effective game resource could not be determined confidently."),
+                 QStringLiteral("unresolved"),
+                 {QStringLiteral("lml:example")},
+                 {QStringLiteral("/mods/Example Mod/install.xml"),
+                  QStringLiteral("/mods/Example Mod/unresolved.dat")},
+                 {}});
+            result.findings.append(
+                {QStringLiteral("UNSUPPORTED_MAPPING"),
+                 QStringLiteral("The manifest mapping is relevant but not supported."),
+                 QStringLiteral("unsupported"),
+                 {QStringLiteral("lml:example")},
+                 {QStringLiteral("/mods/Example Mod/install.xml"),
+                  QStringLiteral("/mods/Example Mod/unsupported.dat")},
+                 {}});
+            result.warnings.append(
+                {QStringLiteral("missing_resource"),
+                 QStringLiteral("A manifest references a source file that does not exist."),
+                 QStringLiteral("/mods/Example Mod/missing.dat"), 8});
+            result.warnings.append(
+                {QStringLiteral("missing_resource"),
+                 QStringLiteral("A manifest references a source file that does not exist."),
+                 QStringLiteral("/mods/Example Mod/install.xml"), 20});
+            result.warnings.append(
+                {QStringLiteral("missing_resource"),
+                 QStringLiteral("The manifest references a source file that is missing."),
+                 QStringLiteral("/mods/Other Mod/missing.dat"), 0});
+            return result;
+        });
+        controller.setGamePath(gamePath);
+        controller.scanAsync();
+        QTRY_VERIFY(!controller.scanning());
+
+        const QVariantMap result = controller.result();
+        const QVariantList findings = result.value("findings").toList();
+        QCOMPARE(findings.size(), 1);
+        QCOMPARE(findings.first().toMap().value("category").toString(),
+                 QStringLiteral("RESOURCE_OVERWRITE"));
+
+        const QVariantList warnings = result.value("warnings").toList();
+        QCOMPARE(warnings.size(), 7);
+        const auto warningAtPath = [&warnings](const QString& path, int line = -1) {
+            for (const QVariant& entry : warnings) {
+                const QVariantMap warning = entry.toMap();
+                if (warning.value("path").toString() == path &&
+                    (line < 0 || warning.value("line").toInt() == line))
+                    return warning;
+            }
+            return QVariantMap{};
+        };
+        const QVariantMap missing = warningAtPath(QStringLiteral("/mods/Example Mod/missing.dat"));
+        QCOMPARE(missing.value("category").toString(), QStringLiteral("MISSING_RESOURCE"));
+        QCOMPARE(missing.value("message").toString(),
+                 QStringLiteral("A manifest references a source file that does not exist."));
+        QCOMPARE(missing.value("path").toString(), QStringLiteral("/mods/Example Mod/missing.dat"));
+        QCOMPARE(missing.value("line").toInt(), 8);
+        QCOMPARE(missing.value("sources").toStringList(),
+                 QStringList{QStringLiteral("Example Mod")});
+        QCOMPARE(missing.value("evidencePaths").toStringList(),
+                 QStringList({QStringLiteral("/mods/Example Mod/install.xml"),
+                              QStringLiteral("/mods/Example Mod/missing.dat")}));
+        QCOMPARE(warningAtPath(QStringLiteral("/mods/Example Mod/another-missing.dat"))
+                     .value("category")
+                     .toString(),
+                 QStringLiteral("MISSING_RESOURCE"));
+        QCOMPARE(warningAtPath(QStringLiteral("/mods/Example Mod/unresolved.dat"))
+                     .value("category")
+                     .toString(),
+                 QStringLiteral("UNRESOLVED_RESOURCE"));
+        QCOMPARE(warningAtPath(QStringLiteral("/mods/Example Mod/unsupported.dat"))
+                     .value("category")
+                     .toString(),
+                 QStringLiteral("UNSUPPORTED_MAPPING"));
+        const QVariantMap manifestWarning =
+            warningAtPath(QStringLiteral("/mods/Example Mod/install.xml"), 20);
+        QCOMPARE(manifestWarning.value("line").toInt(), 20);
+        QCOMPARE(
+            warningAtPath(QStringLiteral("/mods/Other Mod/missing.dat")).value("path").toString(),
+            QStringLiteral("/mods/Other Mod/missing.dat"));
+    }
+
     void invalidPathReportsErrorWithoutStartingScan() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

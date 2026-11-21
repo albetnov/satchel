@@ -41,7 +41,7 @@ ScrollView {
                 wrapMode: Text.WordWrap
             }
             Label {
-                text: detail.finding.description || "Competing resource claims were detected."
+                text: detail.finding.description || "Multiple mods target the same resource."
                 color: theme.text
                 font.family: theme.heading
                 font.pixelSize: 26
@@ -147,7 +147,7 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.topMargin: 12
                 Layout.bottomMargin: 12
-                text: detail.sourceCount + " sources inspected · " + detail.claimCount + " claims indexed"
+                text: detail.sourceCount + " sources inspected · " + detail.claimCount + " resource entries found"
             }
         }
     }

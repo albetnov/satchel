@@ -109,17 +109,29 @@ int main(int argc, char* argv[]) {
                     {"evidencePaths", QStringList{"lml/Sample Ranch Effects/install.xml",
                                                   "lml/Sample Stable Pack/horse.meta"}},
                     {"expectedWinner", ""}},
+                QVariantMap{
+                    {"category", "IDENTICAL_DUPLICATE"},
+                    {"description", "Sample: two mods supply the same file contents."},
+                    {"resourceId", "update:/common/data/camp.meta"},
+                    {"sourceModIds", QStringList{"Sample Ranch Effects", "Sample Camp Pack"}},
+                    {"evidencePaths", QStringList{"lml/Sample Camp Pack/install.xml"}},
+                    {"expectedWinner", ""}}};
+            QVariantList previewWarnings{
                 QVariantMap{{"category", "UNRESOLVED_RESOURCE"},
-                            {"description", "Sample: the target resource could not be determined."},
-                            {"resourceId", "lml/stream/sample.ytd"},
-                            {"sourceModIds", QStringList{"LML stream folder"}},
-                            {"evidencePaths", QStringList{"lml/stream/sample.ytd"}},
-                            {"expectedWinner", ""}}};
-            QVariantList previewWarnings{QVariantMap{
-                {"category", "unresolved_resource"},
-                {"message", "Sample: a stream file could not be mapped with certainty."},
-                {"path", "lml/stream/sample.ytd"},
-                {"line", 0}}};
+                            {"message", "Sample: the target could not be identified; this is not a "
+                                        "confirmed conflict."},
+                            {"path", "lml/stream/sample.ytd"},
+                            {"line", 0},
+                            {"sources", QStringList{"LML stream folder"}},
+                            {"evidencePaths", QStringList{"lml/stream/sample.ytd"}}},
+                QVariantMap{
+                    {"category", "MISSING_RESOURCE"},
+                    {"message",
+                     "Sample: a referenced file was not found; review whether it is needed."},
+                    {"path", "lml/Sample Ranch Effects/optional/file.meta"},
+                    {"line", 12},
+                    {"sources", QStringList{"Sample Ranch Effects"}},
+                    {"evidencePaths", QStringList{"lml/Sample Ranch Effects/install.xml"}}}};
             previewController->setProperty("result", QVariantMap{{"findings", previewFindings},
                                                                  {"warnings", previewWarnings},
                                                                  {"sourceCount", 4},
