@@ -15,6 +15,18 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent
 find_package(LibArchive REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
 set(APP_CPP_SOURCES
+    src/app/diagnostics/DiagnosticTypes.h
+    src/app/diagnostics/DiagnosticCollector.h
+    src/app/diagnostics/Collectors.h
+    src/app/diagnostics/Collectors.cpp
+    src/app/diagnostics/DiagnosticCorrelator.h
+    src/app/diagnostics/DiagnosticCorrelator.cpp
+    src/app/diagnostics/ExceptionReporter.h
+    src/app/diagnostics/ExceptionReporter.cpp
+    src/app/diagnostics/DiagnosticReportJson.h
+    src/app/diagnostics/DiagnosticReportJson.cpp
+    src/app/diagnostics/DiagnosticMain.h
+    src/app/diagnostics/DiagnosticMain.cpp
     src/app/main.cpp
     src/app/browse/BrowseController.cpp
     src/app/browse/BrowseController.h

@@ -175,3 +175,19 @@ add_test(NAME conflict-scanner-page-quick-tests COMMAND conflict-scanner-page-qu
 set_tests_properties(conflict-scanner-page-quick-tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
+
+qt_add_executable(exception-reporter-tests
+    ExceptionReporterTests.cpp
+    ../src/app/diagnostics/Collectors.cpp
+    ../src/app/diagnostics/DiagnosticCorrelator.cpp
+    ../src/app/diagnostics/DiagnosticReportJson.cpp
+    ../src/app/diagnostics/ExceptionReporter.cpp
+    ../src/app/conflicts/ConflictScanner.cpp
+    ../src/app/conflicts/ModDiscovery.cpp
+    ../src/app/conflicts/LmlManifestParser.cpp
+    ../src/app/conflicts/ResourceResolver.cpp
+    ../src/app/conflicts/ConflictAnalyzer.cpp
+    ../src/app/mods/LmlCatalog.cpp
+)
+target_link_libraries(exception-reporter-tests PRIVATE Qt6::Test Qt6::Xml)
+add_test(NAME exception-reporter-tests COMMAND exception-reporter-tests)

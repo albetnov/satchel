@@ -1,3 +1,4 @@
+#include "diagnostics/DiagnosticMain.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -22,6 +23,8 @@
 #include "mods/ModFileController.h"
 
 int main(int argc, char* argv[]) {
+    if (argc > 1 && QByteArray(argv[1]) == "--diagnostic-report")
+        return runDiagnosticReport(argc, argv);
     if (argc > 1 && QByteArray(argv[1]) == "--scan-conflicts")
         return runConflictScan(argc, argv);
     QGuiApplication app(argc, argv);
