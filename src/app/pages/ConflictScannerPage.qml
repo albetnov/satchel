@@ -1,0 +1,394 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: page
+    objectName: "conflictScannerPage"
+
+    // Kept writable so capture mode can inject a labelled synthetic controller.
+    property var controller: null
+    required property string gamePath
+    required property bool compact
+    property int selectedIndex: 0
+    property string selectedFindingKey: ""
+    property bool compactDetail: false
+    property bool suppressListSelection: false
+    property string query: ""
+    property string categoryFilter: "All categories"
+    property var filteredFindings: []
+
+    signal backRequested
+
+    Theme {
+        id: theme
+    }
+
+    function findings() {
+        return controller && controller.result && controller.result.findings ? controller.result.findings : [];
+    }
+
+    function findingKey(item) {
+        if (!item)
+            return "";
+        return JSON.stringify([item.category || "", item.resourceId || "", item.description || "", item.sourceModIds || [], item.evidencePaths || []]);
+    }
+
+    function selectFinding(item, index, openCompactDetail) {
+        selectedFindingKey = findingKey(item);
+        selectedIndex = index;
+        if (openCompactDetail && compact)
+            compactDetail = true;
+    }
+
+    function moveSelection(delta) {
+        if (filteredFindings.length === 0)
+            return;
+        const nextIndex = Math.max(0, Math.min(filteredFindings.length - 1, Math.max(0, selectedIndex) + delta));
+        selectFinding(filteredFindings[nextIndex], nextIndex, false);
+        findingList.positionViewAtIndex(nextIndex, ListView.Contain);
+        Qt.callLater(() => {
+            const nextRow = findingList.itemAtIndex(nextIndex);
+            if (nextRow)
+                nextRow.forceActiveFocus();
+        });
+    }
+
+    function warnings() {
+        return controller && controller.result && controller.result.warnings ? controller.result.warnings : [];
+    }
+
+    function rebuildFilteredFindings() {
+        const all = findings();
+        const selectedStillExists = selectedFindingKey.length === 0 || all.some(item => findingKey(item) === selectedFindingKey);
+        if (!selectedStillExists)
+            selectedFindingKey = "";
+        const needle = query.trim().toLowerCase();
+        filteredFindings = all.filter(item => {
+            const categoryMatches = categoryFilter === "All categories" || item.category === categoryFilter;
+            const text = [item.category, item.description, item.resourceId, ...(item.sourceModIds || []), ...(item.evidencePaths || [])].join(" ").toLowerCase();
+            return categoryMatches && (!needle || text.includes(needle));
+        });
+
+        let nextIndex = selectedFindingKey.length > 0 ? filteredFindings.findIndex(item => findingKey(item) === selectedFindingKey) : -1;
+        if (nextIndex < 0 && selectedFindingKey.length === 0 && filteredFindings.length > 0) {
+            nextIndex = 0;
+            selectedFindingKey = findingKey(filteredFindings[0]);
+        }
+
+        // A filter may hide the selected row. Move the list cursor to a visible
+        // row while keeping the selection key so clearing the filter restores it.
+        suppressListSelection = true;
+        selectedIndex = nextIndex >= 0 ? nextIndex : filteredFindings.length > 0 ? 0 : -1;
+        Qt.callLater(() => page.suppressListSelection = false);
+    }
+
+    function categoryOptions() {
+        const values = ["All categories"];
+        findings().forEach(item => {
+            if (item.category && values.indexOf(item.category) === -1)
+                values.push(item.category);
+        });
+        return values;
+    }
+
+    function displayCategory(value) {
+        if (!value || value === "All categories")
+            return value || "Conflict";
+        return value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+    }
+
+    function categoryLabels() {
+        return categoryOptions().map(value => displayCategory(value));
+    }
+
+    onQueryChanged: rebuildFilteredFindings()
+    onCategoryFilterChanged: rebuildFilteredFindings()
+    onCompactChanged: if (!compact)
+        compactDetail = false
+    Component.onCompleted: rebuildFilteredFindings()
+
+    Connections {
+        target: page.controller
+        function onResultChanged() {
+            page.rebuildFilteredFindings();
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        ScrollView {
+            id: pageScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            ColumnLayout {
+                width: pageScroll.availableWidth
+                spacing: 0
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.topMargin: 24
+                    Layout.bottomMargin: 8
+                    spacing: 16
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Text {
+                            text: page.compact && page.compactDetail ? "Conflict finding" : "Conflict scanner"
+                            color: theme.text
+                            font.family: theme.heading
+                            font.pixelSize: 36
+                            font.weight: Font.Bold
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "Read-only inspection of resource claims in the selected game folder."
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                    ActionButton {
+                        visible: page.compact && page.compactDetail
+                        text: "Back to findings"
+                        quiet: true
+                        Accessible.name: "Back to conflict findings"
+                        onClicked: page.compactDetail = false
+                    }
+                    ActionButton {
+                        text: page.controller && page.controller.scanning ? "Scanning…" : "Scan conflicts"
+                        primary: true
+                        enabled: !!page.controller && !!page.gamePath && !page.controller.scanning
+                        Accessible.name: page.controller && page.controller.scanning ? "Scanning for conflicts" : "Scan game folder for conflicts"
+                        onClicked: page.controller.scanAsync()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 20
+                    spacing: 8
+                    Text {
+                        text: page.gamePath || "Select a game folder to scan."
+                        color: theme.muted
+                        font.family: theme.mono
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                        Accessible.name: "Selected game folder: " + (page.gamePath || "none")
+                    }
+                    Text {
+                        visible: !!page.controller && page.controller.hasResult
+                        text: page.controller && page.controller.result ? page.controller.result.sourceCount + " sources · " + page.controller.result.claimCount + " claims" : ""
+                        color: theme.muted
+                        font.pixelSize: 12
+                        Accessible.name: text
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 16
+                    implicitHeight: limitation.implicitHeight + 20
+                    color: theme.panel
+                    border.color: theme.line
+                    border.width: 1
+                    Text {
+                        id: limitation
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        text: "A reported overlap is evidence of competing file claims, not proof of what the game loads. Runtime scripts, load order, and game behavior are not evaluated."
+                        color: theme.muted
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Label {
+                    visible: !!page.controller && page.controller.error.length > 0
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 16
+                    text: "Scan failed: " + (page.controller ? page.controller.error : "")
+                    color: theme.gold
+                    wrapMode: Text.WordWrap
+                    Accessible.name: text
+                }
+
+                RowLayout {
+                    visible: !!page.controller && page.controller.hasResult && !page.compactDetail
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 12
+                    spacing: 10
+                    TextField {
+                        id: searchField
+                        objectName: "conflictSearch"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        placeholderText: "Search findings, resources, sources, or paths"
+                        Accessible.name: "Search conflict findings"
+                        selectByMouse: true
+                        onTextChanged: page.query = text
+                        background: Rectangle {
+                            color: theme.field
+                            border.width: searchField.activeFocus ? 2 : 1
+                            border.color: searchField.activeFocus ? theme.gold : theme.line
+                            radius: 3
+                        }
+                    }
+                    ComboBox {
+                        id: categoryBox
+                        objectName: "conflictCategoryFilter"
+                        Layout.preferredWidth: page.compact ? 150 : 190
+                        Layout.preferredHeight: 38
+                        model: page.categoryLabels()
+                        currentIndex: Math.max(0, page.categoryOptions().indexOf(page.categoryFilter))
+                        Accessible.name: "Filter findings by category"
+                        onActivated: page.categoryFilter = page.categoryOptions()[currentIndex]
+                    }
+                }
+
+                Label {
+                    visible: !!page.controller && page.controller.scanning
+                    Layout.fillWidth: true
+                    Layout.margins: 32
+                    text: "Inspecting files and resource claims…"
+                    color: theme.gold
+                    Accessible.name: text
+                }
+
+                Label {
+                    visible: !page.controller || (!page.controller.hasResult && !page.controller.scanning && (!page.controller.error || page.controller.error.length === 0))
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.topMargin: 24
+                    Layout.bottomMargin: 24
+                    text: page.gamePath ? "No scan yet. Run a read-only scan to inspect mod resource claims." : "Choose a game folder before scanning its mods."
+                    color: theme.muted
+                    wrapMode: Text.WordWrap
+                }
+
+                Label {
+                    visible: !!page.controller && page.controller.hasResult && page.filteredFindings.length === 0 && !page.compactDetail
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.topMargin: 20
+                    Layout.bottomMargin: 20
+                    text: page.findings().length === 0 ? "No competing claims were reported." : "No findings match this search or category."
+                    color: theme.muted
+                    wrapMode: Text.WordWrap
+                }
+
+                SplitView {
+                    id: resultsSplit
+                    visible: !!page.controller && page.controller.hasResult && page.filteredFindings.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: page.compact ? 500 : Math.max(430, page.height - 330)
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    orientation: page.compact ? Qt.Vertical : Qt.Horizontal
+                    handle: Rectangle {
+                        implicitWidth: resultsSplit.orientation === Qt.Horizontal ? 5 : parent.width
+                        implicitHeight: resultsSplit.orientation === Qt.Vertical ? 5 : parent.height
+                        color: SplitHandle.pressed ? theme.red : SplitHandle.hovered ? theme.redHover : theme.line
+                    }
+
+                    Item {
+                        SplitView.preferredWidth: page.compact ? resultsSplit.width : 350
+                        SplitView.minimumWidth: page.compact ? 0 : 250
+                        SplitView.minimumHeight: page.compact ? 180 : 0
+                        SplitView.fillWidth: !page.compact
+                        SplitView.fillHeight: page.compact
+                        visible: !page.compact || !page.compactDetail
+                        ListView {
+                            id: findingList
+                            objectName: "conflictFindingList"
+                            anchors.fill: parent
+                            clip: true
+                            model: page.filteredFindings
+                            currentIndex: Math.max(0, page.selectedIndex)
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar {
+                                policy: ScrollBar.AsNeeded
+                            }
+                            delegate: ConflictFindingRow {
+                                required property int index
+                                required property var modelData
+                                width: findingList.width
+                                finding: modelData
+                                selected: index === page.selectedIndex
+                                objectName: "conflictFinding_" + index
+                                onClicked: {
+                                    page.selectFinding(modelData, index, true);
+                                }
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                                        page.moveSelection(event.key === Qt.Key_Up ? -1 : 1);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                                        page.selectFinding(modelData, index, true);
+                                        event.accepted = true;
+                                    }
+                                }
+                            }
+                            onCurrentIndexChanged: {
+                                if (page.suppressListSelection || currentIndex < 0 || currentIndex >= page.filteredFindings.length)
+                                    return;
+                                const item = page.filteredFindings[currentIndex];
+                                const key = page.findingKey(item);
+                                if (key !== page.selectedFindingKey)
+                                    page.selectFinding(item, currentIndex, false);
+                            }
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                                    page.moveSelection(event.key === Qt.Key_Up ? -1 : 1);
+                                    event.accepted = true;
+                                }
+                            }
+                        }
+                    }
+
+                    ConflictFindingDetail {
+                        SplitView.preferredWidth: page.compact ? resultsSplit.width : 600
+                        SplitView.minimumWidth: page.compact ? 0 : 360
+                        SplitView.fillWidth: true
+                        SplitView.fillHeight: true
+                        visible: !page.compact || page.compactDetail
+                        finding: page.filteredFindings.length > 0 ? page.filteredFindings[Math.max(0, Math.min(page.selectedIndex, page.filteredFindings.length - 1))] : ({})
+                        sourceCount: page.controller && page.controller.result ? page.controller.result.sourceCount || 0 : 0
+                        claimCount: page.controller && page.controller.result ? page.controller.result.claimCount || 0 : 0
+                    }
+                }
+
+                ConflictWarningList {
+                    visible: !!page.controller && page.controller.hasResult && page.warnings().length > 0
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 24
+                    Layout.topMargin: 16
+                    warnings: page.warnings()
+                }
+            }
+        }
+    }
+}

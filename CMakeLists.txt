@@ -56,6 +56,8 @@ set(APP_CPP_SOURCES
     src/app/mods/LmlCatalog.cpp
     src/app/mods/LmlCatalog.h
     src/app/conflicts/ConflictScanTypes.h
+    src/app/conflicts/ConflictController.cpp
+    src/app/conflicts/ConflictController.h
     src/app/conflicts/ConflictScanMain.cpp
     src/app/conflicts/ConflictScanMain.h
     src/app/conflicts/ConflictScanner.cpp
@@ -115,6 +117,10 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/Tag.qml
         src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
+        src/app/pages/ConflictScannerPage.qml
+        src/app/pages/conflicts/components/ConflictFindingRow.qml
+        src/app/pages/conflicts/components/ConflictFindingDetail.qml
+        src/app/pages/conflicts/components/ConflictWarningList.qml
         src/app/pages/AboutPage.qml
         src/app/pages/InventoryPage.qml
         src/app/pages/dependencies/components/DependencyToolCard.qml

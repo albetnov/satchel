@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Test Quick QuickControls2 QuickTest)
 
 add_test(NAME lint-cpp-tests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/LintCppTests.py")
 
@@ -9,8 +9,8 @@ qt_add_executable(ini-parser-tests
 )
 target_link_libraries(ini-parser-tests PRIVATE Qt6::Test)
 target_compile_definitions(ini-parser-tests PRIVATE
-    INI_TEST_FIXTURE="${CMAKE_SOURCE_DIR}/test_example.ini"
-    INI_TEST_DOT="${CMAKE_BINARY_DIR}/test_example.ini.ast.dot"
+    INI_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/parser-coverage.ini"
+    INI_TEST_DOT="${CMAKE_BINARY_DIR}/parser-coverage.ini.ast.dot"
 )
 add_test(NAME ini-parser-tests COMMAND ini-parser-tests)
 
@@ -107,3 +107,71 @@ qt_add_executable(conflict-scanner-tests
 )
 target_link_libraries(conflict-scanner-tests PRIVATE Qt6::Test Qt6::Xml)
 add_test(NAME conflict-scanner-tests COMMAND conflict-scanner-tests)
+
+qt_add_executable(conflict-controller-tests
+    ConflictControllerTests.cpp
+    ../src/app/conflicts/ConflictController.cpp
+    ../src/app/conflicts/ConflictController.h
+    ../src/app/conflicts/ConflictScanner.cpp
+    ../src/app/conflicts/ModDiscovery.cpp
+    ../src/app/conflicts/LmlManifestParser.cpp
+    ../src/app/conflicts/ResourceResolver.cpp
+    ../src/app/conflicts/ConflictAnalyzer.cpp
+    ../src/app/mods/LmlCatalog.cpp
+    ../src/app/game/GameLocator.cpp
+)
+target_link_libraries(conflict-controller-tests PRIVATE Qt6::Test Qt6::Concurrent Qt6::Xml)
+add_test(NAME conflict-controller-tests COMMAND conflict-controller-tests)
+
+qt_add_executable(conflict-scanner-page-quick-tests
+    ConflictScannerPageQuickTests.cpp
+)
+set_source_files_properties(
+    ../src/app/Theme.qml PROPERTIES QT_RESOURCE_ALIAS Theme.qml
+)
+set_source_files_properties(
+    ../src/app/components/ActionButton.qml PROPERTIES QT_RESOURCE_ALIAS ActionButton.qml
+)
+set_source_files_properties(
+    ../src/app/components/Caption.qml PROPERTIES QT_RESOURCE_ALIAS Caption.qml
+)
+set_source_files_properties(
+    ../src/app/pages/ConflictScannerPage.qml PROPERTIES QT_RESOURCE_ALIAS ConflictScannerPage.qml
+)
+set_source_files_properties(
+    ../src/app/pages/conflicts/components/ConflictFindingRow.qml
+    PROPERTIES QT_RESOURCE_ALIAS ConflictFindingRow.qml
+)
+set_source_files_properties(
+    ../src/app/pages/conflicts/components/ConflictFindingDetail.qml
+    PROPERTIES QT_RESOURCE_ALIAS ConflictFindingDetail.qml
+)
+set_source_files_properties(
+    ../src/app/pages/conflicts/components/ConflictWarningList.qml
+    PROPERTIES QT_RESOURCE_ALIAS ConflictWarningList.qml
+)
+set_source_files_properties(
+    ../src/app/components/Rule.qml PROPERTIES QT_RESOURCE_ALIAS Rule.qml
+)
+qt_add_qml_module(conflict-scanner-page-quick-tests
+    URI Rdr2ModManager
+    VERSION 1.0
+    NO_IMPORT_SCAN
+    QML_FILES
+        ../src/app/Theme.qml
+        ../src/app/components/ActionButton.qml
+        ../src/app/components/Caption.qml
+        ../src/app/components/Rule.qml
+        ../src/app/pages/ConflictScannerPage.qml
+        ../src/app/pages/conflicts/components/ConflictFindingRow.qml
+        ../src/app/pages/conflicts/components/ConflictFindingDetail.qml
+        ../src/app/pages/conflicts/components/ConflictWarningList.qml
+)
+target_link_libraries(conflict-scanner-page-quick-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+target_compile_definitions(conflict-scanner-page-quick-tests PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+)
+add_test(NAME conflict-scanner-page-quick-tests COMMAND conflict-scanner-page-quick-tests)
+set_tests_properties(conflict-scanner-page-quick-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+)

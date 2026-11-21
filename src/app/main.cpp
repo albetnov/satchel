@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -12,6 +13,7 @@
 #include <cstdio>
 
 #include "browse/BrowseController.h"
+#include "conflicts/ConflictController.h"
 #include "conflicts/ConflictScanMain.h"
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
@@ -35,6 +37,7 @@ int main(int argc, char* argv[]) {
     ModController modController(gameSetup.settingsFilePath());
     ModFileController modFileController;
     BrowseController browseController;
+    ConflictController conflictController;
     QQmlApplicationEngine engine;
     QFile satchelLicense(":/qt/qml/Rdr2ModManager/LICENSE");
     const QString satchelLicenseText = satchelLicense.open(QIODevice::ReadOnly)
@@ -66,6 +69,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("modController", &modController);
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
     engine.rootContext()->setContextProperty("browseController", &browseController);
+    engine.rootContext()->setContextProperty("conflictController", &conflictController);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
@@ -79,6 +83,53 @@ int main(int argc, char* argv[]) {
     if (captureIndex >= 0 && captureIndex + 1 < args.size()) {
         const QString& directory = args.at(captureIndex + 1);
         QDir().mkpath(directory);
+        // Capture-only, fictional results; this object never scans or writes game files.
+        QQmlComponent previewComponent(&engine);
+        previewComponent.setData(R"(
+            import QtQml
+            QtObject {
+                property var result: ({ findings: [], warnings: [], sourceCount: 0, claimCount: 0 })
+                property bool hasResult: true
+                property bool scanning: false
+                property string error: ""
+                function scanAsync() {}
+            }
+        )",
+                                 QUrl());
+        QObject* previewController = previewComponent.create();
+        if (previewController) {
+            previewController->setParent(&engine);
+            QVariantList previewFindings{
+                QVariantMap{
+                    {"category", "RESOURCE_OVERWRITE"},
+                    {"description",
+                     "Sample: two mods replace the same resource with different files."},
+                    {"resourceId", "update:/common/data/horse.meta"},
+                    {"sourceModIds", QStringList{"Sample Ranch Effects", "Sample Stable Pack"}},
+                    {"evidencePaths", QStringList{"lml/Sample Ranch Effects/install.xml",
+                                                  "lml/Sample Stable Pack/horse.meta"}},
+                    {"expectedWinner", ""}},
+                QVariantMap{{"category", "UNRESOLVED_RESOURCE"},
+                            {"description", "Sample: the target resource could not be determined."},
+                            {"resourceId", "lml/stream/sample.ytd"},
+                            {"sourceModIds", QStringList{"LML stream folder"}},
+                            {"evidencePaths", QStringList{"lml/stream/sample.ytd"}},
+                            {"expectedWinner", ""}}};
+            QVariantList previewWarnings{QVariantMap{
+                {"category", "unresolved_resource"},
+                {"message", "Sample: a stream file could not be mapped with certainty."},
+                {"path", "lml/stream/sample.ytd"},
+                {"line", 0}}};
+            previewController->setProperty("result", QVariantMap{{"findings", previewFindings},
+                                                                 {"warnings", previewWarnings},
+                                                                 {"sourceCount", 4},
+                                                                 {"claimCount", 12}});
+            if (QObject* scannerPage =
+                    engine.rootObjects().first()->findChild<QObject*>("conflictScannerPage")) {
+                scannerPage->setProperty("controller", QVariant::fromValue(previewController));
+                QMetaObject::invokeMethod(scannerPage, "rebuildFilteredFindings");
+            }
+        }
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         window->setProperty("gamePath", QStringLiteral("Sample game folder · visual preview"));
         window->setProperty("gameFolderSelected", false);
@@ -215,13 +266,61 @@ int main(int argc, char* argv[]) {
                                          folderSaved, browseSaved] {
                                             const bool compactSaved = window->grabWindow().save(
                                                 directory + "/package-tree-compact.png");
-                                            std::printf("Visual review captures saved to %s\n",
-                                                        qPrintable(directory));
-                                            app.exit(saved && treeSaved && sourceSaved &&
-                                                             folderSaved && browseSaved &&
-                                                             compactSaved
-                                                         ? 0
-                                                         : 2);
+                                            window->setProperty("page", 3);
+                                            window->resize(1440, 900);
+                                            QTimer::singleShot(
+                                                500, &app,
+                                                [window, directory, &app, saved, treeSaved,
+                                                 sourceSaved, folderSaved, browseSaved,
+                                                 compactSaved] {
+                                                    const bool scannerSaved =
+                                                        window->grabWindow().save(
+                                                            directory + "/conflict-scanner.png");
+                                                    window->resize(760, 620);
+                                                    QTimer::singleShot(
+                                                        500, &app,
+                                                        [window, directory, &app, saved, treeSaved,
+                                                         sourceSaved, folderSaved, browseSaved,
+                                                         compactSaved, scannerSaved] {
+                                                            const bool scannerCompactSaved =
+                                                                window->grabWindow().save(
+                                                                    directory + "/conflict-scanner-"
+                                                                                "compact.png");
+                                                            if (QObject* scannerPage =
+                                                                    window->findChild<QObject*>(
+                                                                        "conflictScannerPage"))
+                                                                scannerPage->setProperty(
+                                                                    "compactDetail", true);
+                                                            QTimer::singleShot(
+                                                                500, &app,
+                                                                [window, directory, &app, saved,
+                                                                 treeSaved, sourceSaved,
+                                                                 folderSaved, browseSaved,
+                                                                 compactSaved, scannerSaved,
+                                                                 scannerCompactSaved] {
+                                                                    const bool detailSaved =
+                                                                        window->grabWindow().save(
+                                                                            directory +
+                                                                            "/conflict-scanner-"
+                                                                            "detail-compact.png");
+                                                                    std::printf(
+                                                                        "Visual review captures "
+                                                                        "saved to %s\n",
+                                                                        qPrintable(directory));
+                                                                    app.exit(
+                                                                        saved && treeSaved &&
+                                                                                sourceSaved &&
+                                                                                folderSaved &&
+                                                                                browseSaved &&
+                                                                                compactSaved &&
+                                                                                scannerSaved &&
+                                                                                scannerCompactSaved &&
+                                                                                detailSaved
+                                                                            ? 0
+                                                                            : 2);
+                                                                });
+                                                        });
+                                                });
                                         });
                                 });
                         });

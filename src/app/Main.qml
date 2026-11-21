@@ -35,6 +35,7 @@ ApplicationWindow {
     property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
+    onGamePathChanged: conflictController.gamePath = gamePath
     readonly property var mods: modController.mods
     readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
             name: "No mod selected",
@@ -74,6 +75,15 @@ ApplicationWindow {
         dependencyController.scanAsync(gamePath);
         modController.scanAsync(gamePath);
     }
+    function navigateToPage(targetPage) {
+        if (targetPage === page)
+            return;
+        if (modFileController.iniDirty) {
+            flash("Save or revert configuration changes before changing pages.");
+            return;
+        }
+        page = targetPage;
+    }
     function selectMod(index) {
         if (index === selectedIndex) {
             inventoryPage.compactDetail = true;
@@ -108,6 +118,7 @@ ApplicationWindow {
             inventoryPage.loadSelectedFiles();
         }
     }
+    Component.onCompleted: conflictController.gamePath = gamePath
     Timer {
         id: noticeTimer
         interval: 4500
@@ -126,7 +137,7 @@ ApplicationWindow {
         Sidebar {
             currentPage: root.page
             compact: root.compact
-            onNavigate: page => root.page = page
+            onNavigate: page => root.navigateToPage(page)
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -231,6 +242,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
             }
+            ConflictScannerPage {
+                visible: root.page === 3
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                controller: conflictController
+                gamePath: root.gamePath
+                compact: root.compact
+            }
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: root.notice ? 48 : 32
@@ -240,7 +259,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page >= 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true

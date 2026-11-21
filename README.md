@@ -18,6 +18,14 @@ Included and Excluded filters to change which entries are visible. Select
 **View source tree** to inspect the full package and read `.md` or `.txt` files.
 Existing destination files are backed up before replacement.
 
+## Scan for conflicts
+
+Open **Conflict Scanner** and select **Scan** to inspect the selected game
+folder. Select a finding to review the resources, mods, and evidence involved;
+review scan warnings for files or mappings that could not be analyzed. The scan
+is read-only. Resource overlap does not establish that mods are incompatible at
+runtime, and a scan with no findings does not prove compatibility.
+
 ## Development setup
 
 Install Qt 6.8 or newer with Qt Quick, Quick Controls, Dialogs, Network, XML,

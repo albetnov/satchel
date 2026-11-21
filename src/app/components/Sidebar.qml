@@ -35,13 +35,26 @@ Rectangle {
             }
         }
         Repeater {
-            model: ["Inventory", "Dependencies"]
+            model: [
+                {
+                    label: "Inventory",
+                    page: 0
+                },
+                {
+                    label: "Conflict Scanner",
+                    page: 3
+                },
+                {
+                    label: "Dependencies",
+                    page: 1
+                }
+            ]
             delegate: Button {
                 id: navButton
-                required property string modelData
+                required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                implicitHeight: index === 1 ? 54 : 42
+                implicitHeight: navButton.modelData.page === 1 ? 54 : 42
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 ColumnLayout {
@@ -52,14 +65,14 @@ Rectangle {
                     anchors.rightMargin: 10
                     spacing: 0
                     Text {
-                        text: navButton.modelData
-                        color: sidebar.currentPage === navButton.index ? theme.text : theme.muted
+                        text: sidebar.compact && navButton.modelData.page === 3 ? "Conflicts" : navButton.modelData.label
+                        color: sidebar.currentPage === navButton.modelData.page ? theme.text : theme.muted
                         font.pixelSize: 14
-                        font.weight: sidebar.currentPage === navButton.index ? Font.DemiBold : Font.Normal
+                        font.weight: sidebar.currentPage === navButton.modelData.page ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: true
                     }
                     Text {
-                        visible: navButton.index === 1
+                        visible: navButton.modelData.page === 1
                         text: "EXPERIMENTAL"
                         color: theme.gold
                         font.pixelSize: 9
@@ -69,12 +82,12 @@ Rectangle {
                 }
                 background: Rectangle {
                     radius: 3
-                    color: sidebar.currentPage === navButton.index ? theme.selected : navButton.hovered ? theme.field : "transparent"
+                    color: sidebar.currentPage === navButton.modelData.page ? theme.selected : navButton.hovered ? theme.field : "transparent"
                     border.width: navButton.visualFocus ? 1 : 0
                     border.color: theme.gold
                 }
-                onClicked: sidebar.navigate(index)
-                Accessible.name: navButton.index === 1 ? "Dependencies, Experimental" : navButton.modelData
+                onClicked: sidebar.navigate(navButton.modelData.page)
+                Accessible.name: navButton.modelData.page === 1 ? "Dependencies, Experimental" : navButton.modelData.label
             }
         }
         Item {

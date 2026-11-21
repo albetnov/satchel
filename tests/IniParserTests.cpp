@@ -21,7 +21,7 @@ qsizetype countType(const QVector<IniAstNode>& nodes, IniAstNode::Type type) {
 }
 
 qsizetype countSettings(const IniDocument& document) {
-    qsizetype count = 0;
+    qsizetype count = countType(document.preamble(), IniAstNode::Type::Setting);
     for (const IniSection& section : document.sections())
         count += countType(section.nodes, IniAstNode::Type::Setting);
     return count;
@@ -36,6 +36,10 @@ qsizetype countComments(const IniDocument& document) {
 
 qsizetype countInlineComments(const IniDocument& document) {
     qsizetype count = 0;
+    for (const IniAstNode& node : document.preamble()) {
+        if (node.type == IniAstNode::Type::Setting && node.setting->comment())
+            ++count;
+    }
     for (const IniSection& section : document.sections()) {
         for (const IniAstNode& node : section.nodes) {
             if (node.type == IniAstNode::Type::Setting && node.setting->comment())
@@ -84,36 +88,37 @@ class IniParserTests final : public QObject {
                  QString(source).replace("RewardsScale=1.0", "RewardsScale=1.5"));
     }
 
-    void parsesTheCompleteExampleAndComments() {
+    void parsesTheAuthoredFixtureAndComments() {
         const QString source = fixtureText();
         QVERIFY(!source.isEmpty());
 
         const IniDocument document = IniParser::parse(source);
-        QCOMPARE(document.sections().size(), 1);
-        QCOMPARE(document.sections().first().name, QStringLiteral("SETTINGS"));
-        QCOMPARE(document.sections().first().nodes.size() + 1, source.count('\n'));
-        QCOMPARE(countSettings(document), 598);
-        QCOMPARE(countComments(document), 156);
-        QCOMPARE(countInlineComments(document), 570);
+        QCOMPARE(document.sections().size(), 2);
+        QCOMPARE(document.sections().first().name, QStringLiteral("Core"));
+        QCOMPARE(document.sections().last().name, QStringLiteral("Paths"));
+        QCOMPARE(countSettings(document), 5);
+        QCOMPARE(countComments(document), 4);
+        QCOMPARE(countInlineComments(document), 3);
 
-        const IniSetting* version = document.get(QStringLiteral("BH_CONFIG_VERSION"));
-        QVERIFY(version);
-        QCOMPARE(version->value(), QStringLiteral("148"));
-        QVERIFY(version->comment());
-        QCOMPARE(version->comment()->delimiter, QStringLiteral("//"));
-        QCOMPARE(version->comment()->text,
-                 QStringLiteral("Internal INI schema version, managed by Bandit Hideouts."));
+        const IniSetting* enabled = document.get(QStringLiteral("enabled"));
+        QVERIFY(enabled);
+        QCOMPARE(enabled->value(), QStringLiteral("1"));
+        QVERIFY(enabled->comment());
+        QCOMPARE(enabled->comment()->delimiter, QStringLiteral(";"));
+        QCOMPARE(enabled->comment()->text, QStringLiteral("active flag"));
 
-        const IniSetting* hotkey = document.get(QStringLiteral("DISABLE_HOTKEY"),
-                                                QStringLiteral("SETTINGS"));
+        const IniSetting* hotkey = document.get(QStringLiteral("hotkey"), QStringLiteral("Core"));
         QVERIFY(hotkey);
         QCOMPARE(hotkey->leadingComments().size(), 2);
-        QCOMPARE(hotkey->leadingComments().first().text, QStringLiteral("Story Settings //"));
-        QCOMPARE(hotkey->leadingComments().last().text, QStringLiteral("Disable Mod Hotkey //"));
+        QCOMPARE(hotkey->leadingComments().first().text, QStringLiteral("Controls"));
+        QCOMPARE(hotkey->leadingComments().last().text, QStringLiteral("Keyboard input"));
+        QCOMPARE(hotkey->comment()->delimiter, QStringLiteral("//"));
 
-        const IniSetting* reward = document.get(QStringLiteral("REWARD_AT_POST_OFFICE"));
-        QVERIFY(reward);
-        QCOMPARE(reward->trailingComments().size(), 2);
+        const IniSetting* output = document.get(QStringLiteral("output"), QStringLiteral("Paths"));
+        QVERIFY(output);
+        QCOMPARE(output->value(), QStringLiteral("mods/data"));
+        QCOMPARE(output->leadingComments().size(), 1);
+        QCOMPARE(countType(document.sections().first().nodes, IniAstNode::Type::Other), 1);
 
         const QString dotPath = QStringLiteral(INI_TEST_DOT);
         QFile dotFile(dotPath);
