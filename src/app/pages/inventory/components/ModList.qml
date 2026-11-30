@@ -45,10 +45,20 @@ Rectangle {
                 Caption {
                     text: pane.host.mods.length + " mods"
                 }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
                 ActionButton {
                     text: "Add mod"
+                    implicitHeight: 30
+                    leftPadding: 10
+                    rightPadding: 10
                     enabled: pane.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty
                     onClicked: pane.archiveImportRequested()
+                }
+                Item {
+                    Layout.fillWidth: true
                 }
             }
             Field {

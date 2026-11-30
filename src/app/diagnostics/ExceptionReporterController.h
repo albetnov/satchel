@@ -17,6 +17,8 @@ class ExceptionReporterController final : public QObject {
     Q_PROPERTY(QStringList lmlLogPaths READ lmlLogPaths WRITE setLmlLogPaths NOTIFY inputsChanged)
     Q_PROPERTY(
         QStringList protonLogPaths READ protonLogPaths WRITE setProtonLogPaths NOTIFY inputsChanged)
+    Q_PROPERTY(QStringList protonCrashFilePaths READ protonCrashFilePaths WRITE
+                   setProtonCrashFilePaths NOTIFY inputsChanged)
     Q_PROPERTY(
         QStringList crashFilePaths READ crashFilePaths WRITE setCrashFilePaths NOTIFY inputsChanged)
     Q_PROPERTY(QString protonLogDir READ protonLogDir WRITE setProtonLogDir NOTIFY inputsChanged)
@@ -41,6 +43,8 @@ class ExceptionReporterController final : public QObject {
     void setLmlLogPaths(const QStringList& paths);
     QStringList protonLogPaths() const;
     void setProtonLogPaths(const QStringList& paths);
+    QStringList protonCrashFilePaths() const;
+    void setProtonCrashFilePaths(const QStringList& paths);
     QStringList crashFilePaths() const;
     void setCrashFilePaths(const QStringList& paths);
     QString protonLogDir() const;
@@ -81,6 +85,7 @@ class ExceptionReporterController final : public QObject {
     QString m_gamePath;
     QStringList m_lmlLogPaths;
     QStringList m_protonLogPaths;
+    QStringList m_protonCrashFilePaths;
     QStringList m_crashFilePaths;
     QString m_protonLogDir;
     QString m_protonCrashDir;

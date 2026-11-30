@@ -92,6 +92,7 @@ CollectionResult WindowsDiagnosticCollector::collect(const Context& context) con
 }
 CollectionResult ProtonDiagnosticCollector::collect(const Context& context) const {
     CollectionResult result;
+    collectPaths(context.protonCrashFiles, "proton_crash", false, result);
     QStringList logs = context.protonLogs;
     const QString directory =
         context.protonLogDir.isEmpty() ? QDir::homePath() : context.protonLogDir;

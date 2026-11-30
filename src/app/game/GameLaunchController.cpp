@@ -1,0 +1,385 @@
+#include "GameLaunchController.h"
+
+#include "GameLocator.h"
+
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QTimer>
+#include <QUrl>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <TlHelp32.h>
+#include <Windows.h>
+#endif
+
+GameLaunchController::GameLaunchController(QObject* parent) : QObject(parent) {
+    m_pollTimer.setInterval(1000);
+    connect(&m_pollTimer, &QTimer::timeout, this, &GameLaunchController::inspectSession);
+}
+
+GameLaunchController::~GameLaunchController() {
+#ifdef Q_OS_WIN
+    for (const quintptr rawHandle : m_processHandles)
+        CloseHandle(reinterpret_cast<HANDLE>(rawHandle));
+#endif
+}
+
+QString GameLaunchController::state() const { return m_state; }
+bool GameLaunchController::active() const { return m_active; }
+bool GameLaunchController::running() const { return m_running; }
+QString GameLaunchController::protonLogPath() const { return m_protonLogPath; }
+bool GameLaunchController::crashDetected() const { return m_crashDetected; }
+QString GameLaunchController::crashSummary() const { return m_crashSummary; }
+QString GameLaunchController::crashLogExcerpt() const { return m_crashLogExcerpt; }
+QStringList GameLaunchController::crashFilePaths() const { return m_crashFilePaths; }
+QStringList GameLaunchController::protonCrashFilePaths() const { return m_protonCrashFilePaths; }
+
+bool GameLaunchController::launch(const QString& gamePath) {
+    if (m_active) {
+        m_state = QStringLiteral("Satchel is already watching an RDR 2 session.");
+        emit stateChanged();
+        return false;
+    }
+    const QString validationError = GameLocator::validateGamePath(gamePath);
+    if (!validationError.isEmpty()) {
+        m_state = validationError;
+        emit stateChanged();
+        return false;
+    }
+
+    m_gamePath = QDir::cleanPath(QDir::fromNativeSeparators(gamePath.trimmed()));
+    m_baselineProcessIds = gameProcessIds();
+    m_sessionProcessIds.clear();
+    m_startedAt = QDateTime::currentDateTimeUtc();
+    m_protonLogPath.clear();
+    m_crashDumpsAtStart = crashDumpSnapshot();
+    m_crashDetected = false;
+    m_crashSummary.clear();
+    m_crashLogExcerpt.clear();
+    m_crashFilePaths.clear();
+    m_protonCrashFilePaths.clear();
+    m_protonCrashReportDir.clear();
+    m_protonCrashFilesAtStart.clear();
+    m_crashReportBaselineCaptured = false;
+    m_windowsExceptionCode.clear();
+    rememberProcessHandles(m_baselineProcessIds);
+    ++m_sessionGeneration;
+    emit crashDetectedChanged();
+#ifdef Q_OS_LINUX
+    const QString logPath = QDir::home().filePath(QStringLiteral("steam-1174180.log"));
+    const QFileInfo logInfo(logPath);
+    m_logModifiedAtStart = logInfo.lastModified().toUTC();
+#endif
+
+    if (!QDesktopServices::openUrl(QUrl(QStringLiteral("steam://run/1174180")))) {
+#ifdef Q_OS_WIN
+        for (const quintptr rawHandle : m_processHandles)
+            CloseHandle(reinterpret_cast<HANDLE>(rawHandle));
+#endif
+        m_processHandles.clear();
+        m_state = QStringLiteral("Could not open Steam. Check that Steam is installed.");
+        emit stateChanged();
+        return false;
+    }
+
+    m_active = true;
+    m_running = !m_baselineProcessIds.isEmpty();
+    if (m_running) {
+        m_sessionProcessIds = m_baselineProcessIds;
+        m_state = QStringLiteral("RDR 2 was already running · Satchel is watching this session");
+    } else {
+        m_state = QStringLiteral("Steam launch requested · waiting for RDR 2");
+    }
+    m_pollTimer.start();
+    emit stateChanged();
+    return true;
+}
+
+void GameLaunchController::stopWatching() {
+    if (!m_active || m_running)
+        return;
+    m_active = false;
+    m_pollTimer.stop();
+    m_state = QStringLiteral("Satchel stopped waiting · Steam may still be starting RDR 2");
+    emit stateChanged();
+}
+
+void GameLaunchController::inspectSession() {
+    const QSet<qint64> current = gameProcessIds();
+    if (!m_running) {
+        for (const qint64 pid : current) {
+            if (!m_baselineProcessIds.contains(pid))
+                m_sessionProcessIds.insert(pid);
+        }
+        if (!m_sessionProcessIds.isEmpty()) {
+            rememberProcessHandles(m_sessionProcessIds);
+#ifdef Q_OS_LINUX
+            m_protonCrashReportDir = protonCrashReportDirectory(m_sessionProcessIds);
+            if (!m_protonCrashReportDir.isEmpty()) {
+                m_protonCrashFilesAtStart = directorySnapshot(m_protonCrashReportDir);
+                m_crashReportBaselineCaptured = true;
+            }
+#endif
+            m_running = true;
+            m_state = QStringLiteral("RDR 2 is running · Satchel is watching this session");
+            emit stateChanged();
+            return;
+        }
+        if (m_startedAt.msecsTo(QDateTime::currentDateTimeUtc()) > 120000 &&
+            !m_state.startsWith(QStringLiteral("Still waiting"))) {
+            m_state =
+                QStringLiteral("Still waiting for RDR 2 · slow Proton startup can take a while");
+            emit stateChanged();
+        }
+        return;
+    }
+
+    rememberProcessHandles(current);
+#ifdef Q_OS_LINUX
+    if (m_protonCrashReportDir.isEmpty())
+        m_protonCrashReportDir = protonCrashReportDirectory(m_sessionProcessIds);
+    if (!m_protonCrashReportDir.isEmpty() && !m_crashReportBaselineCaptured) {
+        m_protonCrashFilesAtStart = directorySnapshot(m_protonCrashReportDir);
+        m_crashReportBaselineCaptured = true;
+    }
+#endif
+    for (auto it = m_sessionProcessIds.begin(); it != m_sessionProcessIds.end();) {
+        if (!current.contains(*it))
+#ifdef Q_OS_WIN
+        {
+            const auto handleIt = m_processHandles.find(*it);
+            if (handleIt != m_processHandles.end()) {
+                HANDLE process = reinterpret_cast<HANDLE>(handleIt.value());
+                DWORD exitCode = STILL_ACTIVE;
+                if (WaitForSingleObject(process, 0) == WAIT_OBJECT_0 &&
+                    GetExitCodeProcess(process, &exitCode) && exitCode >= 0xC0000000UL) {
+                    m_windowsExceptionCode =
+                        QStringLiteral("0x%1").arg(exitCode, 8, 16, QLatin1Char('0')).toUpper();
+                }
+                CloseHandle(process);
+                m_processHandles.erase(handleIt);
+            }
+            it = m_sessionProcessIds.erase(it);
+        }
+#else
+            it = m_sessionProcessIds.erase(it);
+#endif
+        else
+            ++it;
+    }
+    if (!m_sessionProcessIds.isEmpty())
+        return;
+
+    m_running = false;
+    m_pollTimer.stop();
+    m_state = QStringLiteral("RDR 2 closed · checking for crash evidence");
+    emit stateChanged();
+    const quint64 sessionGeneration = m_sessionGeneration;
+    QTimer::singleShot(1800, this,
+                       [this, sessionGeneration]() { finishSession(sessionGeneration); });
+}
+
+void GameLaunchController::finishSession(quint64 sessionGeneration) {
+    if (sessionGeneration != m_sessionGeneration || !m_active)
+        return;
+    m_active = false;
+#ifdef Q_OS_LINUX
+    const QFileInfo logInfo(QDir::home().filePath(QStringLiteral("steam-1174180.log")));
+    const QDateTime modifiedAtEnd = logInfo.lastModified().toUTC();
+    if (logInfo.isFile() && modifiedAtEnd > m_logModifiedAtStart &&
+        modifiedAtEnd >= m_startedAt.addSecs(-1))
+        m_protonLogPath = logInfo.absoluteFilePath();
+    if (!m_protonLogPath.isEmpty()) {
+        QFile log(m_protonLogPath);
+        if (log.open(QIODevice::ReadOnly)) {
+            const qint64 bytesToRead = 2 * 1024 * 1024;
+            if (log.size() > bytesToRead)
+                log.seek(log.size() - bytesToRead);
+            const QStringList lines = QString::fromUtf8(log.readAll()).split('\n');
+            const QRegularExpression marker(
+                QStringLiteral("unhandled exception|unhandled page fault|"
+                               "exception_access_violation|segmentation fault"),
+                QRegularExpression::CaseInsensitiveOption);
+            QStringList evidenceLines;
+            for (qsizetype index = 0; index < lines.size(); ++index) {
+                if (!marker.match(lines.at(index)).hasMatch())
+                    continue;
+                const qsizetype first = qMax<qsizetype>(0, index - 1);
+                const qsizetype last = qMin<qsizetype>(lines.size() - 1, index + 1);
+                for (qsizetype excerptIndex = first; excerptIndex <= last; ++excerptIndex) {
+                    const QString line = lines.at(excerptIndex).trimmed();
+                    if (!line.isEmpty() && !evidenceLines.contains(line))
+                        evidenceLines.append(line);
+                }
+            }
+            while (evidenceLines.size() > 18)
+                evidenceLines.removeLast();
+            m_crashLogExcerpt = evidenceLines.join('\n').left(5000);
+        }
+    }
+#endif
+    if (!m_protonCrashReportDir.isEmpty()) {
+        const QHash<QString, QString> currentReports = directorySnapshot(m_protonCrashReportDir);
+        for (auto it = currentReports.cbegin(); it != currentReports.cend(); ++it) {
+            const QFileInfo info(it.key());
+            if (!m_protonCrashFilesAtStart.contains(it.key()) ||
+                m_protonCrashFilesAtStart.value(it.key()) != it.value()) {
+                if (info.lastModified().toUTC() >= m_startedAt.addSecs(-1))
+                    m_protonCrashFilePaths.append(it.key());
+            }
+        }
+    }
+    const QHash<QString, QString> currentDumps = crashDumpSnapshot();
+    for (auto it = currentDumps.cbegin(); it != currentDumps.cend(); ++it) {
+        if (!m_crashDumpsAtStart.contains(it.key()) ||
+            m_crashDumpsAtStart.value(it.key()) != it.value())
+            m_crashFilePaths.append(it.key());
+    }
+    const bool hasDump = !m_crashFilePaths.isEmpty();
+    const bool hasProtonArtifact = !m_protonCrashFilePaths.isEmpty();
+    const bool hasLogSignal = !m_crashLogExcerpt.isEmpty();
+    const bool hasWindowsException = !m_windowsExceptionCode.isEmpty();
+    m_crashDetected = hasDump || hasProtonArtifact || hasLogSignal || hasWindowsException;
+    if (hasWindowsException) {
+        m_crashSummary =
+            QStringLiteral("Windows reported an exception exit code (%1) for the game process.")
+                .arg(m_windowsExceptionCode);
+        if (hasDump)
+            m_crashSummary += QStringLiteral(
+                " A new crash dump was also found; Satchel has not decoded its stack trace.");
+    } else if (hasProtonArtifact) {
+        m_crashSummary = QStringLiteral(
+            "Proton wrote new crash-report files during this game session. The report may include "
+            "logs or a dump; Satchel does not decode dump traces.");
+    } else if (hasDump) {
+        m_crashSummary = QStringLiteral(
+            "A new Windows crash dump was found. Satchel has not decoded its stack trace.");
+    } else if (hasLogSignal) {
+        m_crashSummary =
+            QStringLiteral("The Proton log contains a possible unhandled-exception signal. It may "
+                           "refer to a helper process and does not establish the cause.");
+    }
+    m_state = m_crashDetected ? QStringLiteral("RDR 2 closed · crash evidence found")
+              : m_protonLogPath.isEmpty()
+                  ? QStringLiteral("RDR 2 closed · no crash evidence found")
+                  : QStringLiteral("RDR 2 closed · Proton log available; no crash signal found");
+    emit stateChanged();
+    emit crashDetectedChanged();
+}
+
+QHash<QString, QString> GameLaunchController::crashDumpSnapshot() const {
+    QHash<QString, QString> snapshot;
+#ifdef Q_OS_WIN
+    QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+    if (localAppData.isEmpty())
+        localAppData = QDir::home().filePath(QStringLiteral("AppData/Local"));
+    const QDir directory(QDir(localAppData).filePath(QStringLiteral("CrashDumps")));
+    const QFileInfoList files = directory.entryInfoList(QStringList{QStringLiteral("*.dmp")},
+                                                        QDir::Files | QDir::NoSymLinks);
+    for (const QFileInfo& info : files) {
+        const QString name = info.fileName();
+        if (!name.startsWith(QStringLiteral("RDR2.exe."), Qt::CaseInsensitive) &&
+            !name.startsWith(QStringLiteral("PlayRDR2.exe."), Qt::CaseInsensitive))
+            continue;
+        snapshot.insert(info.absoluteFilePath(),
+                        QString::number(info.lastModified().toMSecsSinceEpoch()) + ':' +
+                            QString::number(info.size()));
+    }
+#endif
+    return snapshot;
+}
+
+QHash<QString, QString> GameLaunchController::directorySnapshot(const QString& path) const {
+    QHash<QString, QString> snapshot;
+    const QFileInfo directoryInfo(path);
+    if (!directoryInfo.isDir() || directoryInfo.isSymLink())
+        return snapshot;
+    const QFileInfoList files =
+        QDir(path).entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name);
+    for (const QFileInfo& info : files) {
+        snapshot.insert(info.absoluteFilePath(),
+                        QString::number(info.lastModified().toMSecsSinceEpoch()) + ':' +
+                            QString::number(info.size()));
+    }
+    return snapshot;
+}
+
+QString GameLaunchController::protonCrashReportDirectory(const QSet<qint64>& processIds) const {
+#ifdef Q_OS_LINUX
+    for (const qint64 processId : processIds) {
+        QFile environment(QStringLiteral("/proc/%1/environ").arg(processId));
+        if (!environment.open(QIODevice::ReadOnly))
+            continue;
+        const QList<QByteArray> entries = environment.readAll().split('\0');
+        for (const QByteArray& entry : entries) {
+            constexpr char variable[] = "PROTON_CRASH_REPORT_DIR=";
+            if (!entry.startsWith(variable))
+                continue;
+            const QString path = QString::fromLocal8Bit(entry.mid(sizeof(variable) - 1)).trimmed();
+            const QFileInfo info(path);
+            if (info.isDir() && !info.isSymLink())
+                return info.absoluteFilePath();
+        }
+    }
+#else
+    Q_UNUSED(processIds);
+#endif
+    return {};
+}
+
+void GameLaunchController::rememberProcessHandles(const QSet<qint64>& processIds) {
+#ifdef Q_OS_WIN
+    for (const qint64 processId : processIds) {
+        if (m_processHandles.contains(processId))
+            continue;
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
+                                     static_cast<DWORD>(processId));
+        if (process)
+            m_processHandles.insert(processId, reinterpret_cast<quintptr>(process));
+    }
+#else
+    Q_UNUSED(processIds);
+#endif
+}
+
+QSet<qint64> GameLaunchController::gameProcessIds() const {
+    QSet<qint64> pids;
+#ifdef Q_OS_WIN
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return pids;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            const QString executable = QString::fromWCharArray(entry.szExeFile);
+            if (executable.compare(QStringLiteral("RDR2.exe"), Qt::CaseInsensitive) == 0 ||
+                executable.compare(QStringLiteral("PlayRDR2.exe"), Qt::CaseInsensitive) == 0)
+                pids.insert(static_cast<qint64>(entry.th32ProcessID));
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+#else
+    QDir proc(QStringLiteral("/proc"));
+    const QStringList entries = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& entry : entries) {
+        bool ok = false;
+        const qint64 pid = entry.toLongLong(&ok);
+        if (!ok)
+            continue;
+        QFile commandLine(proc.filePath(entry + QStringLiteral("/cmdline")));
+        if (!commandLine.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray command = commandLine.readAll().toLower();
+        if (command.contains("rdr2.exe") || command.contains("playrdr2.exe"))
+            pids.insert(pid);
+    }
+#endif
+    return pids;
+}

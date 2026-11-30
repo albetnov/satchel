@@ -11,7 +11,10 @@
 #include <QDomElement>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
+#include <QSettings>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -224,18 +227,27 @@ bool ModController::importing() const { return m_importing; }
 bool ModController::inspecting() const { return m_inspecting; }
 bool ModController::deleting() const { return m_deleting; }
 QString ModController::backupLocation() const { return m_backupLocation; }
+bool ModController::safeModeActive() const { return !m_safeModeSnapshot.isEmpty(); }
 
 void ModController::setGamePath(const QString& path) {
     const QString normalized = cleanPath(path);
     if (m_gamePath == normalized)
         return;
     m_gamePath = normalized;
+    const bool wasSafeModeActive = safeModeActive();
     m_mods.clear();
     m_baseMods.clear();
     m_files.clear();
     m_scannedAt.clear();
     m_overrides.clear();
     m_importedMods.clear();
+    m_safeModeSnapshot.clear();
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    if (settings.value("Mods/safeModeGamePath").toString() == normalized) {
+        const auto snapshot = QJsonDocument::fromJson(
+            settings.value("Mods/safeModeSnapshot").toString().toUtf8());
+        m_safeModeSnapshot = snapshot.object().toVariantMap();
+    }
     const ModCatalogStore::State state = ModCatalogStore::load(m_settingsFilePath, normalized);
     m_overrides = state.overrides;
     m_importedMods = state.importedMods;
@@ -249,6 +261,88 @@ void ModController::setGamePath(const QString& path) {
     setError({});
     emit gamePathChanged();
     emit scanResultChanged();
+    if (wasSafeModeActive != safeModeActive())
+        emit safeModeChanged();
+}
+
+int ModController::safeModeAffectedCount() const {
+    if (safeModeActive())
+        return m_safeModeSnapshot.size();
+    int count = 0;
+    for (const QVariant& modValue : m_mods) {
+        const QVariantMap mod = modValue.toMap();
+        QVariantList components = mod.value("components").toList();
+        if (components.isEmpty())
+            components.append(mod);
+        for (const QVariant& componentValue : components) {
+            const QVariantMap component = componentValue.toMap();
+            const QString type = component.value("type", mod.value("type")).toString();
+            const QString state = component.value("state", mod.value("state")).toString();
+            const bool canToggle = component.value("canToggle", mod.value("canToggle")).toBool();
+            if (canToggle && state == "enabled" && (type == "ASI" || type == "LML"))
+                ++count;
+        }
+    }
+    return count;
+}
+
+bool ModController::applySafeMode() {
+    if (safeModeActive() || m_gamePath.isEmpty() || m_scanning || m_deleting || m_importing ||
+        m_inspecting) {
+        setError(QStringLiteral("Safe Mode is unavailable while mod work is in progress."));
+        return false;
+    }
+    QVariantMap snapshot;
+    // setModComponentEnabled rebuilds m_mods after every successful toggle, so iterate over a
+    // stable copy of the inventory while applying the batch.
+    const QVariantList modsToDisable = m_mods;
+    for (const QVariant& modValue : modsToDisable) {
+        const QVariantMap mod = modValue.toMap();
+        QVariantList components = mod.value("components").toList();
+        if (components.isEmpty())
+            components.append(mod);
+        for (const QVariant& componentValue : components) {
+            const QVariantMap component = componentValue.toMap();
+            const QString type = component.value("type", mod.value("type")).toString();
+            const QString state = component.value("state", mod.value("state")).toString();
+            const bool canToggle = component.value("canToggle", mod.value("canToggle")).toBool();
+            if (!canToggle || state != "enabled" || (type != "ASI" && type != "LML"))
+                continue;
+            const QString componentKey = component.value("key", mod.value("key")).toString();
+            const QString key = mod.value("key").toString() + QLatin1Char('|') + componentKey;
+            if (setModComponentEnabled(mod.value("key").toString(),
+                                       componentKey, false))
+                snapshot.insert(key, true);
+        }
+    }
+    m_safeModeSnapshot = snapshot;
+    saveSafeModeSnapshot();
+    emit safeModeChanged();
+    return !snapshot.isEmpty();
+}
+
+bool ModController::restoreSafeMode() {
+    if (!safeModeActive())
+        return false;
+    const QVariantMap snapshot = m_safeModeSnapshot;
+    for (auto it = snapshot.cbegin(); it != snapshot.cend(); ++it) {
+        const QStringList keys = it.key().split(QLatin1Char('|'));
+        if (keys.size() != 2)
+            continue;
+        if (setModComponentEnabled(keys.at(0), keys.at(1), it.value().toBool()))
+            m_safeModeSnapshot.remove(it.key());
+    }
+    saveSafeModeSnapshot();
+    emit safeModeChanged();
+    return m_safeModeSnapshot.isEmpty();
+}
+
+void ModController::saveSafeModeSnapshot() {
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.setValue("Mods/safeModeGamePath", m_gamePath);
+    settings.setValue("Mods/safeModeSnapshot", QString::fromUtf8(
+        QJsonDocument::fromVariant(m_safeModeSnapshot).toJson(QJsonDocument::Compact)));
+    settings.sync();
 }
 
 bool ModController::hasSavedScan(const QString& path) const {

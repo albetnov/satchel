@@ -9,6 +9,7 @@ struct Context {
     QString gamePath;
     QStringList lmlLogs;
     QStringList protonLogs;
+    QStringList protonCrashFiles;
     QStringList crashFiles;
     QString protonLogDir;
     QString protonCrashDir;

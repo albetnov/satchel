@@ -5,6 +5,26 @@ collection on Linux (including Steam/Proton) and Windows. It detects ASI and LML
 mods, lets you enable or disable them, filter the inventory, and review
 associated INI and log files.
 
+Use **Run** in the game header to start the Steam copy of RDR 2. **Run options**
+can launch with the current mod states or enter Safe Mode and launch. Safe Mode
+disables enabled ASI/LML mods and keeps them disabled until you choose **Restore
+saved mod states**. Satchel watches for the game process to start and exit; an
+exit does not by itself indicate a crash. If it finds a Windows exception exit
+code, a new game-specific dump, a Proton crash report, or a possible unhandled
+exception in a fresh Proton log, it opens a report prompt with the available
+evidence and recommends Safe Mode for the next run. Proton log signals can come
+from a helper process and do not establish the cause; Satchel does not decode
+dump stack traces. Without crash evidence, Satchel only reports that the game
+closed. A slow start remains watched; use
+**Options → Stop waiting for RDR 2** to stop monitoring without stopping Steam.
+On Linux, add
+`PROTON_LOG=1 %command%` to the game's Steam launch options to enable Proton
+logs. To collect Proton crash-report files too, add
+`PROTON_CRASH_REPORT_DIR=/path/to/crash-reports` to those launch options; Satchel
+detects the directory from the running game process and attaches new files from
+that session. Proton does not clean up this directory, so manage its contents.
+A fresh log can also be reviewed from the footer after the game exits.
+
 Backups are stored in `~/.local/share/Satchel/backups/` on Linux and
 `%LOCALAPPDATA%/Satchel/backups/` on Windows.
 

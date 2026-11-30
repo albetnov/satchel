@@ -19,6 +19,7 @@
 #include "dependencies/DependencyController.h"
 #include "dependencies/DependencyInstaller.h"
 #include "diagnostics/ExceptionReporterController.h"
+#include "game/GameLaunchController.h"
 #include "game/GameSetup.h"
 #include "mods/ModController.h"
 #include "mods/ModFileController.h"
@@ -39,6 +40,7 @@ int main(int argc, char* argv[]) {
     GameSetup gameSetup;
     DependencyController dependencyController(gameSetup.settingsFilePath());
     ModController modController(gameSetup.settingsFilePath());
+    GameLaunchController gameLaunchController;
     ModFileController modFileController;
     BrowseController browseController;
     ConflictController conflictController;
@@ -70,6 +72,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("licenseNotices", licenseNotices);
     engine.rootContext()->setContextProperty("dependencyInstaller", &dependencyInstaller);
     engine.rootContext()->setContextProperty("gameSetup", &gameSetup);
+    engine.rootContext()->setContextProperty("gameLaunchController", &gameLaunchController);
     engine.rootContext()->setContextProperty("dependencyController", &dependencyController);
     engine.rootContext()->setContextProperty("modController", &modController);
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
@@ -160,6 +163,7 @@ int main(int argc, char* argv[]) {
                 property string error: ""
                 property var lmlLogPaths: []
                 property var protonLogPaths: []
+                property var protonCrashFilePaths: []
                 property var crashFilePaths: []
                 function collectAsync() {}
                 function exportJson(path) { return true }
@@ -224,6 +228,15 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(900, &app, [window, directory] {
             window->grabWindow().save(directory + "/desktop.png");
             window->setProperty("activeTab", 2);
+        });
+        QTimer::singleShot(1000, &app, [window, directory, &app] {
+            QObject* runSplitButton = window->findChild<QObject*>("runSplitButton");
+            if (!runSplitButton || !QMetaObject::invokeMethod(runSplitButton, "openMenu"))
+                return;
+            QTimer::singleShot(160, &app, [window, directory, runSplitButton] {
+                window->grabWindow().save(directory + "/run-options.png");
+                QMetaObject::invokeMethod(runSplitButton, "closeMenu");
+            });
         });
         QTimer::singleShot(1400, &app, [window, directory] {
             window->grabWindow().save(directory + "/logs.png");
@@ -674,17 +687,64 @@ int main(int argc, char* argv[]) {
                                                                                                                                                                                                                                      .save(
                                                                                                                                                                                                                                          directory +
                                                                                                                                                                                                                                          "/exception-reporter-artifacts.png");
-                                                                                                                                                                                                                             std::printf(
-                                                                                                                                                                                                                                 "Visual review captures saved to %s\n",
-                                                                                                                                                                                                                                 qPrintable(
-                                                                                                                                                                                                                                     directory));
-                                                                                                                                                                                                                             app
-                                                                                                                                                                                                                                 .exit(saved &&
-                                                                                                                                                                                                                                               treeSaved &&
-                                                                                                                                                                                                                                               sourceSaved && folderSaved && browseSaved && compactSaved && scannerSaved && scannerCompactSaved && detailSaved && reporterSaved && reporterCompactSaved && reporterDetailCompactSaved &&
-                                                                                                                                                                                                                                               reporterArtifactsSaved
-                                                                                                                                                                                                                                           ? 0
-                                                                                                                                                                                                                                           : 2);
+                                                                                            const bool previousCapturesSaved =
+                                                                                                saved && treeSaved && sourceSaved && folderSaved && browseSaved && compactSaved && scannerSaved && scannerCompactSaved && detailSaved && reporterSaved && reporterCompactSaved && reporterDetailCompactSaved && reporterArtifactsSaved;
+                                                                                            QObject* crashDialog =
+                                                                                                window->findChild<QObject*>("crashReportDialog");
+                                                                                            if (crashDialog) {
+                                                                                                crashDialog->setProperty(
+                                                                                                    "summary",
+                                                                                                    "The Proton log contains a possible unhandled-exception signal. It may refer to a helper process and does not establish the cause.");
+                                                                                                crashDialog->setProperty(
+                                                                                                    "excerpt",
+                                                                                                    "012c:err:seh:dispatch_exception EXCEPTION_ACCESS_VIOLATION\nRDR2.exe raised an unhandled exception near session end.");
+                                                                                                crashDialog->setProperty(
+                                                                                                    "crashFilePaths",
+                                                                                                    QStringList{});
+                                                                                                crashDialog->setProperty(
+                                                                                                    "protonCrashFilePaths",
+                                                                                                    QStringList{QStringLiteral("Sample: report_2026_11_30.tar.gz")});
+                                                                                                QMetaObject::invokeMethod(crashDialog, "open");
+                                                                                                QTimer::singleShot(
+                                                                                                    300,
+                                                                                                    &app,
+                                                                                                    [window,
+                                                                                                     directory,
+                                                                                                     &app,
+                                                                                                     previousCapturesSaved] {
+                                                                                                        const bool crashDialogSaved =
+                                                                                                            window->grabWindow().save(
+                                                                                                                directory +
+                                                                                                                "/exception-crash-dialog.png");
+                                                                                                        window->resize(900, 740);
+                                                                                                        QTimer::singleShot(
+                                                                                                            300,
+                                                                                                            &app,
+                                                                                                            [window,
+                                                                                                             directory,
+                                                                                                             &app,
+                                                                                                             previousCapturesSaved,
+                                                                                                             crashDialogSaved] {
+                                                                                                                const bool compactDialogSaved =
+                                                                                                                    window->grabWindow().save(
+                                                                                                                        directory +
+                                                                                                                        "/exception-crash-dialog-compact.png");
+                                                                                                                std::printf(
+                                                                                                                    "Visual review captures saved to %s\n",
+                                                                                                                    qPrintable(directory));
+                                                                                                                app.exit(previousCapturesSaved &&
+                                                                                                                         crashDialogSaved &&
+                                                                                                                         compactDialogSaved
+                                                                                                                             ? 0
+                                                                                                                             : 2);
+                                                                                                            });
+                                                                                                    });
+                                                                                                return;
+                                                                                            }
+                                                                                            std::printf(
+                                                                                                "Visual review captures saved to %s\n",
+                                                                                                qPrintable(directory));
+                                                                                            app.exit(previousCapturesSaved ? 0 : 2);
                                                                                                                                                                                                                          });
                                                                                                                                                                                                              });
                                                                                                                                                                                                  });

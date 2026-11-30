@@ -65,6 +65,36 @@ ApplicationWindow {
         if (!modController.hasSavedScan(gamePath))
             modController.scanAsync(gamePath);
     }
+    function runAvailable() {
+        return root.gameFolderSelected && !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty;
+    }
+    function runOptionsAvailable() {
+        return root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty;
+    }
+    function launchGame() {
+        if (!runAvailable())
+            return;
+        if (!gameLaunchController.launch(root.gamePath))
+            flash(gameLaunchController.state);
+    }
+    function requestSafeModeLaunch() {
+        if (modController.safeModeActive) {
+            launchGame();
+            return;
+        }
+        if (modController.safeModeAffectedCount === 0) {
+            launchGame();
+            return;
+        }
+        safeModeDialog.restoreMode = false;
+        safeModeDialog.runAfterSafeMode = true;
+        safeModeDialog.open();
+    }
+    function requestSafeModeRestore() {
+        safeModeDialog.restoreMode = true;
+        safeModeDialog.runAfterSafeMode = false;
+        safeModeDialog.open();
+    }
     function rescanAll() {
         if (!gameFolderSelected)
             return;
@@ -154,6 +184,7 @@ ApplicationWindow {
                     spacing: 16
                     ColumnLayout {
                         spacing: 5
+                        Layout.minimumWidth: 100
                         Layout.fillWidth: true
                         Label {
                             text: "Red Dead Redemption 2"
@@ -169,13 +200,66 @@ ApplicationWindow {
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
+                        Text {
+                            visible: modController.safeModeActive || gameLaunchController.state.length > 0
+                            text: (modController.safeModeActive ? "Safe Mode active · " + modController.safeModeAffectedCount + " components disabled" : "") + (gameLaunchController.state.length > 0 ? (modController.safeModeActive ? " · " : "") + gameLaunchController.state : "")
+                            color: modController.safeModeActive ? t.gold : gameLaunchController.running ? t.green : t.muted
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            Accessible.name: text
+                        }
                     }
                     ActionButton {
                         text: "Change folder"
-                        enabled: !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
+                        implicitHeight: 32
+                        leftPadding: 10
+                        rightPadding: 10
+                        enabled: !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                         onClicked: {
                             gameFolderSetup.beginChange(root.gamePath);
                             root.gameFolderSelected = false;
+                        }
+                    }
+                    RunSplitButton {
+                        runEnabled: root.runAvailable()
+                        optionsEnabled: root.runOptionsAvailable()
+                        waiting: gameLaunchController.active && !gameLaunchController.running
+                        running: gameLaunchController.running
+                        options: [
+                            {
+                                action: "current",
+                                text: "Run with current mod states",
+                                enabled: root.runAvailable()
+                            },
+                            {
+                                action: "safe",
+                                text: modController.safeModeActive ? "Run in Safe Mode" : "Enter Safe Mode and run",
+                                enabled: root.runAvailable() && (modController.safeModeActive || modController.safeModeAffectedCount > 0)
+                            }
+                        ].concat(gameLaunchController.active && !gameLaunchController.running ? [
+                            {
+                                action: "stop",
+                                text: "Stop waiting for RDR 2",
+                                enabled: true
+                            }
+                        ] : []).concat(modController.safeModeActive ? [
+                            {
+                                action: "restore",
+                                text: "Restore saved mod states",
+                                enabled: !gameLaunchController.active && root.runOptionsAvailable()
+                            }
+                        ] : [])
+                        onRunRequested: root.launchGame()
+                        onOptionRequested: action => {
+                            if (action === "current")
+                                root.launchGame();
+                            else if (action === "safe")
+                                root.requestSafeModeLaunch();
+                            else if (action === "stop")
+                                gameLaunchController.stopWatching();
+                            else if (action === "restore")
+                                root.requestSafeModeRestore();
                         }
                     }
                     Item {
@@ -186,7 +270,10 @@ ApplicationWindow {
                             anchors.fill: parent
                             text: dependencyController.scanning || modController.scanning ? "Rescanning…" : "Rescan"
                             quiet: true
-                            enabled: root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
+                            implicitHeight: 32
+                            leftPadding: 10
+                            rightPadding: 10
+                            enabled: root.gameFolderSelected && !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                             Accessible.name: dependencyController.scanning || modController.scanning ? "Rescanning mods and dependencies" : "Rescan mods and dependencies"
                             onClicked: {
                                 root.rescanAll();
@@ -287,8 +374,39 @@ ApplicationWindow {
                         implicitHeight: 30
                         onClicked: root.notice = ""
                     }
+                    ActionButton {
+                        visible: gameLaunchController.protonLogPath.length > 0 && root.page !== 4
+                        text: "Review Proton log"
+                        quiet: true
+                        implicitHeight: 30
+                        onClicked: {
+                            exceptionReporterController.gamePath = root.gamePath;
+                            exceptionReporterController.protonLogPaths = [gameLaunchController.protonLogPath];
+                            root.navigateToPage(4);
+                            exceptionReporterController.collectAsync();
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    Connections {
+        target: gameLaunchController
+        function onStateChanged() {
+            if (gameLaunchController.state.length > 0)
+                Accessible.announce(gameLaunchController.state, Accessible.Polite);
+        }
+        function onCrashDetectedChanged() {
+            if (gameLaunchController.crashDetected)
+                crashReportDialog.open();
+        }
+    }
+    Connections {
+        target: modController
+        function onSafeModeChanged() {
+            const message = modController.safeModeActive ? "Safe Mode enabled. " + modController.safeModeAffectedCount + " mod components disabled." : "Saved mod states restored.";
+            Accessible.announce(message, Accessible.Polite);
         }
     }
 
@@ -298,5 +416,78 @@ ApplicationWindow {
         visible: !root.gameFolderSelected
         onGamePathConfirmed: path => root.activateGamePath(path)
         onCancelRequested: root.gameFolderSelected = true
+    }
+
+    CrashReportDialog {
+        id: crashReportDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(600, root.width - 40)
+        summary: gameLaunchController.crashSummary
+        excerpt: gameLaunchController.crashLogExcerpt
+        crashFilePaths: gameLaunchController.crashFilePaths
+        protonCrashFilePaths: gameLaunchController.protonCrashFilePaths
+        onSafeModeRequested: {
+            if (!root.runAvailable()) {
+                root.flash("Save or revert configuration changes before launching again.");
+                return;
+            }
+            close();
+            root.requestSafeModeLaunch();
+        }
+        onReportRequested: {
+            root.navigateToPage(4);
+            if (root.page !== 4)
+                return;
+            close();
+            exceptionReporterController.gamePath = root.gamePath;
+            exceptionReporterController.protonLogPaths = gameLaunchController.protonLogPath.length > 0 ? [gameLaunchController.protonLogPath] : [];
+            exceptionReporterController.protonCrashFilePaths = gameLaunchController.protonCrashFilePaths;
+            exceptionReporterController.crashFilePaths = gameLaunchController.crashFilePaths;
+            exceptionReporterController.collectAsync();
+        }
+    }
+
+    Dialog {
+        id: safeModeDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        property bool restoreMode: false
+        property bool runAfterSafeMode: false
+        title: restoreMode ? "Restore mod states?" : "Run with Safe Mode?"
+        standardButtons: Dialog.Cancel | Dialog.Ok
+        onOpened: safeModeError.text = ""
+        onAccepted: {
+            const success = restoreMode ? modController.restoreSafeMode() : modController.applySafeMode();
+            if (!success) {
+                safeModeError.text = modController.error || (restoreMode ? "No saved mod states could be restored." : "No mod states could be changed.");
+                return;
+            }
+            safeModeError.text = "";
+            if (runAfterSafeMode)
+                root.launchGame();
+        }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + modController.safeModeAffectedCount + " ASI/LML components?" : "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components, then launch RDR 2? Their states will stay saved until you restore them."
+                color: t.text
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: safeModeDialog.restoreMode ? "Only mod states saved when Safe Mode was entered will be restored." : "Unknown LML states are left untouched. Changes apply to this and later launches until restored."
+                color: t.muted
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                id: safeModeError
+                Layout.fillWidth: true
+                color: t.redHover
+                wrapMode: Text.WordWrap
+            }
+        }
     }
 }

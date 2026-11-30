@@ -1,0 +1,78 @@
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QObject>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+
+class GameLaunchController final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool active READ active NOTIFY stateChanged)
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(QString protonLogPath READ protonLogPath NOTIFY stateChanged)
+    Q_PROPERTY(bool crashDetected READ crashDetected NOTIFY crashDetectedChanged)
+    Q_PROPERTY(QString crashSummary READ crashSummary NOTIFY crashDetectedChanged)
+    Q_PROPERTY(QString crashLogExcerpt READ crashLogExcerpt NOTIFY crashDetectedChanged)
+    Q_PROPERTY(QStringList crashFilePaths READ crashFilePaths NOTIFY crashDetectedChanged)
+    Q_PROPERTY(
+        QStringList protonCrashFilePaths READ protonCrashFilePaths NOTIFY crashDetectedChanged)
+
+  public:
+    explicit GameLaunchController(QObject* parent = nullptr);
+    ~GameLaunchController() override;
+
+    QString state() const;
+    bool active() const;
+    bool running() const;
+    QString protonLogPath() const;
+    bool crashDetected() const;
+    QString crashSummary() const;
+    QString crashLogExcerpt() const;
+    QStringList crashFilePaths() const;
+    QStringList protonCrashFilePaths() const;
+
+    Q_INVOKABLE bool launch(const QString& gamePath);
+    Q_INVOKABLE void stopWatching();
+
+  signals:
+    void stateChanged();
+    void crashDetectedChanged();
+
+  private slots:
+    void inspectSession();
+
+  private:
+    QSet<qint64> gameProcessIds() const;
+    QHash<QString, QString> crashDumpSnapshot() const;
+    QHash<QString, QString> directorySnapshot(const QString& path) const;
+    void rememberProcessHandles(const QSet<qint64>& processIds);
+    QString protonCrashReportDirectory(const QSet<qint64>& processIds) const;
+    void finishSession(quint64 sessionGeneration);
+
+    QString m_state;
+    QString m_gamePath;
+    QString m_protonLogPath;
+    QDateTime m_startedAt;
+    QDateTime m_logModifiedAtStart;
+    QHash<QString, QString> m_crashDumpsAtStart;
+    QHash<qint64, quintptr> m_processHandles;
+    QSet<qint64> m_baselineProcessIds;
+    QSet<qint64> m_sessionProcessIds;
+    QTimer m_pollTimer;
+    QString m_crashSummary;
+    QString m_crashLogExcerpt;
+    QStringList m_crashFilePaths;
+    QString m_windowsExceptionCode;
+    QString m_protonCrashReportDir;
+    QStringList m_protonCrashFilePaths;
+    QHash<QString, QString> m_protonCrashFilesAtStart;
+    bool m_crashReportBaselineCaptured = false;
+    quint64 m_sessionGeneration = 0;
+    bool m_crashDetected = false;
+    bool m_active = false;
+    bool m_running = false;
+};

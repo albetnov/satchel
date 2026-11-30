@@ -81,6 +81,7 @@ Item {
             return;
         controller.lmlLogPaths = [];
         controller.protonLogPaths = [];
+        controller.protonCrashFilePaths = [];
         controller.crashFilePaths = [];
     }
 
@@ -222,7 +223,7 @@ Item {
                         onClicked: exportPicker.open()
                     }
                     ActionButton {
-                        visible: page.controller && (page.controller.lmlLogPaths.length + page.controller.protonLogPaths.length + page.controller.crashFilePaths.length) > 0
+                        visible: page.controller && (page.controller.lmlLogPaths.length + page.controller.protonLogPaths.length + page.controller.protonCrashFilePaths.length + page.controller.crashFilePaths.length) > 0
                         text: "Clear attachments"
                         quiet: true
                         Accessible.name: "Clear all attached diagnostic files"
@@ -302,7 +303,7 @@ Item {
                     spacing: 8
                     Text {
                         Layout.fillWidth: true
-                        text: "Attached files\n" + (page.controller ? [...page.controller.lmlLogPaths, ...page.controller.protonLogPaths, ...page.controller.crashFilePaths].join("\n") : "None")
+                        text: "Attached files\n" + (page.controller ? [...page.controller.lmlLogPaths, ...page.controller.protonLogPaths, ...page.controller.protonCrashFilePaths, ...page.controller.crashFilePaths].join("\n") : "None")
                         color: theme.muted
                         wrapMode: Text.WordWrap
                         font.family: theme.mono

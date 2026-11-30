@@ -36,6 +36,8 @@ set(APP_CPP_SOURCES
     src/app/game/AppSettings.h
     src/app/game/GameLocator.cpp
     src/app/game/GameLocator.h
+    src/app/game/GameLaunchController.cpp
+    src/app/game/GameLaunchController.h
     src/app/game/GameSetup.cpp
     src/app/game/GameSetup.h
     src/app/dependencies/DependencyInstaller.cpp
@@ -123,10 +125,12 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/Theme.qml
         src/app/components/ActionButton.qml
         src/app/components/Caption.qml
+        src/app/components/CrashReportDialog.qml
         src/app/components/Field.qml
         src/app/components/GameFolderSetup.qml
         src/app/components/Heading.qml
         src/app/components/Rule.qml
+        src/app/components/RunSplitButton.qml
         src/app/components/Sidebar.qml
         src/app/components/Tag.qml
         src/app/components/UnsavedChangesDialog.qml

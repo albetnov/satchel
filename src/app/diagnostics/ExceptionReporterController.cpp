@@ -87,6 +87,7 @@ void ExceptionReporterController::setGamePath(const QString& path) {
     m_reportJson.clear();
     m_lmlLogPaths.clear();
     m_protonLogPaths.clear();
+    m_protonCrashFilePaths.clear();
     m_crashFilePaths.clear();
     m_protonLogDir.clear();
     m_protonCrashDir.clear();
@@ -109,6 +110,15 @@ void ExceptionReporterController::setProtonLogPaths(const QStringList& paths) {
     m_protonLogPaths.clear();
     for (const auto& path : paths)
         m_protonLogPaths.append(localPath(path));
+    emit inputsChanged();
+}
+QStringList ExceptionReporterController::protonCrashFilePaths() const {
+    return m_protonCrashFilePaths;
+}
+void ExceptionReporterController::setProtonCrashFilePaths(const QStringList& paths) {
+    m_protonCrashFilePaths.clear();
+    for (const auto& path : paths)
+        m_protonCrashFilePaths.append(localPath(path));
     emit inputsChanged();
 }
 QStringList ExceptionReporterController::crashFilePaths() const { return m_crashFilePaths; }
@@ -141,6 +151,7 @@ void ExceptionReporterController::collectAsync() {
     context.gamePath = m_gamePath;
     context.lmlLogs = m_lmlLogPaths;
     context.protonLogs = m_protonLogPaths;
+    context.protonCrashFiles = m_protonCrashFilePaths;
     context.crashFiles = m_crashFilePaths;
     context.protonLogDir = m_protonLogDir;
     context.protonCrashDir = m_protonCrashDir;

@@ -21,6 +21,8 @@ class ModController final : public QObject {
     Q_PROPERTY(bool inspecting READ inspecting NOTIFY inspectingChanged)
     Q_PROPERTY(bool deleting READ deleting NOTIFY deletingChanged)
     Q_PROPERTY(QString backupLocation READ backupLocation NOTIFY backupLocationChanged)
+    Q_PROPERTY(bool safeModeActive READ safeModeActive NOTIFY safeModeChanged)
+    Q_PROPERTY(int safeModeAffectedCount READ safeModeAffectedCount NOTIFY scanResultChanged)
 
   public:
     explicit ModController(QString settingsFilePath, QObject* parent = nullptr);
@@ -37,6 +39,7 @@ class ModController final : public QObject {
     bool inspecting() const;
     bool deleting() const;
     QString backupLocation() const;
+    bool safeModeActive() const;
 
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
@@ -46,6 +49,9 @@ class ModController final : public QObject {
     Q_INVOKABLE bool setModEnabled(const QString& modKey, bool enabled);
     Q_INVOKABLE bool setModComponentEnabled(const QString& modKey, const QString& componentKey,
                                             bool enabled);
+    Q_INVOKABLE int safeModeAffectedCount() const;
+    Q_INVOKABLE bool applySafeMode();
+    Q_INVOKABLE bool restoreSafeMode();
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
     Q_INVOKABLE void clearAssociation(const QString& modKey, const QString& kind);
@@ -71,6 +77,7 @@ class ModController final : public QObject {
     void inspectingChanged();
     void deletingChanged();
     void backupLocationChanged();
+    void safeModeChanged();
     void importFinished(bool success, const QString& message, const QString& backupPath);
     void packageInspected(const QVariantMap& preview);
     void deleteFinished(bool success, const QString& message);
@@ -85,6 +92,7 @@ class ModController final : public QObject {
     void applyOverrides();
     void saveCache();
     bool setLmlEnabled(const QString& relativePath, bool enabled);
+    void saveSafeModeSnapshot();
 
     QString m_settingsFilePath;
     QString m_gamePath;
@@ -99,6 +107,7 @@ class ModController final : public QObject {
     bool m_inspecting = false;
     bool m_deleting = false;
     QString m_backupLocation;
+    QVariantMap m_safeModeSnapshot;
     QVariantList m_importedMods;
     ModPackageService m_packageService;
     QFutureWatcher<QPair<QVariantMap, QString>> m_scanWatcher;
