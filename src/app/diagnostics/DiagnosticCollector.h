@@ -5,6 +5,8 @@ namespace diagnostics {
 struct CollectionResult {
     QList<Artifact> artifacts;
     QList<Event> events;
+    QList<TraceExcerpt> traceExcerpts;
+    QList<ScriptHookIncident> scriptHookIncidents;
     QStringList warnings;
 };
 class DiagnosticCollector {

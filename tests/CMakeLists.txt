@@ -179,6 +179,7 @@ set_tests_properties(conflict-scanner-page-quick-tests PROPERTIES
 qt_add_executable(exception-reporter-tests
     ExceptionReporterTests.cpp
     ../src/app/diagnostics/Collectors.cpp
+    ../src/app/diagnostics/ScriptHookTraceParser.cpp
     ../src/app/diagnostics/DiagnosticCorrelator.cpp
     ../src/app/diagnostics/DiagnosticReportJson.cpp
     ../src/app/diagnostics/ExceptionReporter.cpp
@@ -197,6 +198,7 @@ qt_add_executable(exception-reporter-controller-tests
     ../src/app/diagnostics/ExceptionReporterController.cpp
     ../src/app/diagnostics/ExceptionReporterController.h
     ../src/app/diagnostics/Collectors.cpp
+    ../src/app/diagnostics/ScriptHookTraceParser.cpp
     ../src/app/diagnostics/DiagnosticCorrelator.cpp
     ../src/app/diagnostics/DiagnosticReportJson.cpp
     ../src/app/diagnostics/ExceptionReporter.cpp

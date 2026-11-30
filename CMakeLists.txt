@@ -19,6 +19,8 @@ set(APP_CPP_SOURCES
     src/app/diagnostics/DiagnosticCollector.h
     src/app/diagnostics/Collectors.h
     src/app/diagnostics/Collectors.cpp
+    src/app/diagnostics/ScriptHookTraceParser.h
+    src/app/diagnostics/ScriptHookTraceParser.cpp
     src/app/diagnostics/DiagnosticCorrelator.h
     src/app/diagnostics/DiagnosticCorrelator.cpp
     src/app/diagnostics/ExceptionReporter.h

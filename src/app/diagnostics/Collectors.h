@@ -10,6 +10,10 @@ class ProtonDiagnosticCollector final : public DiagnosticCollector {
   public:
     CollectionResult collect(const Context& context) const override;
 };
+class ScriptHookDiagnosticCollector final : public DiagnosticCollector {
+  public:
+    CollectionResult collect(const Context& context) const override;
+};
 class WindowsDiagnosticCollector final : public DiagnosticCollector {
   public:
     CollectionResult collect(const Context& context) const override;

@@ -17,6 +17,8 @@ void correlate(Session& session) {
             modules[QFileInfo(source.path).fileName().toCaseFolded()].append(source.id);
     }
     for (const auto& event : session.events) {
+        if (event.category == QStringLiteral("script_exception"))
+            continue;
         QStringList matches;
         if (!event.resourceId.isEmpty())
             matches = resources.value(event.resourceId);

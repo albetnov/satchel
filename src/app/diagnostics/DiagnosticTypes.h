@@ -45,6 +45,20 @@ struct Finding {
     QStringList evidenceIds;
     QString expectedWinner;
     QString action;
+    QString evidenceExcerpt;
+};
+struct TraceExcerpt {
+    QString source;
+    int firstLine = 0;
+    QString text;
+};
+struct ScriptHookIncident {
+    QString artifactId;
+    QString moduleName;
+    QString exceptionType;
+    QString excerpt;
+    int firstLine = 0;
+    int lastLine = 0;
 };
 struct Session {
     QString id;
@@ -55,6 +69,7 @@ struct Session {
     QList<Artifact> artifacts;
     QList<Event> events;
     QList<Finding> findings;
+    QList<TraceExcerpt> traceExcerpts;
     QStringList warnings;
 };
 } // namespace diagnostics

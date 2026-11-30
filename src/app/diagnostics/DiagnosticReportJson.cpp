@@ -1,8 +1,10 @@
 #include "DiagnosticReportJson.h"
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 namespace diagnostics {
 namespace {
@@ -22,6 +24,35 @@ QString activation(conflicts::Activation state) {
     return "unknown";
 }
 QJsonArray strings(const QStringList& values) { return QJsonArray::fromStringList(values); }
+QString redactLogExcerpt(QString text, const QString& gamePath) {
+    if (!gamePath.isEmpty()) {
+        text.replace(gamePath, QStringLiteral("[game]"), Qt::CaseInsensitive);
+        text.replace(QDir::toNativeSeparators(gamePath), QStringLiteral("[game]"),
+                     Qt::CaseInsensitive);
+        text.replace(QDir::fromNativeSeparators(gamePath), QStringLiteral("[game]"),
+                     Qt::CaseInsensitive);
+    }
+    static const QRegularExpression pathPattern(
+        QStringLiteral("(?:\\b[A-Za-z]:[\\\\/]|/home/"
+                       ")[^\\r\\n]*?\\.(?:asi|dll|exe|log|ini|dat|meta|ymt|xml)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    QList<QPair<qsizetype, qsizetype>> spans;
+    QStringList names;
+    auto matches = pathPattern.globalMatch(text);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        QString path = match.captured();
+        const qsizetype separator =
+            qMax(path.lastIndexOf(QLatin1Char('/')), path.lastIndexOf(QLatin1Char('\\')));
+        names.append(path.mid(separator + 1));
+        spans.append({match.capturedStart(), match.capturedLength()});
+    }
+    for (qsizetype index = spans.size(); index > 0; --index) {
+        const auto span = spans.at(index - 1);
+        text.replace(span.first, span.second, QStringLiteral("[path]/%1").arg(names.at(index - 1)));
+    }
+    return text;
+}
 } // namespace
 QByteArray reportJson(const Session& session) {
     QJsonArray mods, artifacts, events, findings, conflicts, warnings, evidence, actions;
@@ -49,16 +80,23 @@ QByteArray reportJson(const Session& session) {
                                   {"artifactId", event.artifactId},
                                   {"line", event.line}});
     for (const auto& finding : session.findings)
-        findings.append(QJsonObject{{"id", finding.id},
-                                    {"category", finding.category},
-                                    {"severity", finding.severity},
-                                    {"evidenceStrength", finding.strength},
-                                    {"title", finding.title},
-                                    {"description", finding.description},
-                                    {"affectedMods", strings(finding.mods)},
-                                    {"affectedResources", strings(finding.resources)},
-                                    {"evidenceIds", strings(finding.evidenceIds)},
-                                    {"suggestedAction", finding.action}});
+        findings.append(QJsonObject{
+            {"id", finding.id},
+            {"category", finding.category},
+            {"severity", finding.severity},
+            {"evidenceStrength", finding.strength},
+            {"title", finding.title},
+            {"description", finding.description},
+            {"affectedMods", strings(finding.mods)},
+            {"affectedResources", strings(finding.resources)},
+            {"evidenceIds", strings(finding.evidenceIds)},
+            {"evidenceExcerpt", redactLogExcerpt(finding.evidenceExcerpt, session.gamePath)},
+            {"suggestedAction", finding.action}});
+    QJsonArray traces;
+    for (const auto& trace : session.traceExcerpts)
+        traces.append(QJsonObject{{"source", trace.source},
+                                  {"firstLine", trace.firstLine},
+                                  {"text", redactLogExcerpt(trace.text, session.gamePath)}});
     evidence = events;
     int findingNumber = 0;
     for (const auto& finding : session.snapshot.findings) {
@@ -105,6 +143,7 @@ QByteArray reportJson(const Session& session) {
                        {"modInventorySnapshot", mods},
                        {"artifacts", artifacts},
                        {"events", events},
+                       {"traceExcerpts", traces},
                        {"conflictFindings", conflicts},
                        {"runtimeFindings", findings},
                        {"evidence", evidence},
