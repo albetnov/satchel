@@ -1,5 +1,6 @@
 #include "GameLaunchController.h"
 
+#include "../diagnostics/ScriptHookTraceParser.h"
 #include "GameLocator.h"
 
 #include <QDesktopServices>
@@ -37,6 +38,7 @@ QString GameLaunchController::protonLogPath() const { return m_protonLogPath; }
 bool GameLaunchController::crashDetected() const { return m_crashDetected; }
 QString GameLaunchController::crashSummary() const { return m_crashSummary; }
 QString GameLaunchController::crashLogExcerpt() const { return m_crashLogExcerpt; }
+QString GameLaunchController::crashLogSource() const { return m_crashLogSource; }
 QStringList GameLaunchController::crashFilePaths() const { return m_crashFilePaths; }
 QStringList GameLaunchController::protonCrashFilePaths() const { return m_protonCrashFilePaths; }
 
@@ -60,8 +62,17 @@ bool GameLaunchController::launch(const QString& gamePath) {
     m_protonLogPath.clear();
     m_crashDumpsAtStart = crashDumpSnapshot();
     m_crashDetected = false;
+    m_scriptHookErrorDetected = false;
     m_crashSummary.clear();
     m_crashLogExcerpt.clear();
+    m_crashLogSource.clear();
+    m_scriptHookLogPath = QDir(m_gamePath).filePath(QStringLiteral("ScriptHookRDR2.log"));
+    m_scriptHookExceptionType.clear();
+    m_scriptHookModuleName.clear();
+    m_scriptHookLogOffset = QFileInfo(m_scriptHookLogPath).size();
+    m_scriptHookPendingLine.clear();
+    m_scriptHookTailLines.clear();
+    m_scriptHookIncidentKeys.clear();
     m_crashFilePaths.clear();
     m_protonCrashFilePaths.clear();
     m_protonCrashReportDir.clear();
@@ -140,6 +151,7 @@ void GameLaunchController::inspectSession() {
         return;
     }
 
+    inspectScriptHookLog();
     rememberProcessHandles(current);
 #ifdef Q_OS_LINUX
     if (m_protonCrashReportDir.isEmpty())
@@ -220,7 +232,10 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
             }
             while (evidenceLines.size() > 18)
                 evidenceLines.removeLast();
-            m_crashLogExcerpt = evidenceLines.join('\n').left(5000);
+            if (!m_scriptHookErrorDetected) {
+                m_crashLogExcerpt = evidenceLines.join('\n').left(5000);
+                m_crashLogSource = QStringLiteral("Proton log");
+            }
         }
     }
 #endif
@@ -245,7 +260,8 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
     const bool hasProtonArtifact = !m_protonCrashFilePaths.isEmpty();
     const bool hasLogSignal = !m_crashLogExcerpt.isEmpty();
     const bool hasWindowsException = !m_windowsExceptionCode.isEmpty();
-    m_crashDetected = hasDump || hasProtonArtifact || hasLogSignal || hasWindowsException;
+    m_crashDetected = hasDump || hasProtonArtifact || hasLogSignal || hasWindowsException ||
+                      m_scriptHookErrorDetected;
     if (hasWindowsException) {
         m_crashSummary =
             QStringLiteral("Windows reported an exception exit code (%1) for the game process.")
@@ -260,6 +276,11 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
     } else if (hasDump) {
         m_crashSummary = QStringLiteral(
             "A new Windows crash dump was found. Satchel has not decoded its stack trace.");
+    } else if (m_scriptHookErrorDetected) {
+        const QString mod =
+            m_scriptHookModuleName.isEmpty() ? QStringLiteral("a mod") : m_scriptHookModuleName;
+        m_crashSummary = QStringLiteral("ScriptHook logged %1 in %2 before RDR 2 exited.")
+                             .arg(m_scriptHookExceptionType, mod);
     } else if (hasLogSignal) {
         m_crashSummary =
             QStringLiteral("The Proton log contains a possible unhandled-exception signal. It may "
@@ -271,6 +292,62 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
                   : QStringLiteral("RDR 2 closed · Proton log available; no crash signal found");
     emit stateChanged();
     emit crashDetectedChanged();
+}
+
+void GameLaunchController::inspectScriptHookLog() {
+    const QFileInfo info(m_scriptHookLogPath);
+    if (!info.isFile() || info.isSymLink())
+        return;
+    if (info.size() < m_scriptHookLogOffset) {
+        m_scriptHookLogOffset = 0;
+        m_scriptHookPendingLine.clear();
+        m_scriptHookTailLines.clear();
+    }
+    QFile log(m_scriptHookLogPath);
+    if (!log.open(QIODevice::ReadOnly) || !log.seek(m_scriptHookLogOffset))
+        return;
+    constexpr qint64 maxReadPerPoll = 512 * 1024;
+    const QByteArray appended = log.read(maxReadPerPoll);
+    m_scriptHookLogOffset += appended.size();
+    if (appended.isEmpty())
+        return;
+    m_scriptHookPendingLine.append(appended);
+    qsizetype newline = -1;
+    while ((newline = m_scriptHookPendingLine.indexOf('\n')) >= 0) {
+        const QByteArray bytes = m_scriptHookPendingLine.left(newline);
+        m_scriptHookPendingLine.remove(0, newline + 1);
+        const QString line = QString::fromUtf8(bytes).trimmed();
+        if (line.isEmpty())
+            continue;
+        m_scriptHookTailLines.append(line);
+        while (m_scriptHookTailLines.size() > 80)
+            m_scriptHookTailLines.removeFirst();
+    }
+    if (m_scriptHookPendingLine.size() > 32 * 1024)
+        m_scriptHookPendingLine = m_scriptHookPendingLine.right(32 * 1024);
+
+    const auto incidents = diagnostics::parseScriptHookIncidents(m_scriptHookTailLines);
+    for (const auto& incident : incidents) {
+        const QString key = incident.moduleName + QLatin1Char('|') + incident.exceptionType +
+                            QLatin1Char('|') + incident.excerpt;
+        if (m_scriptHookIncidentKeys.contains(key))
+            continue;
+        m_scriptHookIncidentKeys.insert(key);
+        m_scriptHookErrorDetected = true;
+        m_scriptHookExceptionType = incident.exceptionType;
+        m_scriptHookModuleName = incident.moduleName;
+        m_crashDetected = true;
+        const QString mod =
+            incident.moduleName.isEmpty() ? QStringLiteral("a mod") : incident.moduleName;
+        m_crashSummary = QStringLiteral("ScriptHook logged %1 in %2. RDR 2 is still running.")
+                             .arg(incident.exceptionType, mod);
+        m_crashLogExcerpt = incident.excerpt;
+        m_crashLogSource = QStringLiteral("ScriptHookRDR2.log");
+        m_state = QStringLiteral("RDR 2 is running · ScriptHook logged a mod error");
+        emit stateChanged();
+        emit crashDetectedChanged();
+        break;
+    }
 }
 
 QHash<QString, QString> GameLaunchController::crashDumpSnapshot() const {

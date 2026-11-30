@@ -8,6 +8,9 @@ Dialog {
 
     required property string summary
     required property string excerpt
+    required property string excerptSource
+    required property bool safeModeAvailable
+    required property bool gameRunning
     required property var crashFilePaths
     required property var protonCrashFilePaths
 
@@ -15,7 +18,7 @@ Dialog {
     signal reportRequested
 
     modal: true
-    title: "Possible RDR 2 crash"
+    title: "RDR 2 diagnostic evidence"
     standardButtons: Dialog.NoButton
     implicitWidth: Math.min(600, parent ? parent.width - 40 : 600)
 
@@ -46,7 +49,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             visible: dialog.excerpt.length > 0
-            text: "Relevant log lines"
+            text: "Relevant log lines · " + (dialog.excerptSource || "game logs")
             color: theme.text
             font.weight: Font.DemiBold
         }
@@ -85,7 +88,7 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            text: "The evidence may not identify what caused the game to close. If you’re unsure, try Safe Mode on the next run."
+            text: dialog.gameRunning ? "Review the trace while RDR 2 is running. Close the game before applying Safe Mode." : dialog.safeModeAvailable ? "Safe Mode can test the next launch with mods disabled." : "Review the trace. Safe Mode is unavailable while another operation is in progress."
             color: theme.gold
             wrapMode: Text.WordWrap
         }
@@ -111,8 +114,9 @@ Dialog {
             }
 
             ActionButton {
-                text: "Run in Safe Mode"
+                text: "Safe Mode next launch"
                 primary: true
+                enabled: dialog.safeModeAvailable
                 onClicked: dialog.safeModeRequested()
             }
         }

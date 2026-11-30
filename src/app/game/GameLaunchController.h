@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
@@ -17,6 +18,7 @@ class GameLaunchController final : public QObject {
     Q_PROPERTY(bool crashDetected READ crashDetected NOTIFY crashDetectedChanged)
     Q_PROPERTY(QString crashSummary READ crashSummary NOTIFY crashDetectedChanged)
     Q_PROPERTY(QString crashLogExcerpt READ crashLogExcerpt NOTIFY crashDetectedChanged)
+    Q_PROPERTY(QString crashLogSource READ crashLogSource NOTIFY crashDetectedChanged)
     Q_PROPERTY(QStringList crashFilePaths READ crashFilePaths NOTIFY crashDetectedChanged)
     Q_PROPERTY(
         QStringList protonCrashFilePaths READ protonCrashFilePaths NOTIFY crashDetectedChanged)
@@ -32,6 +34,7 @@ class GameLaunchController final : public QObject {
     bool crashDetected() const;
     QString crashSummary() const;
     QString crashLogExcerpt() const;
+    QString crashLogSource() const;
     QStringList crashFilePaths() const;
     QStringList protonCrashFilePaths() const;
 
@@ -52,6 +55,7 @@ class GameLaunchController final : public QObject {
     void rememberProcessHandles(const QSet<qint64>& processIds);
     QString protonCrashReportDirectory(const QSet<qint64>& processIds) const;
     void finishSession(quint64 sessionGeneration);
+    void inspectScriptHookLog();
 
     QString m_state;
     QString m_gamePath;
@@ -65,12 +69,21 @@ class GameLaunchController final : public QObject {
     QTimer m_pollTimer;
     QString m_crashSummary;
     QString m_crashLogExcerpt;
+    QString m_crashLogSource;
+    QString m_scriptHookLogPath;
+    QString m_scriptHookExceptionType;
+    QString m_scriptHookModuleName;
+    QByteArray m_scriptHookPendingLine;
+    QStringList m_scriptHookTailLines;
+    QSet<QString> m_scriptHookIncidentKeys;
+    qint64 m_scriptHookLogOffset = 0;
     QStringList m_crashFilePaths;
     QString m_windowsExceptionCode;
     QString m_protonCrashReportDir;
     QStringList m_protonCrashFilePaths;
     QHash<QString, QString> m_protonCrashFilesAtStart;
     bool m_crashReportBaselineCaptured = false;
+    bool m_scriptHookErrorDetected = false;
     quint64 m_sessionGeneration = 0;
     bool m_crashDetected = false;
     bool m_active = false;

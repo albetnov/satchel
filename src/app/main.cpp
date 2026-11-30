@@ -185,22 +185,33 @@ int main(int argc, char* argv[]) {
                                   QVariantMap{{"path", "Sample: crash/sample.dmp"},
                                               {"type", "Crash dump"}}}},
                     {"events", QVariantList{QVariantMap{{"category", "Sample log event"}}}},
+                    {"traceExcerpts",
+                     QVariantList{QVariantMap{
+                         {"source", "ScriptHookRDR2.log"},
+                         {"firstLine", 1},
+                         {"text", "[16:09:02] Exception Caught\n"
+                                  "[16:09:02] Faulting Fiber: ExampleMod.asi\n"
+                                  "[16:09:02] Exception Type: STATUS_ACCESS_VIOLATION\n"
+                                  "[16:09:02] [Error] [SCRIPT] ExampleMod.asi caused an error!"}}}},
                     {"conflictFindings", QVariantList{}},
                     {"runtimeFindings",
                      QVariantList{QVariantMap{
                          {"id", "sample-finding-1"},
-                         {"title", "Sample: diagnostic reference to a mod"},
-                         {"category", "RESOURCE_OVERWRITE"},
-                         {"severity", "review"},
-                         {"evidenceStrength", "possible association"},
+                         {"title", "Sample: ScriptHook reported an error in ExampleMod.asi"},
+                         {"category", "SCRIPT_HOOK_MOD_ERROR"},
+                         {"severity", "error"},
+                         {"evidenceStrength", "direct log evidence"},
                          {"description",
-                          "Sample: a fictional diagnostic event references a mod resource; "
-                          "the cause remains unknown."},
-                         {"affectedMods",
-                          QStringList{"Sample Ranch Effects", "Sample Stable Pack"}},
-                         {"affectedResources", QStringList{"update:/common/data/horse.meta"}},
-                         {"evidenceIds", QStringList{"Sample Ranch Effects/install.xml",
-                                                     "Sample Stable Pack/horse.meta"}},
+                          "Sample: ScriptHook recorded STATUS_ACCESS_VIOLATION in a fictional "
+                          "mod. This sample does not describe the selected game."},
+                         {"evidenceExcerpt",
+                          "[16:09:02] Exception Caught\n"
+                          "[16:09:02] Faulting Fiber: ExampleMod.asi\n"
+                          "[16:09:02] Exception Type: STATUS_ACCESS_VIOLATION\n"
+                          "[16:09:02] [Error] [SCRIPT] ExampleMod.asi caused an error!"},
+                         {"affectedMods", QStringList{"Sample: asi:ExampleMod.asi"}},
+                         {"affectedResources", QStringList{}},
+                         {"evidenceIds", QStringList{"ScriptHookRDR2.log:sample lines 1-4"}},
                          {"expectedWinner", ""},
                          {"action", "Review both mods and the source files."}}}},
                     {"warnings",
@@ -690,21 +701,43 @@ int main(int argc, char* argv[]) {
                                                                                             const bool previousCapturesSaved =
                                                                                                 saved && treeSaved && sourceSaved && folderSaved && browseSaved && compactSaved && scannerSaved && scannerCompactSaved && detailSaved && reporterSaved && reporterCompactSaved && reporterDetailCompactSaved && reporterArtifactsSaved;
                                                                                             QObject* crashDialog =
-                                                                                                window->findChild<QObject*>("crashReportDialog");
+                                                                                                window
+                                                                                                    ->findChild<
+                                                                                                        QObject*>(
+                                                                                                        "crashReportDialog");
                                                                                             if (crashDialog) {
-                                                                                                crashDialog->setProperty(
-                                                                                                    "summary",
-                                                                                                    "The Proton log contains a possible unhandled-exception signal. It may refer to a helper process and does not establish the cause.");
-                                                                                                crashDialog->setProperty(
-                                                                                                    "excerpt",
-                                                                                                    "012c:err:seh:dispatch_exception EXCEPTION_ACCESS_VIOLATION\nRDR2.exe raised an unhandled exception near session end.");
-                                                                                                crashDialog->setProperty(
-                                                                                                    "crashFilePaths",
-                                                                                                    QStringList{});
-                                                                                                crashDialog->setProperty(
-                                                                                                    "protonCrashFilePaths",
-                                                                                                    QStringList{QStringLiteral("Sample: report_2026_11_30.tar.gz")});
-                                                                                                QMetaObject::invokeMethod(crashDialog, "open");
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "summary",
+                                                                                                        "ScriptHook logged STATUS_ACCESS_VIOLATION in ExampleMod.asi. RDR 2 is still running.");
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "excerpt",
+                                                                                                        "[16:09:02] Exception Caught\n[16:09:02] Faulting Fiber: ExampleMod.asi\n[16:09:02] Exception Type: STATUS_ACCESS_VIOLATION\n[16:09:02] [Error] [SCRIPT] ExampleMod.asi caused an error!");
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "excerptSource",
+                                                                                                        "ScriptHookRDR2.log");
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "safeModeAvailable",
+                                                                                                        false);
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "gameRunning",
+                                                                                                        true);
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "crashFilePaths",
+                                                                                                        QStringList{});
+                                                                                                crashDialog
+                                                                                                    ->setProperty(
+                                                                                                        "protonCrashFilePaths",
+                                                                                                        QStringList{QStringLiteral(
+                                                                                                            "Sample: report_2026_11_30.tar.gz")});
+                                                                                                QMetaObject::invokeMethod(
+                                                                                                    crashDialog,
+                                                                                                    "open");
                                                                                                 QTimer::singleShot(
                                                                                                     300,
                                                                                                     &app,
@@ -713,10 +746,15 @@ int main(int argc, char* argv[]) {
                                                                                                      &app,
                                                                                                      previousCapturesSaved] {
                                                                                                         const bool crashDialogSaved =
-                                                                                                            window->grabWindow().save(
-                                                                                                                directory +
-                                                                                                                "/exception-crash-dialog.png");
-                                                                                                        window->resize(900, 740);
+                                                                                                            window
+                                                                                                                ->grabWindow()
+                                                                                                                .save(
+                                                                                                                    directory +
+                                                                                                                    "/exception-crash-dialog.png");
+                                                                                                        window
+                                                                                                            ->resize(
+                                                                                                                900,
+                                                                                                                740);
                                                                                                         QTimer::singleShot(
                                                                                                             300,
                                                                                                             &app,
@@ -726,9 +764,11 @@ int main(int argc, char* argv[]) {
                                                                                                              previousCapturesSaved,
                                                                                                              crashDialogSaved] {
                                                                                                                 const bool compactDialogSaved =
-                                                                                                                    window->grabWindow().save(
-                                                                                                                        directory +
-                                                                                                                        "/exception-crash-dialog-compact.png");
+                                                                                                                    window
+                                                                                                                        ->grabWindow()
+                                                                                                                        .save(
+                                                                                                                            directory +
+                                                                                                                            "/exception-crash-dialog-compact.png");
                                                                                                                 std::printf(
                                                                                                                     "Visual review captures saved to %s\n",
                                                                                                                     qPrintable(directory));

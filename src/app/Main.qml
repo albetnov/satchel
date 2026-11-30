@@ -395,7 +395,7 @@ ApplicationWindow {
         target: gameLaunchController
         function onStateChanged() {
             if (gameLaunchController.state.length > 0)
-                Accessible.announce(gameLaunchController.state, Accessible.Polite);
+                root.contentItem.Accessible.announce(gameLaunchController.state, Accessible.Polite);
         }
         function onCrashDetectedChanged() {
             if (gameLaunchController.crashDetected)
@@ -406,7 +406,7 @@ ApplicationWindow {
         target: modController
         function onSafeModeChanged() {
             const message = modController.safeModeActive ? "Safe Mode enabled. " + modController.safeModeAffectedCount + " mod components disabled." : "Saved mod states restored.";
-            Accessible.announce(message, Accessible.Polite);
+            root.contentItem.Accessible.announce(message, Accessible.Polite);
         }
     }
 
@@ -425,6 +425,9 @@ ApplicationWindow {
         width: Math.min(600, root.width - 40)
         summary: gameLaunchController.crashSummary
         excerpt: gameLaunchController.crashLogExcerpt
+        excerptSource: gameLaunchController.crashLogSource
+        safeModeAvailable: root.runAvailable()
+        gameRunning: gameLaunchController.running
         crashFilePaths: gameLaunchController.crashFilePaths
         protonCrashFilePaths: gameLaunchController.protonCrashFilePaths
         onSafeModeRequested: {

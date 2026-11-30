@@ -387,8 +387,57 @@ Item {
                     Caption {
                         Layout.fillWidth: true
                         Layout.topMargin: 5
-                        text: "Artifact paths are shown locally for review. The exported JSON redacts directory paths."
+                        text: "Artifact paths are shown locally for review. ScriptHookRDR2.log is collected from the selected game folder when present; exported traces redact file paths."
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                ColumnLayout {
+                    visible: (!page.compact || !page.compactDetail) && !!page.controller && !!page.controller.hasResult && (page.report().traceExcerpts || []).length > 0
+                    Layout.fillWidth: true
+                    Layout.leftMargin: page.compact ? 24 : 32
+                    Layout.rightMargin: page.compact ? 24 : 32
+                    Layout.bottomMargin: 18
+                    spacing: 6
+                    Label {
+                        text: "ScriptHookRDR2.log traces"
+                        color: theme.text
+                        font.family: theme.heading
+                        font.pixelSize: 23
+                        font.weight: Font.Bold
+                    }
+                    Repeater {
+                        model: page.report().traceExcerpts || []
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Caption {
+                                text: modelData.source + " · recent captured trace, bounded to 100 lines"
+                            }
+                            ScrollView {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(220, Math.max(84, (modelData.text || "").split("\n").length * 16 + 18))
+                                clip: true
+                                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                                TextArea {
+                                    text: modelData.text || "No trace lines were captured."
+                                    readOnly: true
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.NoWrap
+                                    font.family: theme.mono
+                                    font.pixelSize: 11
+                                    color: theme.muted
+                                    background: Rectangle {
+                                        color: theme.rail
+                                        radius: 3
+                                        border.color: theme.line
+                                        border.width: 1
+                                    }
+                                    Accessible.name: "Read-only ScriptHook log trace"
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -399,7 +448,7 @@ Item {
                     Layout.rightMargin: page.compact ? 24 : 32
                     Layout.topMargin: 16
                     Layout.bottomMargin: 16
-                    text: "No runtime findings were produced. Log lines are currently recorded as unclassified context; check collection notes for incomplete inputs."
+                    text: "No runtime findings matched the recognized error patterns. Collected ScriptHook traces remain available above for inspection."
                     color: theme.muted
                     wrapMode: Text.WordWrap
                 }

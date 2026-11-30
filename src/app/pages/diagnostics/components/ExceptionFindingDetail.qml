@@ -59,6 +59,36 @@ ScrollView {
                 wrapMode: Text.WordWrap
             }
             Label {
+                visible: !!detail.finding.evidenceExcerpt
+                text: "Relevant ScriptHook trace"
+                color: theme.muted
+                font.pixelSize: 12
+                Layout.topMargin: 8
+            }
+            ScrollView {
+                visible: !!detail.finding.evidenceExcerpt
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(180, Math.max(82, (detail.finding.evidenceExcerpt || "").split("\n").length * 16 + 18))
+                clip: true
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                TextArea {
+                    text: detail.finding.evidenceExcerpt || ""
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.NoWrap
+                    font.family: theme.mono
+                    font.pixelSize: 11
+                    color: theme.muted
+                    background: Rectangle {
+                        color: theme.rail
+                        radius: 3
+                        border.color: theme.line
+                        border.width: 1
+                    }
+                    Accessible.name: "Read-only log evidence excerpt"
+                }
+            }
+            Label {
                 text: "Affected mods"
                 color: theme.muted
                 font.pixelSize: 12
