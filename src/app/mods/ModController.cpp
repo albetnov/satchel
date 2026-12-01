@@ -11,6 +11,7 @@
 #include <QDomElement>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -40,6 +41,13 @@ QString lmlFolderKey(const QString& folder) {
     while (normalized.startsWith(QStringLiteral("./")))
         normalized.remove(0, 2);
     return QFileInfo(normalized).fileName().toCaseFolded();
+}
+
+QString safeModeSnapshotKey(const QString& modKey, const QString& componentKey) {
+    QJsonArray identity;
+    identity.append(modKey);
+    identity.append(componentKey);
+    return QString::fromUtf8(QJsonDocument(identity).toJson(QJsonDocument::Compact));
 }
 
 void refreshMixedAggregate(QVariantMap& mod) {
@@ -309,9 +317,8 @@ bool ModController::applySafeMode() {
             if (!canToggle || state != "enabled" || (type != "ASI" && type != "LML"))
                 continue;
             const QString componentKey = component.value("key", mod.value("key")).toString();
-            const QString key = mod.value("key").toString() + QLatin1Char('|') + componentKey;
-            if (setModComponentEnabled(mod.value("key").toString(),
-                                       componentKey, false))
+            const QString key = safeModeSnapshotKey(mod.value("key").toString(), componentKey);
+            if (setModComponentEnabled(mod.value("key").toString(), componentKey, false))
                 snapshot.insert(key, true);
         }
     }
@@ -326,10 +333,35 @@ bool ModController::restoreSafeMode() {
         return false;
     const QVariantMap snapshot = m_safeModeSnapshot;
     for (auto it = snapshot.cbegin(); it != snapshot.cend(); ++it) {
-        const QStringList keys = it.key().split(QLatin1Char('|'));
-        if (keys.size() != 2)
-            continue;
-        if (setModComponentEnabled(keys.at(0), keys.at(1), it.value().toBool()))
+        QString modKey;
+        QString componentKey;
+        const QJsonDocument identity = QJsonDocument::fromJson(it.key().toUtf8());
+        if (identity.isArray() && identity.array().size() == 2 &&
+            identity.array().at(0).isString() && identity.array().at(1).isString()) {
+            modKey = identity.array().at(0).toString();
+            componentKey = identity.array().at(1).toString();
+        } else {
+            // Older snapshots joined keys with '|', which also appears inside grouped ASI/LML
+            // mod keys. Resolve legacy entries against the current inventory instead of splitting.
+            for (const QVariant& modValue : m_mods) {
+                const QVariantMap mod = modValue.toMap();
+                const QVariantList components = mod.value("components").toList();
+                for (const QVariant& componentValue : components) {
+                    const QString candidateComponentKey =
+                        componentValue.toMap().value("key").toString();
+                    if (it.key() ==
+                        mod.value("key").toString() + QLatin1Char('|') + candidateComponentKey) {
+                        modKey = mod.value("key").toString();
+                        componentKey = candidateComponentKey;
+                        break;
+                    }
+                }
+                if (!modKey.isEmpty())
+                    break;
+            }
+        }
+        if (!modKey.isEmpty() && !componentKey.isEmpty() &&
+            setModComponentEnabled(modKey, componentKey, it.value().toBool()))
             m_safeModeSnapshot.remove(it.key());
     }
     saveSafeModeSnapshot();

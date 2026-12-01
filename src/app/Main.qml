@@ -35,6 +35,7 @@ ApplicationWindow {
     property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
+    property bool restoreSafeModeAfterGame: false
     onGamePathChanged: conflictController.gamePath = gamePath
     readonly property var mods: modController.mods
     readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
@@ -74,8 +75,16 @@ ApplicationWindow {
     function launchGame() {
         if (!runAvailable())
             return;
-        if (!gameLaunchController.launch(root.gamePath))
+        if (!gameLaunchController.launch(root.gamePath)) {
             flash(gameLaunchController.state);
+            return;
+        }
+        restoreSafeModeAfterGame = modController.safeModeActive;
+    }
+    function requestSafeModeToggle() {
+        safeModeDialog.restoreMode = modController.safeModeActive;
+        safeModeDialog.runAfterSafeMode = false;
+        safeModeDialog.open();
     }
     function requestSafeModeLaunch() {
         if (modController.safeModeActive) {
@@ -221,6 +230,15 @@ ApplicationWindow {
                             root.gameFolderSelected = false;
                         }
                     }
+                    ActionButton {
+                        text: modController.safeModeActive ? "Disable Safe Mode" : "Enable Safe Mode"
+                        implicitHeight: 32
+                        leftPadding: 10
+                        rightPadding: 10
+                        enabled: root.gameFolderSelected && !gameLaunchController.active && !gameLaunchController.running && root.runOptionsAvailable() && (modController.safeModeActive || modController.safeModeAffectedCount > 0)
+                        Accessible.name: modController.safeModeActive ? "Disable Safe Mode and restore saved mod states" : "Disable enabled mod components with Safe Mode"
+                        onClicked: root.requestSafeModeToggle()
+                    }
                     RunSplitButton {
                         runEnabled: root.runAvailable()
                         optionsEnabled: root.runOptionsAvailable()
@@ -247,7 +265,7 @@ ApplicationWindow {
                             {
                                 action: "restore",
                                 text: "Restore saved mod states",
-                                enabled: !gameLaunchController.active && root.runOptionsAvailable()
+                                enabled: !gameLaunchController.active && !gameLaunchController.running && root.runOptionsAvailable()
                             }
                         ] : [])
                         onRunRequested: root.launchGame()
@@ -396,6 +414,11 @@ ApplicationWindow {
         function onStateChanged() {
             if (gameLaunchController.state.length > 0)
                 root.contentItem.Accessible.announce(gameLaunchController.state, Accessible.Polite);
+            if (root.restoreSafeModeAfterGame && !gameLaunchController.running && gameLaunchController.state.startsWith("RDR 2 closed")) {
+                root.restoreSafeModeAfterGame = false;
+                if (!modController.restoreSafeMode())
+                    root.flash(modController.error || "RDR 2 closed, but Safe Mode mod states could not be fully restored.");
+            }
         }
         function onCrashDetectedChanged() {
             if (gameLaunchController.crashDetected)
@@ -458,7 +481,7 @@ ApplicationWindow {
         modal: true
         property bool restoreMode: false
         property bool runAfterSafeMode: false
-        title: restoreMode ? "Restore mod states?" : "Run with Safe Mode?"
+        title: restoreMode ? "Restore mod states?" : runAfterSafeMode ? "Run with Safe Mode?" : "Enable Safe Mode?"
         standardButtons: Dialog.Cancel | Dialog.Ok
         onOpened: safeModeError.text = ""
         onAccepted: {
@@ -475,13 +498,13 @@ ApplicationWindow {
             spacing: 10
             Label {
                 Layout.fillWidth: true
-                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + modController.safeModeAffectedCount + " ASI/LML components?" : "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components, then launch RDR 2? Their states will stay saved until you restore them."
+                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + modController.safeModeAffectedCount + " ASI/LML components?" : safeModeDialog.runAfterSafeMode ? "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components, then launch RDR 2? Their states will be restored when the game closes." : "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components now? The saved states can be restored here or automatically after a game session launched from Satchel."
                 color: t.text
                 wrapMode: Text.WordWrap
             }
             Label {
                 Layout.fillWidth: true
-                text: safeModeDialog.restoreMode ? "Only mod states saved when Safe Mode was entered will be restored." : "Unknown LML states are left untouched. Changes apply to this and later launches until restored."
+                text: safeModeDialog.restoreMode ? "Only mod states saved when Safe Mode was entered will be restored." : "Unknown LML states are left untouched. Safe Mode stays on until you restore the saved states or close a game session launched from Satchel."
                 color: t.muted
                 wrapMode: Text.WordWrap
             }
