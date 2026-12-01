@@ -10,6 +10,7 @@ Item {
     readonly property int installIndex: dependencyInstaller.busy ? dependencyInstaller.activeTool : -1
     property int pendingInstall: -1
     property string selectedArchive: ""
+    property string selectedReleaseVersion: ""
     property string installGamePath: ""
     property string graphicsApi: "Vulkan"
     property double downloadReceived: 0
@@ -23,18 +24,20 @@ Item {
     }
 
     function installSelectedArchive() {
-        dependencyInstaller.installArchive(flow.pendingInstall, flow.selectedArchive, flow.installGamePath, flow.graphicsApi);
+        dependencyInstaller.installArchive(flow.pendingInstall, flow.selectedArchive, flow.installGamePath, flow.graphicsApi, flow.selectedReleaseVersion);
     }
 
     function openArchivePicker(toolIndex) {
         flow.pendingInstall = toolIndex;
         flow.installGamePath = flow.gamePath;
+        flow.selectedReleaseVersion = "";
         archivePicker.open();
     }
 
     function fetchOptiScaler() {
         flow.pendingInstall = 0;
         flow.installGamePath = flow.gamePath;
+        flow.selectedReleaseVersion = "";
         flow.downloadReceived = 0;
         flow.downloadTotal = 0;
         dependencyInstaller.downloadOptiScaler();
@@ -68,8 +71,9 @@ Item {
     }
     Connections {
         target: dependencyInstaller
-        function onArchiveDownloaded(path) {
+        function onArchiveDownloaded(path, version) {
             flow.selectedArchive = path;
+            flow.selectedReleaseVersion = version;
             installConfirm.open();
         }
         function onDownloadProgress(received, total) {
@@ -77,6 +81,7 @@ Item {
             flow.downloadTotal = total;
         }
         function onInstallCompleted(tool, backupPath) {
+            flow.selectedReleaseVersion = "";
             if (flow.gamePath === dependencyInstaller.operationGamePath)
                 flow.rescanRequested();
             flow.message(tool + " installed." + (backupPath ? " Backup: " + backupPath : ""));

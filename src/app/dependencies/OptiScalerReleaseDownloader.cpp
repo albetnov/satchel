@@ -11,6 +11,31 @@
 
 OptiScalerReleaseDownloader::OptiScalerReleaseDownloader(QObject* parent) : QObject(parent) {}
 
+void OptiScalerReleaseDownloader::checkLatest() {
+    const QUrl apiUrl("https://api.github.com/repos/optiscaler/OptiScaler/releases/latest");
+    QNetworkRequest request(apiUrl);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "Satchel-RDR2-Mod-Manager");
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    auto* reply = m_network.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const QByteArray response = reply->readAll();
+        const auto networkError = reply->error();
+        const QString errorText = reply->errorString();
+        reply->deleteLater();
+        if (networkError != QNetworkReply::NoError) {
+            emit failed("GitHub release lookup failed: " + errorText);
+            return;
+        }
+        const QString version =
+            QJsonDocument::fromJson(response).object().value("tag_name").toString().trimmed();
+        if (version.isEmpty()) {
+            emit failed("GitHub did not return an OptiScaler release version.");
+            return;
+        }
+        emit latestVersionFound(version);
+    });
+}
+
 void OptiScalerReleaseDownloader::start() {
     const QUrl apiUrl("https://api.github.com/repos/optiscaler/OptiScaler/releases/latest");
     QNetworkRequest request(apiUrl);
@@ -27,8 +52,13 @@ void OptiScalerReleaseDownloader::start() {
             return;
         }
 
-        const QJsonArray assets =
-            QJsonDocument::fromJson(response).object().value("assets").toArray();
+        const QJsonObject release = QJsonDocument::fromJson(response).object();
+        const QString version = release.value("tag_name").toString().trimmed();
+        if (version.isEmpty()) {
+            emit failed("GitHub did not return an OptiScaler release version.");
+            return;
+        }
+        const QJsonArray assets = release.value("assets").toArray();
         QJsonObject chosen;
         for (const auto& value : assets) {
             const QJsonObject asset = value.toObject();
@@ -72,7 +102,8 @@ void OptiScalerReleaseDownloader::start() {
         });
         connect(downloadReply, &QNetworkReply::downloadProgress, this,
                 &OptiScalerReleaseDownloader::progress);
-        connect(downloadReply, &QNetworkReply::finished, this, [this, downloadReply, path] {
+        connect(downloadReply, &QNetworkReply::finished, this,
+                [this, downloadReply, path, version] {
             const QByteArray remaining = downloadReply->readAll();
             const bool written =
                 m_downloadFile.write(remaining) == remaining.size() && m_downloadFile.flush();
@@ -87,7 +118,7 @@ void OptiScalerReleaseDownloader::start() {
                     (written ? reason : QStringLiteral("Could not write the archive to disk.")));
                 return;
             }
-            emit archiveReady(path);
+            emit archiveReady(path, version);
         });
     });
 }

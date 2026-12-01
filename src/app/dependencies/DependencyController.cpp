@@ -23,7 +23,12 @@ DependencyController::DependencyController(QString settingsFilePath, QObject* pa
             });
 }
 
-QVariantMap DependencyController::scanResult() const { return m_scanResult.toVariantMap(); }
+QVariantMap DependencyController::scanResult() const {
+    QVariantMap result = m_scanResult.toVariantMap();
+    if (!result.isEmpty() && !m_gamePath.isEmpty())
+        result.insert("optiscalerVersion", m_store.load(m_gamePath).value("optiscalerVersion"));
+    return result;
+}
 QString DependencyController::gamePath() const { return m_gamePath; }
 QString DependencyController::error() const { return m_error; }
 bool DependencyController::scanning() const { return m_scanning; }

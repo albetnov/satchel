@@ -36,8 +36,9 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
         ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
-    DependencyInstaller dependencyInstaller;
     GameSetup gameSetup;
+    DependencyInstaller dependencyInstaller;
+    dependencyInstaller.setSettingsFilePath(gameSetup.settingsFilePath());
     DependencyController dependencyController(gameSetup.settingsFilePath());
     ModController modController(gameSetup.settingsFilePath());
     GameLaunchController gameLaunchController;

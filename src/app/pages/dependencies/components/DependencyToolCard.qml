@@ -21,8 +21,27 @@ ColumnLayout {
     required property double downloadTotal
     property bool supportsGraphicsApi: false
     property string graphicsApi: "Vulkan"
+    property string installedVersion: ""
+    property string latestVersion: ""
+    property string updateStatus: ""
+    property bool updateAvailable: false
+    property bool updateChecking: false
     signal fetchLatestRequested
+    signal checkUpdateRequested
     signal installArchiveRequested
+
+    function installActionText() {
+        if (card.installIndex === 0)
+            return card.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…";
+        if (card.updateChecking)
+            return "Checking for updates…";
+        if (!card.detected)
+            return "Fetch latest & install";
+        if (card.updateAvailable)
+            return "Update to " + card.latestVersion;
+        return card.installedVersion.length > 0 ? "Reinstall latest" : "Update to latest";
+    }
+
     Theme {
         id: theme
     }
@@ -85,9 +104,9 @@ ColumnLayout {
                 }
                 ActionButton {
                     visible: card.toolIndex === 0
-                    text: card.installIndex === 0 ? (card.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…") : "Fetch latest & install"
+                    text: card.installActionText()
                     primary: true
-                    enabled: card.installIndex < 0 && card.gameFolderSelected
+                    enabled: card.installIndex < 0 && card.gameFolderSelected && !card.updateChecking
                     onClicked: card.fetchLatestRequested()
                 }
                 ActionButton {
@@ -99,6 +118,22 @@ ColumnLayout {
                 }
             }
         }
+    }
+    Caption {
+        visible: card.toolIndex === 0 && card.detected && card.updateStatus.length > 0
+        text: card.updateStatus
+        Layout.leftMargin: 32
+        Layout.rightMargin: 32
+        Layout.fillWidth: true
+    }
+    ActionButton {
+        visible: card.toolIndex === 0 && card.detected
+        text: card.updateStatus.length > 0 ? "Check again" : "Check for updates"
+        quiet: true
+        implicitHeight: 30
+        Layout.leftMargin: 32
+        enabled: !card.updateChecking && card.installIndex < 0
+        onClicked: card.checkUpdateRequested()
     }
     ProgressBar {
         visible: card.installIndex === card.toolIndex

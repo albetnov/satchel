@@ -6,8 +6,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QVersionNumber>
 #include <QUuid>
 #include <QtConcurrentRun>
 
@@ -34,25 +36,61 @@ QString dependencyName(DependencyKind kind) {
     }
     return {};
 }
+
+QVersionNumber releaseVersionNumber(QString version) {
+    version = version.trimmed();
+    if (version.startsWith(QLatin1Char('v'), Qt::CaseInsensitive))
+        version.remove(0, 1);
+    return QVersionNumber::fromString(version);
+}
 } // namespace
 
 DependencyInstaller::DependencyInstaller(QObject* parent) : QObject(parent) {
     connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::archiveReady, this,
-            [this](const QString& path) {
+            [this](const QString& path, const QString& version) {
                 finishOperation();
-                emit archiveDownloaded(path);
+                emit archiveDownloaded(path, version);
             });
     connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::failed, this,
             [this](const QString& message) {
+                if (m_checkingOptiScalerUpdate) {
+                    m_checkingOptiScalerUpdate = false;
+                    m_updateCheckError = message;
+                    emit updateStateChanged();
+                    return;
+                }
                 finishOperation();
                 setError(message);
                 emit installFailed(message);
+            });
+    connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::latestVersionFound, this,
+            [this](const QString& version) {
+                m_latestOptiScalerVersion = version;
+                m_checkingOptiScalerUpdate = false;
+                m_updateCheckError.clear();
+                const QVersionNumber installed =
+                    releaseVersionNumber(m_installedOptiScalerVersion);
+                const QVersionNumber latest = releaseVersionNumber(m_latestOptiScalerVersion);
+                m_optiScalerUpdateAvailable = !installed.isNull() && !latest.isNull() &&
+                                              QVersionNumber::compare(latest, installed) > 0;
+                emit updateStateChanged();
             });
     connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::progress, this,
             &DependencyInstaller::downloadProgress);
     connect(&m_installWatcher, &QFutureWatcher<InstallResult>::finished, this, [this] {
         const InstallResult result = m_installWatcher.result();
         const QString tool = dependencyName(dependencyKind(m_activeTool));
+        if (result.success && m_activeTool == 0 && !m_settingsFilePath.isEmpty()) {
+            QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+            settings.setValue("Dependencies/gamePath",
+                              QDir::cleanPath(QDir::fromNativeSeparators(
+                                  m_operationGamePath.trimmed())));
+            if (m_operationReleaseVersion.isEmpty())
+                settings.remove("Dependencies/optiscalerVersion");
+            else
+                settings.setValue("Dependencies/optiscalerVersion", m_operationReleaseVersion);
+            settings.sync();
+        }
         finishOperation();
         setError(result.error);
         if (result.success)
@@ -67,6 +105,25 @@ bool DependencyInstaller::busy() const { return m_busy; }
 bool DependencyInstaller::downloading() const { return m_downloading; }
 int DependencyInstaller::activeTool() const { return m_activeTool; }
 QString DependencyInstaller::operationGamePath() const { return m_operationGamePath; }
+QString DependencyInstaller::optiScalerUpdateStatus() const {
+    if (m_checkingOptiScalerUpdate)
+        return QStringLiteral("Checking for OptiScaler updates…");
+    if (!m_updateCheckError.isEmpty())
+        return m_updateCheckError;
+    if (m_latestOptiScalerVersion.isEmpty())
+        return {};
+    if (m_installedOptiScalerVersion.isEmpty())
+        return QStringLiteral("Installed version unknown · latest %1")
+            .arg(m_latestOptiScalerVersion);
+    if (m_optiScalerUpdateAvailable)
+        return QStringLiteral("Update available: %1 · installed %2")
+            .arg(m_latestOptiScalerVersion, m_installedOptiScalerVersion);
+    return QStringLiteral("Up to date · %1").arg(m_installedOptiScalerVersion);
+}
+QString DependencyInstaller::optiScalerLatestVersion() const { return m_latestOptiScalerVersion; }
+bool DependencyInstaller::optiScalerUpdateAvailable() const { return m_optiScalerUpdateAvailable; }
+bool DependencyInstaller::checkingOptiScalerUpdate() const { return m_checkingOptiScalerUpdate; }
+void DependencyInstaller::setSettingsFilePath(const QString& path) { m_settingsFilePath = path; }
 
 void DependencyInstaller::finishOperation() {
     m_busy = false;
@@ -95,8 +152,23 @@ void DependencyInstaller::downloadOptiScaler() {
     m_releaseDownloader.start();
 }
 
+void DependencyInstaller::checkOptiScalerUpdate(const QString& installedVersion) {
+    const QString normalizedInstalledVersion = installedVersion.trimmed();
+    if (m_busy ||
+        (m_checkingOptiScalerUpdate && m_installedOptiScalerVersion == normalizedInstalledVersion))
+        return;
+    m_installedOptiScalerVersion = normalizedInstalledVersion;
+    m_latestOptiScalerVersion.clear();
+    m_updateCheckError.clear();
+    m_optiScalerUpdateAvailable = false;
+    m_checkingOptiScalerUpdate = true;
+    emit updateStateChanged();
+    m_releaseDownloader.checkLatest();
+}
+
 void DependencyInstaller::installArchive(int tool, const QString& archivePath,
-                                         const QString& gamePath, const QString& graphicsApi) {
+                                         const QString& gamePath, const QString& graphicsApi,
+                                         const QString& releaseVersion) {
     if (m_busy)
         return;
     if (tool < 0 || tool > 2 || (graphicsApi != "Vulkan" && graphicsApi != "DirectX")) {
@@ -108,13 +180,15 @@ void DependencyInstaller::installArchive(int tool, const QString& archivePath,
     m_busy = true;
     m_activeTool = tool;
     m_operationGamePath = gamePath;
+    m_operationReleaseVersion = releaseVersion.trimmed();
     const QString backupRoot =
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/backups/" +
         QUuid::createUuid().toString(QUuid::WithoutBraces);
     emit stateChanged();
     const InstallRequest request{
         dependencyKind(tool), archivePath, gamePath,
-        graphicsApi == "DirectX" ? GraphicsApi::DirectX : GraphicsApi::Vulkan, backupRoot};
+        graphicsApi == "DirectX" ? GraphicsApi::DirectX : GraphicsApi::Vulkan, backupRoot,
+        m_operationReleaseVersion};
     m_installWatcher.setFuture(QtConcurrent::run([request] { return performInstall(request); }));
 }
 

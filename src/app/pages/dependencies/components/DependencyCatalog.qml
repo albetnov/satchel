@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Item {
     id: catalog
     required property bool gameFolderSelected
+    required property string gamePath
     required property var scan
     required property string scanError
     required property int installIndex
@@ -19,6 +20,16 @@ Item {
     signal installArchiveRequested(int toolIndex)
     signal graphicsApiSelected(string api)
 
+    Component.onCompleted: catalog.checkOptiScalerUpdate()
+    onScanChanged: catalog.checkOptiScalerUpdate()
+    onGameFolderSelectedChanged: catalog.checkOptiScalerUpdate()
+
+    function checkOptiScalerUpdate() {
+        if (catalog.gameFolderSelected && catalog.scan && catalog.scan.optiscaler &&
+            !dependencyInstaller.busy)
+            dependencyInstaller.checkOptiScalerUpdate(catalog.scan.optiscalerVersion || "");
+    }
+
     Theme {
         id: theme
     }
@@ -26,6 +37,14 @@ Item {
     function status(index) {
         if (!scan || Object.keys(scan).length === 0)
             return "Not scanned";
+        if (index === 0 && scan.optiscaler) {
+            if (dependencyInstaller.checkingOptiScalerUpdate)
+                return "Checking updates";
+            if (dependencyInstaller.optiScalerUpdateAvailable)
+                return "Update available";
+            if (dependencyInstaller.optiScalerUpdateStatus.startsWith("Up to date"))
+                return "Up to date";
+        }
         if (scan[["optiscaler", "scripthook", "lml"][index]])
             return "Detected";
         if (index === 2 && scan.lmlEvidence && scan.lmlEvidence.length > 0)
@@ -103,9 +122,15 @@ Item {
                 downloading: catalog.downloading
                 downloadReceived: catalog.downloadReceived
                 downloadTotal: catalog.downloadTotal
+                installedVersion: catalog.scan ? catalog.scan.optiscalerVersion || "" : ""
+                latestVersion: dependencyInstaller.optiScalerLatestVersion
+                updateStatus: dependencyInstaller.optiScalerUpdateStatus
+                updateAvailable: dependencyInstaller.optiScalerUpdateAvailable
+                updateChecking: dependencyInstaller.checkingOptiScalerUpdate
                 graphicsApi: catalog.graphicsApi
                 onGraphicsApiChanged: catalog.graphicsApiSelected(graphicsApi)
                 onFetchLatestRequested: catalog.fetchLatestRequested()
+                onCheckUpdateRequested: dependencyInstaller.checkOptiScalerUpdate(installedVersion)
             }
             ScriptHookCard {
                 statusText: catalog.status(1)

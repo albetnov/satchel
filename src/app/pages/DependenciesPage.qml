@@ -28,6 +28,7 @@ Item {
     DependencyCatalog {
         anchors.fill: parent
         gameFolderSelected: page.gameFolderSelected
+        gamePath: page.gamePath
         scan: page.scan
         scanError: dependencyController.error
         installIndex: installFlow.installIndex
