@@ -298,33 +298,42 @@ int main(int argc, char* argv[]) {
         });
         QTimer::singleShot(2560, &app, [window, directory, &nexusModsController] {
             window->grabWindow().save(directory + "/discovery-error.png");
+            nexusModsController.showVisualReviewDetailSample();
+        });
+        QTimer::singleShot(2740, &app, [window, directory] {
+            window->grabWindow().save(directory + "/discovery-detail.png");
+            window->resize(760, 620);
+        });
+        QTimer::singleShot(2920, &app, [window, directory, &nexusModsController] {
+            window->grabWindow().save(directory + "/discovery-detail-compact.png");
+            nexusModsController.closeModDetails();
             nexusModsController.showVisualReviewSample();
             if (QObject* discoveryPage = window->findChild<QObject*>("discoveryPage"))
                 discoveryPage->setProperty("searchText", QString{});
             window->resize(760, 620);
         });
-        QTimer::singleShot(2740, &app, [window, directory] {
+        QTimer::singleShot(3100, &app, [window, directory] {
             window->grabWindow().save(directory + "/discovery-compact.png");
             window->resize(1440, 900);
             window->setProperty("page", 0);
         });
-        QTimer::singleShot(3000, &app, [window, directory] {
+        QTimer::singleShot(3300, &app, [window, directory] {
             window->grabWindow().save(directory + "/overview.png");
             window->setProperty("activeTab", 1);
             window->resize(900, 740);
             window->setProperty("compactDetail", true);
         });
-        QTimer::singleShot(3500, &app, [window, directory] {
+        QTimer::singleShot(3800, &app, [window, directory] {
             window->grabWindow().save(directory + "/compact.png");
             window->setProperty("compactDetail", false);
             window->setProperty("searchQuery", QStringLiteral("nothing-matches"));
         });
-        QTimer::singleShot(4000, &app, [window, directory] {
+        QTimer::singleShot(4300, &app, [window, directory] {
             window->grabWindow().save(directory + "/empty.png");
             window->resize(1440, 900);
             window->setProperty("page", 2);
         });
-        QTimer::singleShot(4500, &app, [window, directory] {
+        QTimer::singleShot(4800, &app, [window, directory] {
             window->grabWindow().save(directory + "/about.png");
             window->resize(760, 620);
         });

@@ -141,6 +141,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
         src/app/pages/DiscoveryPage.qml
+        src/app/pages/discovery/components/DiscoveryModDetail.qml
         src/app/pages/ConflictScannerPage.qml
         src/app/pages/ExceptionReporterPage.qml
         src/app/pages/diagnostics/components/ExceptionFindingDetail.qml

@@ -15,15 +15,17 @@ In Operate mode, RDR 2 players browse published Nexus Mods listings from Satchel
 
 Keep Discovery visible in the sidebar with or without an API key; the public search and trending requests do not require one. Show the top-five trending feed by default, support name search, sorting and cursor pagination, and open each listing on its canonical Nexus page in the system browser. Do not download, install, or update packages in this phase; that remains tracked separately in Dyad TSK-3. Handle loading, empty, validation, rate-limit, restricted, malformed-response, and network-error states without removing existing results during a pagination failure.
 
+Selecting a result opens an in-app mod detail view. Back returns to the same browse query, sort, and list position. Fetch mod metadata and the file groups from the Nexus API; load a file group's versions only when the user expands it. Show the primary image and gallery, description, author/uploader, category, tags, current version, engagement counts, and file-version name/category/date/size/security-scan status where supplied. Render descriptions as safe plain text after removing BBCode markup. Blur adult-content images. Keep **Open Nexus** as the download handoff; detail must not download, install, or update a package.
+
 ## Direction contract
 
 THESIS: A source-first RDR 2 catalog helps players find a mod and continue on Nexus, where its authoritative details and downloads live.
 
 OWN-WORLD: Inherit Satchel's flat charcoal surfaces, warm text, restrained red controls, gold experimental status, condensed headings, divided rows, and familiar Qt interactions.
 
-STORY: Browse the public trending feed, search by name, scan author and summary details, then open the Nexus page.
+STORY: Browse the public trending feed, search by name, inspect a listing inside Satchel, then open its Nexus page to download.
 
-FIRST VIEWPORT: Keep the existing navigation rail and game header; place the Discovery heading and brief download guidance above a full-width search row, browse/sort controls, and a dense, divided list with thumbnail, mod name, summary, source metadata, and a right-aligned Open Nexus action. At compact desktop widths retain the same task order and allow the list to scroll.
+FIRST VIEWPORT: Keep the existing navigation rail and game header; place the Discovery heading and brief download guidance above a full-width search row, browse/sort controls, and a dense, divided list with thumbnail, mod name, summary, source metadata, and a right-aligned View details action. Selecting a row replaces the results with a scrollable detail view, Back to results, and Open Nexus. At compact desktop widths retain the task order, preserve browse state on return, and allow both results and detail content to scroll.
 
 FORM: Code-led local extension of the pinned RDR2-inspired desktop workspace; seed: none (pinned).
 
