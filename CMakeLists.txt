@@ -92,6 +92,8 @@ set(APP_CPP_SOURCES
     src/app/ini/IniParser.h
     src/app/mods/ModFileController.cpp
     src/app/mods/ModFileController.h
+    src/app/nexus/NexusModsController.cpp
+    src/app/nexus/NexusModsController.h
 )
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
 target_compile_definitions(rdr2-mod-manager PRIVATE SATCHEL_VERSION="${PROJECT_VERSION}")
@@ -138,6 +140,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/Tag.qml
         src/app/components/UnsavedChangesDialog.qml
         src/app/pages/DependenciesPage.qml
+        src/app/pages/DiscoveryPage.qml
         src/app/pages/ConflictScannerPage.qml
         src/app/pages/ExceptionReporterPage.qml
         src/app/pages/diagnostics/components/ExceptionFindingDetail.qml

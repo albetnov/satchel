@@ -200,9 +200,9 @@ ApplicationWindow {
                 color: t.panel
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 28
-                    anchors.rightMargin: 28
-                    spacing: 16
+                    anchors.leftMargin: root.compact ? 14 : 28
+                    anchors.rightMargin: root.compact ? 14 : 28
+                    spacing: root.compact ? 8 : 16
                     ColumnLayout {
                         spacing: 5
                         Layout.minimumWidth: 100
@@ -232,10 +232,13 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
-                        text: "Change folder"
+                        text: root.compact ? "Folder" : "Change folder"
                         implicitHeight: 32
                         leftPadding: 10
                         rightPadding: 10
+                        Accessible.name: "Change game folder"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Change game folder"
                         enabled: !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                         onClicked: {
                             gameFolderSetup.beginChange(root.gamePath);
@@ -243,12 +246,14 @@ ApplicationWindow {
                         }
                     }
                     ActionButton {
-                        text: modController.safeModeActive ? "Disable Safe Mode" : "Enable Safe Mode"
+                        text: root.compact ? (modController.safeModeActive ? "Safe Mode on" : "Safe Mode") : modController.safeModeActive ? "Disable Safe Mode" : "Enable Safe Mode"
                         implicitHeight: 32
-                        leftPadding: 10
-                        rightPadding: 10
+                        leftPadding: root.compact ? 8 : 10
+                        rightPadding: root.compact ? 8 : 10
                         enabled: root.gameFolderSelected && !gameLaunchController.active && !gameLaunchController.running && root.runOptionsAvailable() && (modController.safeModeActive || modController.safeModeAffectedCount > 0)
                         Accessible.name: modController.safeModeActive ? "Disable Safe Mode and restore saved mod states" : "Disable enabled mod components with Safe Mode"
+                        ToolTip.visible: hovered
+                        ToolTip.text: Accessible.name
                         onClicked: root.requestSafeModeToggle()
                     }
                     RunSplitButton {
@@ -315,13 +320,15 @@ ApplicationWindow {
                         ActionButton {
                             id: scanButton
                             anchors.fill: parent
-                            text: dependencyController.scanning || modController.scanning ? "Rescanning…" : "Rescan"
+                            text: dependencyController.scanning || modController.scanning ? "Rescanning…" : root.compact ? "Scan" : "Rescan"
                             quiet: true
                             implicitHeight: 32
                             leftPadding: 10
                             rightPadding: 10
                             enabled: root.gameFolderSelected && !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                             Accessible.name: dependencyController.scanning || modController.scanning ? "Rescanning mods and dependencies" : "Rescan mods and dependencies"
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Rescan mods and dependencies"
                             onClicked: {
                                 root.rescanAll();
                             }
@@ -371,6 +378,13 @@ ApplicationWindow {
                 gameFolderSelected: root.gameFolderSelected
                 onMessage: message => root.flash(message)
             }
+            DiscoveryPage {
+                visible: root.page === 5
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                controller: nexusModsController
+                onMessage: text => root.flash(text)
+            }
             AboutPage {
                 visible: root.page === 2
                 Layout.fillWidth: true
@@ -402,7 +416,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 4 ? "Exception Reporter · local artifact review" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 4 ? "Exception Reporter · local artifact review" : root.page === 5 ? "Nexus Mods Discovery · downloads open on Nexus" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true

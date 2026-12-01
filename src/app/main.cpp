@@ -23,6 +23,7 @@
 #include "game/GameSetup.h"
 #include "mods/ModController.h"
 #include "mods/ModFileController.h"
+#include "nexus/NexusModsController.h"
 
 int main(int argc, char* argv[]) {
     if (argc > 1 && QByteArray(argv[1]) == "--diagnostic-report")
@@ -45,6 +46,7 @@ int main(int argc, char* argv[]) {
     gameLaunchController.setSettingsFilePath(gameSetup.settingsFilePath());
     ModFileController modFileController;
     BrowseController browseController;
+    NexusModsController nexusModsController;
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;
     QQmlApplicationEngine engine;
@@ -79,6 +81,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("modController", &modController);
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
     engine.rootContext()->setContextProperty("browseController", &browseController);
+    engine.rootContext()->setContextProperty("nexusModsController", &nexusModsController);
     engine.rootContext()->setContextProperty("conflictController", &conflictController);
     engine.rootContext()->setContextProperty("exceptionReporterController",
                                              &exceptionReporterController);
@@ -94,6 +97,7 @@ int main(int argc, char* argv[]) {
     const auto captureIndex = args.indexOf("--capture");
     if (captureIndex >= 0 && captureIndex + 1 < args.size()) {
         const QString& directory = args.at(captureIndex + 1);
+        nexusModsController.showVisualReviewSample();
         QDir().mkpath(directory);
         // Capture-only, fictional results; this object never scans or writes game files.
         QQmlComponent previewComponent(&engine);
@@ -281,28 +285,51 @@ int main(int argc, char* argv[]) {
             window->setProperty("page", 0);
             window->setProperty("activeTab", 0);
         });
-        QTimer::singleShot(2400, &app, [window, directory] {
+        QTimer::singleShot(2050, &app, [window] { window->setProperty("page", 5); });
+        QTimer::singleShot(2200, &app, [window, directory, &nexusModsController] {
+            window->grabWindow().save(directory + "/discovery.png");
+            nexusModsController.showVisualReviewSearchSample();
+            if (QObject* discoveryPage = window->findChild<QObject*>("discoveryPage"))
+                discoveryPage->setProperty("searchText", QStringLiteral("horse"));
+        });
+        QTimer::singleShot(2380, &app, [window, directory, &nexusModsController] {
+            window->grabWindow().save(directory + "/discovery-search.png");
+            nexusModsController.showVisualReviewErrorSample();
+        });
+        QTimer::singleShot(2560, &app, [window, directory, &nexusModsController] {
+            window->grabWindow().save(directory + "/discovery-error.png");
+            nexusModsController.showVisualReviewSample();
+            if (QObject* discoveryPage = window->findChild<QObject*>("discoveryPage"))
+                discoveryPage->setProperty("searchText", QString{});
+            window->resize(760, 620);
+        });
+        QTimer::singleShot(2740, &app, [window, directory] {
+            window->grabWindow().save(directory + "/discovery-compact.png");
+            window->resize(1440, 900);
+            window->setProperty("page", 0);
+        });
+        QTimer::singleShot(3000, &app, [window, directory] {
             window->grabWindow().save(directory + "/overview.png");
             window->setProperty("activeTab", 1);
             window->resize(900, 740);
             window->setProperty("compactDetail", true);
         });
-        QTimer::singleShot(2900, &app, [window, directory] {
+        QTimer::singleShot(3500, &app, [window, directory] {
             window->grabWindow().save(directory + "/compact.png");
             window->setProperty("compactDetail", false);
             window->setProperty("searchQuery", QStringLiteral("nothing-matches"));
         });
-        QTimer::singleShot(3400, &app, [window, directory] {
+        QTimer::singleShot(4000, &app, [window, directory] {
             window->grabWindow().save(directory + "/empty.png");
             window->resize(1440, 900);
             window->setProperty("page", 2);
         });
-        QTimer::singleShot(3900, &app, [window, directory] {
+        QTimer::singleShot(4500, &app, [window, directory] {
             window->grabWindow().save(directory + "/about.png");
             window->resize(760, 620);
         });
         QTimer::
-            singleShot(4400, &app,
+            singleShot(5000, &app,
                        [window, directory, &app] {
                            const bool saved =
                                window->grabWindow().save(directory + "/about-compact.png");

@@ -48,7 +48,7 @@ class GameLaunchController final : public QObject {
     bool usesNonSteamLaunch() const;
 
     void setSettingsFilePath(const QString& path);
-    void setConfiguredGamePath(const QString& path);
+    Q_INVOKABLE void setConfiguredGamePath(const QString& path);
 
     Q_INVOKABLE bool launch(const QString& gamePath);
     Q_INVOKABLE bool launchSelected(const QString& gamePath);
