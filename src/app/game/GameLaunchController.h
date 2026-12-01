@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariantMap>
 
 class GameLaunchController final : public QObject {
     Q_OBJECT
@@ -22,6 +23,10 @@ class GameLaunchController final : public QObject {
     Q_PROPERTY(QStringList crashFilePaths READ crashFilePaths NOTIFY crashDetectedChanged)
     Q_PROPERTY(
         QStringList protonCrashFilePaths READ protonCrashFilePaths NOTIFY crashDetectedChanged)
+    Q_PROPERTY(bool umuAvailable READ umuAvailable NOTIFY umuChanged)
+    Q_PROPERTY(QString umuPath READ umuPath NOTIFY umuChanged)
+    Q_PROPERTY(bool nonSteamConfigured READ nonSteamConfigured NOTIFY launchConfigurationChanged)
+    Q_PROPERTY(bool usesNonSteamLaunch READ usesNonSteamLaunch NOTIFY launchConfigurationChanged)
 
   public:
     explicit GameLaunchController(QObject* parent = nullptr);
@@ -37,13 +42,32 @@ class GameLaunchController final : public QObject {
     QString crashLogSource() const;
     QStringList crashFilePaths() const;
     QStringList protonCrashFilePaths() const;
+    bool umuAvailable() const;
+    QString umuPath() const;
+    bool nonSteamConfigured() const;
+    bool usesNonSteamLaunch() const;
+
+    void setSettingsFilePath(const QString& path);
+    void setConfiguredGamePath(const QString& path);
 
     Q_INVOKABLE bool launch(const QString& gamePath);
+    Q_INVOKABLE bool launchSelected(const QString& gamePath);
     Q_INVOKABLE void stopWatching();
+    Q_INVOKABLE void detectUmu();
+    Q_INVOKABLE QVariantMap nonSteamConfiguration(const QString& gamePath) const;
+    Q_INVOKABLE bool saveNonSteamConfiguration(const QString& gamePath, const QString& executable,
+                                               const QString& arguments,
+                                               const QString& workingDirectory,
+                                               const QString& protonPath,
+                                               const QString& prefixPath);
+    Q_INVOKABLE void useSteamLaunch();
+    Q_INVOKABLE bool launchNonSteam(const QString& gamePath);
 
   signals:
     void stateChanged();
     void crashDetectedChanged();
+    void umuChanged();
+    void launchConfigurationChanged();
 
   private slots:
     void inspectSession();
@@ -56,6 +80,8 @@ class GameLaunchController final : public QObject {
     QString protonCrashReportDirectory(const QSet<qint64>& processIds) const;
     void finishSession(quint64 sessionGeneration);
     void inspectScriptHookLog();
+    void prepareSession(const QString& gamePath);
+    QString settingsGroupForGame(const QString& gamePath) const;
 
     QString m_state;
     QString m_gamePath;
@@ -88,4 +114,10 @@ class GameLaunchController final : public QObject {
     bool m_crashDetected = false;
     bool m_active = false;
     bool m_running = false;
+    QString m_settingsFilePath;
+    QString m_configuredGamePath;
+    QString m_umuPath;
+    bool m_nonSteamConfigured = false;
+    bool m_usesNonSteamLaunch = false;
+    bool m_sessionUsesUmu = false;
 };

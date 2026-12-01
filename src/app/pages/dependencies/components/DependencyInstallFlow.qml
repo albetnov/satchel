@@ -57,13 +57,13 @@ Item {
     Dialog {
         id: installConfirm
         anchors.centerIn: parent
+        width: Math.min(500, flow.width - 32)
         modal: true
         title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader"][flow.pendingInstall]
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: flow.installSelectedArchive()
         onRejected: {}
-        Label {
-            width: 420
+        contentItem: Label {
             text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nExisting files are copied to Satchel's backup folder before they are replaced."
             color: t.text
             wrapMode: Text.WordWrap

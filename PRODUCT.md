@@ -36,6 +36,7 @@ Provide a GUI for inspecting an RDR 2 mod installation and installing built-in m
 - Enable and disable root-level ASI plugins by reversible filename rename and LML mods by changing their existing enabled state in `lml/mods.xml`. Put the Enable/Disable action in the selected mod's detail pane. Keep disabled mods visible but muted, with no extra enabled-state marker for active mods; provide search, type, and enabled-state filters. Never rewrite or guess an unlisted, ambiguous, or malformed LML state. State changes take effect on the next game launch.
 - Provide a sectioned INI editor with labeled fields and raw-text access, plus a log viewer, inside the selected mod's workspace. The form recognizes only `[group]` headers and `key=value` lines inside a group; comments and other syntax stay intact in raw text and are omitted from the form. Files are reached through their mod rather than being the primary navigation entries.
 - Provide built-in automatic installation workflows for OptiScaler via ASI, ScriptHook V2, and LML.
+- Launch the Steam installation through Steam. For non-Steam installations, save an executable launch profile per game folder; run it directly on Windows and through detected UMU Launcher / Proton on Linux. Keep Proton version, prefix, arguments, and working-directory controls available in the launch setup.
 - Add mods from local directories or archives using the in-app browser. Preview source files, include `lml/*`, `.asi`, `.ini`, and `.log` by default, adjust file and folder inclusion against the destination tree, and read `.md` or `.txt` package instructions before installing.
 - Let users permanently delete any detected ASI/LML mod. Select the core mod target by default, offer associated INI/log files as optional selections, and require a confirmation dialog with an irreversible-action warning.
 - Clearly distinguish detected files and dependencies from installation actions and their results.
@@ -50,6 +51,7 @@ Mod installation currently covers archive and directory imports with an editable
 
 - Validate upstream package layout changes and compatibility behavior for the built-in integrations; ScriptHook is obtained from its Nexus page without Nexus API access.
 - Platform-specific compatibility, Proton prefix handling, and dependency requirements.
+- Compatibility of user-selected non-Steam executables and existing Proton prefixes varies by storefront and has not been verified in game.
 - Handling existing installations, conflicting files, backups, rollback, and partial installation failures.
 - Association rules beyond exact base-name matching, and treatment of orphaned files and shared configuration files.
 - Managing LML folders missing from `mods.xml` or entries whose enabled state cannot be read; these remain visible as unlisted/unknown and cannot be toggled.

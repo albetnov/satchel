@@ -3,11 +3,16 @@
 #include "../diagnostics/ScriptHookTraceParser.h"
 #include "GameLocator.h"
 
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 
@@ -22,6 +27,7 @@
 GameLaunchController::GameLaunchController(QObject* parent) : QObject(parent) {
     m_pollTimer.setInterval(1000);
     connect(&m_pollTimer, &QTimer::timeout, this, &GameLaunchController::inspectSession);
+    detectUmu();
 }
 
 GameLaunchController::~GameLaunchController() {
@@ -41,6 +47,119 @@ QString GameLaunchController::crashLogExcerpt() const { return m_crashLogExcerpt
 QString GameLaunchController::crashLogSource() const { return m_crashLogSource; }
 QStringList GameLaunchController::crashFilePaths() const { return m_crashFilePaths; }
 QStringList GameLaunchController::protonCrashFilePaths() const { return m_protonCrashFilePaths; }
+bool GameLaunchController::umuAvailable() const { return !m_umuPath.isEmpty(); }
+QString GameLaunchController::umuPath() const { return m_umuPath; }
+bool GameLaunchController::nonSteamConfigured() const { return m_nonSteamConfigured; }
+bool GameLaunchController::usesNonSteamLaunch() const { return m_usesNonSteamLaunch; }
+
+void GameLaunchController::setSettingsFilePath(const QString& path) { m_settingsFilePath = path; }
+
+QString GameLaunchController::settingsGroupForGame(const QString& gamePath) const {
+    const QString normalized = QDir::cleanPath(QDir::fromNativeSeparators(gamePath.trimmed()));
+    const QByteArray hash =
+        QCryptographicHash::hash(normalized.toUtf8(), QCryptographicHash::Sha256).toHex();
+    return QStringLiteral("Run/nonSteam/") + QString::fromLatin1(hash);
+}
+
+void GameLaunchController::setConfiguredGamePath(const QString& path) {
+    m_configuredGamePath = QDir::cleanPath(QDir::fromNativeSeparators(path.trimmed()));
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.beginGroup(settingsGroupForGame(m_configuredGamePath));
+    m_nonSteamConfigured = settings.value(QStringLiteral("configured"), false).toBool();
+    m_usesNonSteamLaunch =
+        m_nonSteamConfigured && settings.value(QStringLiteral("use"), false).toBool();
+    emit launchConfigurationChanged();
+}
+
+QVariantMap GameLaunchController::nonSteamConfiguration(const QString& gamePath) const {
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.beginGroup(settingsGroupForGame(gamePath));
+    return {
+        {QStringLiteral("executable"), settings.value(QStringLiteral("executable")).toString()},
+        {QStringLiteral("arguments"), settings.value(QStringLiteral("arguments")).toString()},
+        {QStringLiteral("workingDirectory"),
+         settings.value(QStringLiteral("workingDirectory")).toString()},
+        {QStringLiteral("protonPath"), settings.value(QStringLiteral("protonPath")).toString()},
+        {QStringLiteral("prefixPath"), settings.value(QStringLiteral("prefixPath")).toString()}};
+}
+
+bool GameLaunchController::saveNonSteamConfiguration(
+    const QString& gamePath, const QString& executable, const QString& arguments,
+    const QString& workingDirectory, const QString& protonPath, const QString& prefixPath) {
+    const QFileInfo executableInfo(executable.trimmed());
+    if (!executableInfo.isFile() ||
+        executableInfo.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) != 0) {
+        m_state = QStringLiteral("Choose an existing .exe file to launch.");
+        emit stateChanged();
+        return false;
+    }
+    const QString chosenWorkingDirectory = workingDirectory.trimmed().isEmpty()
+                                               ? QString()
+                                               : QDir::cleanPath(workingDirectory.trimmed());
+    if (!chosenWorkingDirectory.isEmpty() && !QFileInfo(chosenWorkingDirectory).isDir()) {
+        m_state =
+            QStringLiteral("The working folder could not be found. Choose an existing folder.");
+        emit stateChanged();
+        return false;
+    }
+#ifdef Q_OS_LINUX
+    detectUmu();
+    if (!umuAvailable()) {
+        m_state = QStringLiteral("UMU Launcher was not found. Install UMU, then check again.");
+        emit stateChanged();
+        return false;
+    }
+#endif
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.beginGroup(settingsGroupForGame(gamePath));
+    settings.setValue(QStringLiteral("configured"), true);
+    settings.setValue(QStringLiteral("use"), true);
+    settings.setValue(QStringLiteral("executable"), executableInfo.absoluteFilePath());
+    settings.setValue(QStringLiteral("arguments"), arguments.trimmed());
+    settings.setValue(QStringLiteral("workingDirectory"), chosenWorkingDirectory);
+    settings.setValue(QStringLiteral("protonPath"), protonPath.trimmed());
+    settings.setValue(QStringLiteral("prefixPath"), prefixPath.trimmed());
+    settings.endGroup();
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        m_state = QStringLiteral("Satchel could not save the non-Steam launch settings.");
+        emit stateChanged();
+        return false;
+    }
+    setConfiguredGamePath(gamePath);
+    m_state.clear();
+    emit stateChanged();
+    return true;
+}
+
+void GameLaunchController::useSteamLaunch() {
+    if (m_configuredGamePath.isEmpty())
+        return;
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.setValue(settingsGroupForGame(m_configuredGamePath) + QStringLiteral("/use"), false);
+    settings.sync();
+    setConfiguredGamePath(m_configuredGamePath);
+}
+
+void GameLaunchController::detectUmu() {
+#ifdef Q_OS_LINUX
+    QString found = QStandardPaths::findExecutable(QStringLiteral("umu-run"));
+    if (found.isEmpty()) {
+        const QString userInstall = QDir::home().filePath(QStringLiteral(".local/bin/umu-run"));
+        if (QFileInfo(userInstall).isExecutable())
+            found = userInstall;
+    }
+    if (found != m_umuPath) {
+        m_umuPath = found;
+        emit umuChanged();
+    }
+#else
+    if (!m_umuPath.isEmpty()) {
+        m_umuPath.clear();
+        emit umuChanged();
+    }
+#endif
+}
 
 bool GameLaunchController::launch(const QString& gamePath) {
     if (m_active) {
@@ -55,6 +174,124 @@ bool GameLaunchController::launch(const QString& gamePath) {
         return false;
     }
 
+    prepareSession(gamePath);
+    m_sessionUsesUmu = false;
+    if (!QDesktopServices::openUrl(QUrl(QStringLiteral("steam://run/1174180")))) {
+#ifdef Q_OS_WIN
+        for (const quintptr rawHandle : m_processHandles)
+            CloseHandle(reinterpret_cast<HANDLE>(rawHandle));
+#endif
+        m_processHandles.clear();
+        m_state = QStringLiteral("Could not open Steam. Check that Steam is installed.");
+        emit stateChanged();
+        return false;
+    }
+
+    m_active = true;
+    m_running = !m_baselineProcessIds.isEmpty();
+    if (m_running) {
+        m_sessionProcessIds = m_baselineProcessIds;
+        m_state = QStringLiteral("RDR 2 was already running · Satchel is watching this session");
+    } else {
+        m_state = QStringLiteral("Steam launch requested · waiting for RDR 2");
+    }
+    m_pollTimer.start();
+    emit stateChanged();
+    return true;
+}
+
+bool GameLaunchController::launchSelected(const QString& gamePath) {
+    if (m_usesNonSteamLaunch)
+        return launchNonSteam(gamePath);
+    return launch(gamePath);
+}
+
+bool GameLaunchController::launchNonSteam(const QString& gamePath) {
+    if (m_active) {
+        m_state = QStringLiteral("Satchel is already watching an RDR 2 session.");
+        emit stateChanged();
+        return false;
+    }
+    const QString validationError = GameLocator::validateGamePath(gamePath);
+    if (!validationError.isEmpty()) {
+        m_state = validationError;
+        emit stateChanged();
+        return false;
+    }
+    const QVariantMap configuration = nonSteamConfiguration(gamePath);
+    const QString executable = configuration.value(QStringLiteral("executable")).toString();
+    const QFileInfo executableInfo(executable);
+    if (!m_nonSteamConfigured || !executableInfo.isFile()) {
+        m_state = QStringLiteral("Set up a non-Steam executable before launching.");
+        emit stateChanged();
+        return false;
+    }
+#ifdef Q_OS_LINUX
+    detectUmu();
+    if (!umuAvailable()) {
+        m_state = QStringLiteral("UMU Launcher was not found. Install UMU, then check again.");
+        emit stateChanged();
+        return false;
+    }
+#endif
+    prepareSession(gamePath);
+    QProcess process;
+    const QString configuredWorkingDirectory =
+        configuration.value(QStringLiteral("workingDirectory")).toString();
+    process.setWorkingDirectory(configuredWorkingDirectory.isEmpty() ? executableInfo.absolutePath()
+                                                                     : configuredWorkingDirectory);
+    const QStringList launchArguments =
+        QProcess::splitCommand(configuration.value(QStringLiteral("arguments")).toString());
+#ifdef Q_OS_WIN
+    process.setProgram(executableInfo.absoluteFilePath());
+    process.setArguments(launchArguments);
+    m_sessionUsesUmu = false;
+    const QString launchMethod = QStringLiteral("Windows process");
+#elif defined(Q_OS_LINUX)
+    process.setProgram(m_umuPath);
+    process.setArguments(QStringList{executableInfo.absoluteFilePath()} + launchArguments);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    const QString protonPath = configuration.value(QStringLiteral("protonPath")).toString();
+    const QString prefixPath = configuration.value(QStringLiteral("prefixPath")).toString();
+    if (!protonPath.isEmpty())
+        environment.insert(QStringLiteral("PROTONPATH"), protonPath);
+    if (!prefixPath.isEmpty()) {
+        environment.insert(QStringLiteral("WINEPREFIX"), prefixPath);
+    } else {
+        const QString hash = settingsGroupForGame(gamePath).section(QLatin1Char('/'), -1);
+        const QString defaultPrefix =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                .filePath(QStringLiteral("proton-prefixes/rdr2-") + hash);
+        QDir().mkpath(QFileInfo(defaultPrefix).absolutePath());
+        environment.insert(QStringLiteral("WINEPREFIX"), defaultPrefix);
+    }
+    process.setProcessEnvironment(environment);
+    m_sessionUsesUmu = true;
+    const QString launchMethod = QStringLiteral("UMU / Proton");
+#else
+    m_state = QStringLiteral("Non-Steam executable launching is not supported on this platform.");
+    emit stateChanged();
+    return false;
+#endif
+    if (!process.startDetached()) {
+        m_state = QStringLiteral("Satchel could not start the configured non-Steam launcher.");
+        emit stateChanged();
+        return false;
+    }
+    m_active = true;
+    m_running = !m_baselineProcessIds.isEmpty();
+    if (m_running) {
+        m_sessionProcessIds = m_baselineProcessIds;
+        m_state = QStringLiteral("RDR 2 was already running · Satchel is watching this session");
+    } else {
+        m_state = launchMethod + QStringLiteral(" launch requested · waiting for RDR 2");
+    }
+    m_pollTimer.start();
+    emit stateChanged();
+    return true;
+}
+
+void GameLaunchController::prepareSession(const QString& gamePath) {
     m_gamePath = QDir::cleanPath(QDir::fromNativeSeparators(gamePath.trimmed()));
     m_baselineProcessIds = gameProcessIds();
     m_sessionProcessIds.clear();
@@ -87,29 +324,6 @@ bool GameLaunchController::launch(const QString& gamePath) {
     const QFileInfo logInfo(logPath);
     m_logModifiedAtStart = logInfo.lastModified().toUTC();
 #endif
-
-    if (!QDesktopServices::openUrl(QUrl(QStringLiteral("steam://run/1174180")))) {
-#ifdef Q_OS_WIN
-        for (const quintptr rawHandle : m_processHandles)
-            CloseHandle(reinterpret_cast<HANDLE>(rawHandle));
-#endif
-        m_processHandles.clear();
-        m_state = QStringLiteral("Could not open Steam. Check that Steam is installed.");
-        emit stateChanged();
-        return false;
-    }
-
-    m_active = true;
-    m_running = !m_baselineProcessIds.isEmpty();
-    if (m_running) {
-        m_sessionProcessIds = m_baselineProcessIds;
-        m_state = QStringLiteral("RDR 2 was already running · Satchel is watching this session");
-    } else {
-        m_state = QStringLiteral("Steam launch requested · waiting for RDR 2");
-    }
-    m_pollTimer.start();
-    emit stateChanged();
-    return true;
 }
 
 void GameLaunchController::stopWatching() {
@@ -204,7 +418,7 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
 #ifdef Q_OS_LINUX
     const QFileInfo logInfo(QDir::home().filePath(QStringLiteral("steam-1174180.log")));
     const QDateTime modifiedAtEnd = logInfo.lastModified().toUTC();
-    if (logInfo.isFile() && modifiedAtEnd > m_logModifiedAtStart &&
+    if (!m_sessionUsesUmu && logInfo.isFile() && modifiedAtEnd > m_logModifiedAtStart &&
         modifiedAtEnd >= m_startedAt.addSecs(-1))
         m_protonLogPath = logInfo.absoluteFilePath();
     if (!m_protonLogPath.isEmpty()) {

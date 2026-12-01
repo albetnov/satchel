@@ -5,10 +5,18 @@ collection on Linux (including Steam/Proton) and Windows. It detects ASI and LML
 mods, lets you enable or disable them, filter the inventory, and review
 associated INI and log files.
 
-Use **Run** in the game header to start the Steam copy of RDR 2. **Run options**
-can launch with the current mod states or enter Safe Mode and launch. Safe Mode
-disables enabled ASI/LML mods and keeps them disabled until you choose **Restore
-saved mod states**. Satchel watches for the game process to start and exit; an
+Use **Run** in the game header to start the Steam copy of RDR 2. For a
+non-Steam installation, open **Run options → Non-Steam launch…** and
+choose the executable. Windows launches that executable directly. Linux requires
+[UMU Launcher](https://github.com/Open-Wine-Components/umu-launcher); Satchel
+checks for `umu-run` before enabling the setup and uses UMU's default Proton
+version and a separate prefix for that game folder. Proton version, prefix,
+arguments, and working folder can be adjusted in the setup dialog. If UMU is not
+found, install it through your distribution and choose **Check again**.
+
+**Run options** can launch with the current mod states or enter Safe Mode and
+launch. Safe Mode disables enabled ASI/LML mods and keeps them disabled until you
+choose **Restore saved mod states**. Satchel watches for the game process to start and exit; an
 exit does not by itself indicate a crash. If it finds a Windows exception exit
 code, a new game-specific dump, a Proton crash report, or a possible unhandled
 exception in a fresh Proton log, it opens a report prompt with the available

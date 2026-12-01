@@ -133,6 +133,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/Heading.qml
         src/app/components/Rule.qml
         src/app/components/RunSplitButton.qml
+        src/app/components/RunConfigurationDialog.qml
         src/app/components/Sidebar.qml
         src/app/components/Tag.qml
         src/app/components/UnsavedChangesDialog.qml

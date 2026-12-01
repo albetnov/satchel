@@ -36,7 +36,10 @@ ApplicationWindow {
     property string notice: ""
     property int pendingSelection: -1
     property bool restoreSafeModeAfterGame: false
-    onGamePathChanged: conflictController.gamePath = gamePath
+    onGamePathChanged: {
+        conflictController.gamePath = gamePath;
+        gameLaunchController.setConfiguredGamePath(gamePath);
+    }
     readonly property var mods: modController.mods
     readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
             name: "No mod selected",
@@ -67,7 +70,7 @@ ApplicationWindow {
             modController.scanAsync(gamePath);
     }
     function runAvailable() {
-        return root.gameFolderSelected && !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty;
+        return root.gameFolderSelected && !gameLaunchController.active && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty && (Qt.platform.os !== "linux" || !gameLaunchController.usesNonSteamLaunch || gameLaunchController.umuAvailable);
     }
     function runOptionsAvailable() {
         return root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty;
@@ -75,7 +78,7 @@ ApplicationWindow {
     function launchGame() {
         if (!runAvailable())
             return;
-        if (!gameLaunchController.launch(root.gamePath)) {
+        if (!gameLaunchController.launchSelected(root.gamePath)) {
             flash(gameLaunchController.state);
             return;
         }
@@ -103,6 +106,9 @@ ApplicationWindow {
         safeModeDialog.restoreMode = true;
         safeModeDialog.runAfterSafeMode = false;
         safeModeDialog.open();
+    }
+    function openNonSteamLaunchSettings() {
+        runConfigurationDialog.openForGame(root.gamePath);
     }
     function rescanAll() {
         if (!gameFolderSelected)
@@ -169,6 +175,12 @@ ApplicationWindow {
         iniError: modFileController.iniError
         onSaveRequested: root.finishPendingSelection(true)
         onDiscardRequested: root.finishPendingSelection(false)
+    }
+    RunConfigurationDialog {
+        id: runConfigurationDialog
+        anchors.fill: parent
+        gamePath: root.gamePath
+        onConfigurationSaved: root.flash("Non-Steam launch saved · Run will use the configured executable.")
     }
     RowLayout {
         anchors.fill: parent
@@ -242,6 +254,7 @@ ApplicationWindow {
                     RunSplitButton {
                         runEnabled: root.runAvailable()
                         optionsEnabled: root.runOptionsAvailable()
+                        usesNonSteamLaunch: gameLaunchController.usesNonSteamLaunch
                         waiting: gameLaunchController.active && !gameLaunchController.running
                         running: gameLaunchController.running
                         options: [
@@ -267,6 +280,18 @@ ApplicationWindow {
                                 text: "Restore saved mod states",
                                 enabled: !gameLaunchController.active && !gameLaunchController.running && root.runOptionsAvailable()
                             }
+                        ] : []).concat([
+                            {
+                                action: "configure-nonsteam",
+                                text: gameLaunchController.nonSteamConfigured ? "Edit non-Steam launch…" : Qt.platform.os === "linux" && !gameLaunchController.umuAvailable ? "UMU setup…" : "Non-Steam launch…",
+                                enabled: root.runOptionsAvailable()
+                            }
+                        ]).concat(gameLaunchController.usesNonSteamLaunch ? [
+                            {
+                                action: "use-steam",
+                                text: "Use Steam launch",
+                                enabled: root.runOptionsAvailable()
+                            }
                         ] : [])
                         onRunRequested: root.launchGame()
                         onOptionRequested: action => {
@@ -278,6 +303,10 @@ ApplicationWindow {
                                 gameLaunchController.stopWatching();
                             else if (action === "restore")
                                 root.requestSafeModeRestore();
+                            else if (action === "configure-nonsteam")
+                                root.openNonSteamLaunchSettings();
+                            else if (action === "use-steam")
+                                gameLaunchController.useSteamLaunch();
                         }
                     }
                     Item {

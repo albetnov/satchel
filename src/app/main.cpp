@@ -42,6 +42,7 @@ int main(int argc, char* argv[]) {
     DependencyController dependencyController(gameSetup.settingsFilePath());
     ModController modController(gameSetup.settingsFilePath());
     GameLaunchController gameLaunchController;
+    gameLaunchController.setSettingsFilePath(gameSetup.settingsFilePath());
     ModFileController modFileController;
     BrowseController browseController;
     ConflictController conflictController;
@@ -250,7 +251,28 @@ int main(int argc, char* argv[]) {
                 QMetaObject::invokeMethod(runSplitButton, "closeMenu");
             });
         });
-        QTimer::singleShot(1400, &app, [window, directory] {
+        QTimer::singleShot(1200, &app, [window, directory, &app] {
+            QObject* runConfiguration = window->findChild<QObject*>("runConfigurationDialog");
+            if (!runConfiguration ||
+                !QMetaObject::invokeMethod(
+                    runConfiguration, "openForGame",
+                    Q_ARG(QVariant,
+                          QVariant(QStringLiteral("Sample game folder · visual preview")))))
+                return;
+            QTimer::singleShot(180, &app, [window, directory, &app] {
+                window->grabWindow().save(directory + "/run-configuration.png");
+                if (QObject* advanced = window->findChild<QObject*>("advancedRunSettings"))
+                    advanced->setProperty("checked", true);
+                window->resize(760, 620);
+                QTimer::singleShot(180, &app, [window, directory] {
+                    window->grabWindow().save(directory + "/run-configuration-compact.png");
+                    if (QObject* dialog = window->findChild<QObject*>("runConfigurationWindow"))
+                        QMetaObject::invokeMethod(dialog, "close");
+                    window->resize(1440, 900);
+                });
+            });
+        });
+        QTimer::singleShot(1600, &app, [window, directory] {
             window->grabWindow().save(directory + "/logs.png");
             window->setProperty("page", 1);
         });
