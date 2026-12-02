@@ -205,7 +205,7 @@ Item {
                             Layout.fillWidth: true
                         }
                     }
-                    ColumnLayout {
+                    RowLayout {
                         spacing: 6
                         ActionButton {
                             text: "Open Nexus"
@@ -213,8 +213,8 @@ Item {
                             onClicked: Qt.openUrlExternally(page.nexusUrl(page.host.selectedMod.nexus || ({})))
                         }
                         ActionButton {
-                            text: "Check for updates"
-                            quiet: true
+                            text: "Install or update"
+                            primary: true
                             enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                             onClicked: page.openNexusVersions()
                         }
