@@ -4,11 +4,15 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
+#include <QSaveFile>
+#include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
+#include <memory>
 
 class QJsonObject;
 class QNetworkReply;
+class QUrl;
 
 class NexusModsController final : public QObject {
     Q_OBJECT
@@ -26,6 +30,10 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(QString filesError READ filesError NOTIFY detailStateChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailStateChanged)
     Q_PROPERTY(QVariantList fileGroups READ fileGroups NOTIFY detailStateChanged)
+    Q_PROPERTY(bool downloadActive READ downloadActive NOTIFY downloadStateChanged)
+    Q_PROPERTY(double downloadProgress READ downloadProgress NOTIFY downloadStateChanged)
+    Q_PROPERTY(QString downloadError READ downloadError NOTIFY downloadStateChanged)
+    Q_PROPERTY(QVariantMap downloadMetadata READ downloadMetadata NOTIFY downloadStateChanged)
 
   public:
     explicit NexusModsController(QObject* parent = nullptr);
@@ -44,6 +52,10 @@ class NexusModsController final : public QObject {
     QString filesError() const;
     QVariantMap detail() const;
     QVariantList fileGroups() const;
+    bool downloadActive() const;
+    double downloadProgress() const;
+    QString downloadError() const;
+    QVariantMap downloadMetadata() const;
 
     Q_INVOKABLE void loadTrending();
     Q_INVOKABLE void search(const QString& query, const QVariant& sortField);
@@ -51,9 +63,13 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE bool openModPage(int index) const;
     Q_INVOKABLE bool openSelectedModPage() const;
     Q_INVOKABLE void showModDetails(int index);
+    Q_INVOKABLE bool showModDetailsById(const QString& gameScopedId, const QString& fileId);
     Q_INVOKABLE void closeModDetails();
     Q_INVOKABLE void retryModDetails();
     Q_INVOKABLE void toggleFileVersions(int index);
+    Q_INVOKABLE void downloadFileVersion(const QVariantMap& version);
+    Q_INVOKABLE void cancelDownload();
+    Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
     void showVisualReviewSearchSample();
     void showVisualReviewErrorSample();
@@ -63,6 +79,8 @@ class NexusModsController final : public QObject {
     void modsChanged();
     void stateChanged();
     void detailStateChanged();
+    void downloadStateChanged();
+    void packageReady(const QString& stagedPath, const QVariantMap& metadata);
 
   private:
     void sendTrendingRequest();
@@ -82,6 +100,12 @@ class NexusModsController final : public QObject {
     QVariantMap parseFileGroup(const QJsonObject& item) const;
     QVariantMap parseFileVersion(const QJsonObject& item) const;
     void setDetailError(const QString& message);
+    void requestDownloadLink();
+    void startArchiveDownload(const QUrl& url);
+    void finishDownloadLinkRequest(QNetworkReply* reply, int downloadRequestId);
+    void finishArchiveDownload(QNetworkReply* reply, int downloadRequestId);
+    void setDownloadError(const QString& message);
+    void writeDownloadData();
 
     QNetworkAccessManager m_network;
     QString m_apiKey;
@@ -89,6 +113,18 @@ class NexusModsController final : public QObject {
     QPointer<QNetworkReply> m_modDetailReply;
     QPointer<QNetworkReply> m_fileGroupsReply;
     QHash<QString, QPointer<QNetworkReply>> m_fileVersionReplies;
+    QPointer<QNetworkReply> m_downloadLinkReply;
+    QPointer<QNetworkReply> m_downloadReply;
+    QTemporaryDir m_downloadStaging;
+    std::unique_ptr<QSaveFile> m_downloadFile;
+    QVariantMap m_downloadMetadata;
+    QString m_downloadError;
+    QString m_downloadPath;
+    QString m_downloadWriteError;
+    int m_downloadRequestId = 0;
+    int m_downloadRetryCount = 0;
+    qint64 m_downloadReceived = 0;
+    qint64 m_downloadTotal = 0;
     QVariantList m_mods;
     QVariantMap m_detail;
     QVariantList m_fileGroups;
@@ -97,6 +133,7 @@ class NexusModsController final : public QObject {
     QString m_filesError;
     QString m_detailGameScopedId;
     QString m_selectedPageUrl;
+    QString m_updateCheckFileId;
     QString m_query;
     QString m_sortField = QStringLiteral("endorsements");
     QString m_nextCursor;
@@ -108,4 +145,6 @@ class NexusModsController final : public QObject {
     bool m_detailActive = false;
     bool m_detailLoading = false;
     bool m_filesLoading = false;
+    bool m_downloadActive = false;
+    bool m_expandFileGroupsForUpdateCheck = false;
 };

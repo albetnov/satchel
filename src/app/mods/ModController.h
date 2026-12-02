@@ -66,7 +66,7 @@ class ModController final : public QObject {
     Q_INVOKABLE bool setPackageFileIncluded(const QString& relativePath, bool included);
     Q_INVOKABLE QVariantMap readPackageText(const QString& relativePath) const;
     Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
-                                   const QString& modName);
+                                   const QString& modName, const QVariantMap& sourceMetadata = {});
 
   signals:
     void scanResultChanged();

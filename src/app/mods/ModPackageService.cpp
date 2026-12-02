@@ -600,6 +600,13 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
                   {"state", "enabled"},
                   {"canToggle", components.size() == 1},
                   {"toggleHint", QString{}}};
+    if (!request.sourceMetadata.isEmpty()) {
+        QVariantMap nexusMetadata = request.sourceMetadata;
+        nexusMetadata.remove("isUpdate");
+        nexusMetadata.remove("updateModName");
+        nexusMetadata.remove("updateTarget");
+        result.mod.insert("nexus", nexusMetadata);
+    }
     result.success = true;
     return result;
 }

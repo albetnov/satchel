@@ -17,6 +17,17 @@ Item {
     function loadSelectedFiles() {
         modDetail.loadSelectedFiles();
     }
+
+    function reviewNexusArchive(path, sourceMetadata) {
+        page.compactDetail = false;
+        packageImport.previewPackage(path, sourceMetadata);
+    }
+
+    function chooseNexusArchive(sourceMetadata) {
+        page.compactDetail = false;
+        packageImport.openArchivePicker(sourceMetadata);
+        page.host.flash("Download the archive from Nexus, then select it here to review.");
+    }
     SplitView {
         id: inventorySplit
         objectName: "inventorySplit"

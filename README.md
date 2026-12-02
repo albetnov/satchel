@@ -46,6 +46,15 @@ Included and Excluded filters to change which entries are visible. Select
 **View source tree** to inspect the full package and read `.md` or `.txt` files.
 Existing destination files are backed up before replacement.
 
+From **Discovery**, open a listing and choose a supported file version to stage
+it for the same package review. In-app downloads require a Nexus Mods API key:
+set `NEXUS_MODS_API_KEY` in Satchel's environment or in a project `.env` file.
+Without a key, open the file page on Nexus, download the archive in your browser,
+then choose it from the Discovery detail view. Packages remain subject to the
+same file review, destination selection, and backup behavior as local imports.
+Mods installed from Discovery retain their Nexus source and file version; use
+**Check for updates** in Inventory to review newer files.
+
 ## Scan for conflicts
 
 Open **Conflict Scanner** and select **Scan** to inspect the selected game

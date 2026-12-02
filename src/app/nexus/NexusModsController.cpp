@@ -2,14 +2,20 @@
 
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextDocument>
 #include <QUrl>
+#include <QUrlQuery>
+#include <QUuid>
 
 namespace {
 constexpr auto kApiBase = "https://api.nexusmods.com/v3";
@@ -23,6 +29,59 @@ QString authorName(const QJsonValue& value) {
 
 QString categoryName(const QJsonValue& value) {
     return value.isObject() ? value.toObject().value("name").toString() : value.toString();
+}
+
+QString readDotEnvApiKey(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+
+    while (!file.atEnd()) {
+        QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        if (line.startsWith(QStringLiteral("export ")))
+            line.remove(0, 7);
+
+        const qsizetype separator = line.indexOf(QLatin1Char('='));
+        if (separator < 0 ||
+            line.first(separator).trimmed() != QStringLiteral("NEXUS_MODS_API_KEY"))
+            continue;
+
+        QString value = line.sliced(separator + 1).trimmed();
+        if (value.size() >= 2 &&
+            ((value.startsWith(QLatin1Char('"')) && value.endsWith(QLatin1Char('"'))) ||
+             (value.startsWith(QLatin1Char('\'')) && value.endsWith(QLatin1Char('\''))))) {
+            value = value.sliced(1, value.size() - 2);
+        } else {
+            for (qsizetype index = 1; index < value.size(); ++index) {
+                if (value.at(index) == QLatin1Char('#') && value.at(index - 1).isSpace()) {
+                    value.truncate(index);
+                    value = value.trimmed();
+                    break;
+                }
+            }
+        }
+        if (!value.isEmpty())
+            return value;
+    }
+    return {};
+}
+
+QString nexusApiKey() {
+    QString environmentKey = qEnvironmentVariable("NEXUS_MODS_API_KEY").trimmed();
+    if (!environmentKey.isEmpty())
+        return environmentKey;
+
+    const QStringList envFiles{
+        QDir::current().filePath(QStringLiteral(".env")),
+        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QStringLiteral("../.env"))};
+    for (const QString& path : envFiles) {
+        const QString key = readDotEnvApiKey(path);
+        if (!key.isEmpty())
+            return key;
+    }
+    return {};
 }
 
 QString safeNexusPage(const QString& rawUrl) {
@@ -43,14 +102,14 @@ QString safeImageUrl(const QString& rawUrl) {
     return url.toString(QUrl::FullyEncoded);
 }
 
-QNetworkRequest apiRequest(const QString& path, const QString& apiKey = {}) {
+QNetworkRequest apiRequest(const QString& path, const QByteArray& apiKey = {}) {
     QNetworkRequest request(QUrl(QStringLiteral("%1%2").arg(kApiBase, path)));
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("Satchel/%1 (RDR2 mod manager)")
                           .arg(QCoreApplication::applicationVersion()));
     request.setRawHeader("Accept", "application/json");
     if (!apiKey.isEmpty())
-        request.setRawHeader("apikey", apiKey.toUtf8());
+        request.setRawHeader("apikey", apiKey);
     request.setTransferTimeout(20000);
     return request;
 }
@@ -91,10 +150,25 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
         return QStringLiteral("Nexus Mods returned HTTP %1. Try again later.").arg(statusCode);
     return QStringLiteral("Could not reach Nexus Mods: %1").arg(networkMessage);
 }
+
+QString archiveSuffix(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray header = file.read(8);
+    if (header.startsWith("PK\x03\x04") || header.startsWith("PK\x05\x06") ||
+        header.startsWith("PK\x07\x08"))
+        return QStringLiteral(".zip");
+    if (header.startsWith("7z\xBC\xAF\x27\x1C"))
+        return QStringLiteral(".7z");
+    if (header.startsWith("Rar!\x1A\x07\x00") || header.startsWith("Rar!\x1A\x07\x01"))
+        return QStringLiteral(".rar");
+    return {};
+}
 } // namespace
 
 NexusModsController::NexusModsController(QObject* parent)
-    : QObject(parent), m_apiKey(qEnvironmentVariable("NEXUS_MODS_API_KEY").trimmed()) {}
+    : QObject(parent), m_apiKey(nexusApiKey()) {}
 
 QVariantList NexusModsController::mods() const { return m_mods; }
 bool NexusModsController::loading() const { return m_loading; }
@@ -110,6 +184,15 @@ QString NexusModsController::detailError() const { return m_detailError; }
 QString NexusModsController::filesError() const { return m_filesError; }
 QVariantMap NexusModsController::detail() const { return m_detail; }
 QVariantList NexusModsController::fileGroups() const { return m_fileGroups; }
+bool NexusModsController::downloadActive() const { return m_downloadActive; }
+double NexusModsController::downloadProgress() const {
+    if (m_downloadTotal <= 0)
+        return 0.0;
+    return qBound(
+        0.0, static_cast<double>(m_downloadReceived) / static_cast<double>(m_downloadTotal), 1.0);
+}
+QString NexusModsController::downloadError() const { return m_downloadError; }
+QVariantMap NexusModsController::downloadMetadata() const { return m_downloadMetadata; }
 
 void NexusModsController::loadTrending() {
     if (m_loading && m_reply)
@@ -187,15 +270,286 @@ bool NexusModsController::openSelectedModPage() const {
     return !url.isEmpty() && QDesktopServices::openUrl(QUrl(url));
 }
 
+bool NexusModsController::openSelectedModFilesPage() const {
+    const QString safeUrl = safeNexusPage(m_selectedPageUrl);
+    if (safeUrl.isEmpty())
+        return false;
+    QUrl url(safeUrl);
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("tab"), QStringLiteral("files"));
+    url.setQuery(query);
+    return QDesktopServices::openUrl(url);
+}
+
+void NexusModsController::downloadFileVersion(const QVariantMap& version) {
+    if (m_downloadActive)
+        return;
+    if (m_apiKey.isEmpty()) {
+        setDownloadError(QStringLiteral(
+            "Set NEXUS_MODS_API_KEY in the app environment or project .env before downloading."));
+        return;
+    }
+    if (!m_detailActive || !m_downloadStaging.isValid()) {
+        setDownloadError(
+            QStringLiteral("Select a Nexus mod and a game folder before downloading."));
+        return;
+    }
+
+    const QString versionId = version.value("gameScopedId").toString();
+    const QString fileId = version.value("fileId").toString();
+    static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
+    if (!numericId.match(versionId).hasMatch() || !numericId.match(fileId).hasMatch()) {
+        setDownloadError(QStringLiteral("Nexus did not provide a valid file version ID."));
+        return;
+    }
+
+    ++m_downloadRequestId;
+    m_downloadRetryCount = 0;
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    m_downloadError.clear();
+    m_downloadWriteError.clear();
+    QString fileName = version.value("name").toString().trimmed();
+    if (fileName.isEmpty())
+        fileName = version.value("fileName").toString().trimmed();
+    if (fileName.isEmpty())
+        fileName = QStringLiteral("Nexus version %1").arg(versionId);
+    m_downloadPath =
+        QDir(m_downloadStaging.path())
+            .filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".download");
+    m_downloadMetadata = {{"modId", m_detailGameScopedId},
+                          {"fileId", fileId},
+                          {"versionId", versionId},
+                          {"version", version.value("version")},
+                          {"fileName", fileName},
+                          {"fileGroupName", version.value("fileGroupName")},
+                          {"uploadedAt", version.value("uploadedAt")},
+                          {"isUpdate", version.value("isUpdate").toBool()},
+                          {"updateModName", version.value("updateModName")},
+                          {"updateTarget", version.value("updateTarget")},
+                          {"sourceUrl", m_selectedPageUrl}};
+    m_downloadActive = true;
+    emit downloadStateChanged();
+    requestDownloadLink();
+}
+
+void NexusModsController::cancelDownload() {
+    if (!m_downloadActive)
+        return;
+    ++m_downloadRequestId;
+    if (m_downloadLinkReply) {
+        m_downloadLinkReply->abort();
+        m_downloadLinkReply->deleteLater();
+        m_downloadLinkReply = nullptr;
+    }
+    if (m_downloadReply) {
+        m_downloadReply->abort();
+        m_downloadReply->deleteLater();
+        m_downloadReply = nullptr;
+    }
+    if (m_downloadFile) {
+        m_downloadFile->cancelWriting();
+        m_downloadFile.reset();
+    }
+    m_downloadActive = false;
+    m_downloadPath.clear();
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    emit downloadStateChanged();
+}
+
+void NexusModsController::requestDownloadLink() {
+    const QString versionId = m_downloadMetadata.value("versionId").toString();
+    const QString path = QStringLiteral("/games/%1/mod-file-versions/%2/download-link")
+                             .arg(QLatin1String(kGameDomain), versionId);
+    QNetworkRequest request = apiRequest(path, m_apiKey.toUtf8());
+    request.setRawHeader("Application-Name", "Satchel");
+    request.setRawHeader("Application-Version", QCoreApplication::applicationVersion().toUtf8());
+    QNetworkReply* reply = m_network.get(request);
+    m_downloadLinkReply = reply;
+    const int requestId = m_downloadRequestId;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId] { finishDownloadLinkRequest(reply, requestId); });
+}
+
+void NexusModsController::finishDownloadLinkRequest(QNetworkReply* reply, int downloadRequestId) {
+    const QByteArray payload = reply->readAll();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto networkError = reply->error();
+    const QString networkMessage = reply->errorString();
+    reply->deleteLater();
+    if (downloadRequestId != m_downloadRequestId)
+        return;
+    m_downloadLinkReply = nullptr;
+
+    if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        QString message = displayError(statusCode, networkMessage, true);
+        if (statusCode == 400 || statusCode == 403 || statusCode == 410) {
+            message = QStringLiteral(
+                "Nexus refused this in-app download. The file may need authorization through the "
+                "Nexus website or may be restricted. You can open Nexus to download it there.");
+        }
+        setDownloadError(message);
+        return;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
+    const QJsonArray links = document.object().value("data").toObject().value("links").toArray();
+    if (parseError.error != QJsonParseError::NoError || links.isEmpty() ||
+        !links.at(0).isObject()) {
+        setDownloadError(QStringLiteral("Nexus did not return a usable download link. Try again."));
+        return;
+    }
+    const QUrl url(links.at(0).toObject().value("url").toString());
+    if (url.scheme() != QStringLiteral("https") || url.host().isEmpty() ||
+        !url.userInfo().isEmpty()) {
+        setDownloadError(QStringLiteral("Nexus returned an unsafe download link."));
+        return;
+    }
+    startArchiveDownload(url);
+}
+
+void NexusModsController::startArchiveDownload(const QUrl& url) {
+    m_downloadFile = std::make_unique<QSaveFile>(m_downloadPath);
+    if (!m_downloadFile->open(QIODevice::WriteOnly)) {
+        m_downloadFile.reset();
+        setDownloadError(QStringLiteral("Could not prepare temporary storage for this package."));
+        return;
+    }
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Satchel/%1 (RDR2 mod manager)")
+                          .arg(QCoreApplication::applicationVersion()));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setTransferTimeout(0);
+    QNetworkReply* reply = m_network.get(request);
+    m_downloadReply = reply;
+    const int requestId = m_downloadRequestId;
+    connect(reply, &QIODevice::readyRead, this, [this, requestId] {
+        if (requestId == m_downloadRequestId)
+            writeDownloadData();
+    });
+    connect(reply, &QNetworkReply::downloadProgress, this,
+            [this, requestId](qint64 received, qint64 total) {
+                if (requestId != m_downloadRequestId)
+                    return;
+                m_downloadReceived = received;
+                m_downloadTotal = total;
+                emit downloadStateChanged();
+            });
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId] { finishArchiveDownload(reply, requestId); });
+}
+
+void NexusModsController::writeDownloadData() {
+    if (!m_downloadReply || !m_downloadFile)
+        return;
+    const QByteArray chunk = m_downloadReply->readAll();
+    if (!chunk.isEmpty() && m_downloadFile->write(chunk) != chunk.size()) {
+        m_downloadWriteError = QStringLiteral("Could not write the downloaded package to staging.");
+        m_downloadReply->abort();
+    }
+}
+
+void NexusModsController::finishArchiveDownload(QNetworkReply* reply, int downloadRequestId) {
+    writeDownloadData();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto networkError = reply->error();
+    const QString networkMessage = reply->errorString();
+    reply->deleteLater();
+    if (downloadRequestId != m_downloadRequestId)
+        return;
+    m_downloadReply = nullptr;
+
+    if ((statusCode == 403 || statusCode == 410) && m_downloadRetryCount == 0) {
+        ++m_downloadRetryCount;
+        if (m_downloadFile) {
+            m_downloadFile->cancelWriting();
+            m_downloadFile.reset();
+        }
+        m_downloadReceived = 0;
+        m_downloadTotal = 0;
+        emit downloadStateChanged();
+        requestDownloadLink();
+        return;
+    }
+    if (!m_downloadWriteError.isEmpty()) {
+        if (m_downloadFile)
+            m_downloadFile->cancelWriting();
+        m_downloadFile.reset();
+        setDownloadError(m_downloadWriteError);
+        m_downloadWriteError.clear();
+        return;
+    }
+    if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        if (m_downloadFile)
+            m_downloadFile->cancelWriting();
+        m_downloadFile.reset();
+        QString message = displayError(statusCode, networkMessage);
+        if (statusCode == 403 || statusCode == 410)
+            message = QStringLiteral("Nexus's temporary download link expired or was refused. "
+                                     "Request a new link or download the archive on Nexus.");
+        setDownloadError(message);
+        return;
+    }
+    if (!m_downloadFile || !m_downloadFile->commit()) {
+        if (m_downloadFile)
+            m_downloadFile->cancelWriting();
+        m_downloadFile.reset();
+        setDownloadError(QStringLiteral("Could not finish saving the downloaded package."));
+        return;
+    }
+    m_downloadFile.reset();
+    const QString suffix = archiveSuffix(m_downloadPath);
+    if (suffix.isEmpty()) {
+        QFile::remove(m_downloadPath);
+        setDownloadError(QStringLiteral(
+            "Nexus returned a file that is not a supported ZIP, 7z, or RAR archive."));
+        return;
+    }
+    const QString stagedPath = QFileInfo(m_downloadPath)
+                                   .dir()
+                                   .filePath(QFileInfo(m_downloadPath).completeBaseName() + suffix);
+    if (!QFile::rename(m_downloadPath, stagedPath)) {
+        QFile::remove(m_downloadPath);
+        setDownloadError(QStringLiteral("Could not prepare the downloaded archive for review."));
+        return;
+    }
+    const QVariantMap metadata = m_downloadMetadata;
+    m_downloadActive = false;
+    m_downloadError.clear();
+    m_downloadPath.clear();
+    m_downloadWriteError.clear();
+    emit downloadStateChanged();
+    emit packageReady(stagedPath, metadata);
+}
+
+void NexusModsController::setDownloadError(const QString& message) {
+    if (m_downloadFile) {
+        m_downloadFile->cancelWriting();
+        m_downloadFile.reset();
+    }
+    m_downloadActive = false;
+    m_downloadError = message;
+    m_downloadPath.clear();
+    emit downloadStateChanged();
+}
+
 void NexusModsController::showModDetails(int index) {
     if (index < 0 || index >= m_mods.size())
         return;
 
+    if (m_downloadActive)
+        cancelDownload();
     ++m_detailRequestId;
     cancelDetailRequests();
     const QVariantMap listing = m_mods.at(index).toMap();
     m_detailGameScopedId = listing.value("gameScopedId").toString();
     m_selectedPageUrl = safeNexusPage(listing.value("pageUrl").toString());
+    m_updateCheckFileId.clear();
     m_detail = listing;
     m_detail.insert("description", QString{});
     m_detail.insert("primaryImageUrl", listing.value("thumbnailUrl"));
@@ -207,9 +561,13 @@ void NexusModsController::showModDetails(int index) {
     m_fileGroups.clear();
     m_detailError.clear();
     m_filesError.clear();
+    m_downloadError.clear();
+    m_downloadMetadata.clear();
+    emit downloadStateChanged();
     m_detailActive = true;
     m_detailLoading = true;
     m_filesLoading = false;
+    m_expandFileGroupsForUpdateCheck = false;
     emit detailStateChanged();
 
     static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
@@ -220,7 +578,37 @@ void NexusModsController::showModDetails(int index) {
     sendDetailRequests();
 }
 
+bool NexusModsController::showModDetailsById(const QString& gameScopedId, const QString& fileId) {
+    static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
+    if (!numericId.match(gameScopedId).hasMatch())
+        return false;
+    if (m_downloadActive)
+        cancelDownload();
+    ++m_detailRequestId;
+    cancelDetailRequests();
+    m_detailGameScopedId = gameScopedId;
+    m_updateCheckFileId = fileId;
+    m_selectedPageUrl = QStringLiteral("https://www.nexusmods.com/%1/mods/%2")
+                            .arg(QLatin1String(kGameDomain), gameScopedId);
+    m_detail = {{"gameScopedId", gameScopedId}, {"pageUrl", m_selectedPageUrl}};
+    m_fileGroups.clear();
+    m_detailError.clear();
+    m_filesError.clear();
+    m_downloadError.clear();
+    m_downloadMetadata.clear();
+    emit downloadStateChanged();
+    m_detailActive = true;
+    m_detailLoading = true;
+    m_filesLoading = false;
+    m_expandFileGroupsForUpdateCheck = true;
+    emit detailStateChanged();
+    sendDetailRequests();
+    return true;
+}
+
 void NexusModsController::closeModDetails() {
+    if (m_downloadActive)
+        cancelDownload();
     m_detailActive = false;
     emit detailStateChanged();
 }
@@ -257,8 +645,8 @@ void NexusModsController::toggleFileVersions(int index) {
         if (m_apiKey.isEmpty()) {
             group.insert(
                 "versionsError",
-                QStringLiteral(
-                    "File versions require NEXUS_MODS_API_KEY in Satchel's launch environment."));
+                QStringLiteral("File versions require NEXUS_MODS_API_KEY in the app environment "
+                               "or project .env."));
             m_fileGroups[index] = group;
             emit detailStateChanged();
             return;
@@ -499,6 +887,8 @@ void NexusModsController::finishModDetailRequest(QNetworkReply* reply, int detai
     m_modDetailReply = nullptr;
     m_detailLoading = false;
     if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        m_expandFileGroupsForUpdateCheck = false;
+        m_updateCheckFileId.clear();
         setDetailError(displayError(statusCode, networkMessage));
         return;
     }
@@ -519,10 +909,12 @@ void NexusModsController::finishModDetailRequest(QNetworkReply* reply, int detai
     emit detailStateChanged();
 
     if (m_apiKey.isEmpty()) {
+        m_expandFileGroupsForUpdateCheck = false;
         m_filesLoading = false;
         m_filesError =
-            QStringLiteral("Nexus requires NEXUS_MODS_API_KEY to load file and version details. "
-                           "Public browsing and mod descriptions remain available.");
+            QStringLiteral("Nexus requires NEXUS_MODS_API_KEY in the app environment or project "
+                           ".env to load file and version details. Public browsing and mod "
+                           "descriptions remain available.");
         emit detailStateChanged();
         return;
     }
@@ -535,7 +927,7 @@ void NexusModsController::finishModDetailRequest(QNetworkReply* reply, int detai
         return;
     }
     QNetworkReply* fileReply =
-        m_network.get(apiRequest(QStringLiteral("/mods/%1/files").arg(modId), m_apiKey));
+        m_network.get(apiRequest(QStringLiteral("/mods/%1/files").arg(modId), m_apiKey.toUtf8()));
     m_fileGroupsReply = fileReply;
     connect(fileReply, &QNetworkReply::finished, this, [this, fileReply, detailRequestId] {
         finishFileGroupsRequest(fileReply, detailRequestId);
@@ -553,6 +945,7 @@ void NexusModsController::finishFileGroupsRequest(QNetworkReply* reply, int deta
     m_fileGroupsReply = nullptr;
     m_filesLoading = false;
     if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        m_expandFileGroupsForUpdateCheck = false;
         m_filesError = displayError(statusCode, networkMessage, true);
         emit detailStateChanged();
         return;
@@ -564,6 +957,7 @@ void NexusModsController::finishFileGroupsRequest(QNetworkReply* reply, int deta
     const QJsonValue fileGroupsValue = data.value("mod_files");
     if (parseError.error != QJsonParseError::NoError || !document.isObject() ||
         !fileGroupsValue.isArray()) {
+        m_expandFileGroupsForUpdateCheck = false;
         m_filesError = QStringLiteral("Nexus Mods returned an unreadable file list.");
         m_fileGroups.clear();
         emit detailStateChanged();
@@ -571,6 +965,7 @@ void NexusModsController::finishFileGroupsRequest(QNetworkReply* reply, int deta
     }
     const QJsonArray items = fileGroupsValue.toArray();
     if (items.isEmpty()) {
+        m_expandFileGroupsForUpdateCheck = false;
         m_filesError.clear();
         m_fileGroups.clear();
         emit detailStateChanged();
@@ -583,13 +978,23 @@ void NexusModsController::finishFileGroupsRequest(QNetworkReply* reply, int deta
             m_fileGroups.append(parseFileGroup(value.toObject()));
     }
     emit detailStateChanged();
+    if (m_expandFileGroupsForUpdateCheck) {
+        m_expandFileGroupsForUpdateCheck = false;
+        for (qsizetype index = 0; index < m_fileGroups.size(); ++index) {
+            const QVariantMap group = m_fileGroups.at(index).toMap();
+            if (group.value("isActive").toBool() &&
+                group.value("id").toString() == m_updateCheckFileId)
+                toggleFileVersions(static_cast<int>(index));
+        }
+        m_updateCheckFileId.clear();
+    }
 }
 
 void NexusModsController::sendFileVersionsRequest(const QString& fileId, int detailRequestId) {
     if (m_fileVersionReplies.contains(fileId))
         return;
-    QNetworkReply* reply =
-        m_network.get(apiRequest(QStringLiteral("/mod-files/%1/versions").arg(fileId), m_apiKey));
+    QNetworkReply* reply = m_network.get(
+        apiRequest(QStringLiteral("/mod-files/%1/versions").arg(fileId), m_apiKey.toUtf8()));
     m_fileVersionReplies.insert(fileId, reply);
     connect(reply, &QNetworkReply::finished, this, [this, reply, fileId, detailRequestId] {
         finishFileVersionsRequest(reply, fileId, detailRequestId);
@@ -657,7 +1062,7 @@ void NexusModsController::cancelDetailRequests() {
     };
     abortReply(m_modDetailReply);
     abortReply(m_fileGroupsReply);
-    for (auto reply : m_fileVersionReplies) {
+    for (const auto& reply : m_fileVersionReplies) {
         if (reply) {
             reply->abort();
             reply->deleteLater();
@@ -741,6 +1146,8 @@ QVariantMap NexusModsController::parseFileVersion(const QJsonObject& item) const
     const QJsonObject file = item.value("file").toObject();
     const QJsonObject stats = item.value("stats").toObject();
     return {{"id", item.value("id").toString()},
+            {"gameScopedId", item.value("game_scoped_id").toString()},
+            {"fileId", file.value("id").toString()},
             {"name", item.value("name").toString()},
             {"fileName", file.value("name").toString()},
             {"version", item.value("version").toString()},

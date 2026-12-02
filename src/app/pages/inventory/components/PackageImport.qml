@@ -18,6 +18,7 @@ Item {
     property string packageError: ""
     property string packageBackupPath: ""
     property var packagePreview: ({})
+    property var packageSourceMetadata: ({})
     property string packageDialogMode: ""
     property bool showIncludedFiles: true
     property bool showExcludedFiles: true
@@ -28,7 +29,7 @@ Item {
         flow.packageDialogMode = "error";
     }
 
-    function previewPackage(path) {
+    function previewPackage(path, sourceMetadata) {
         if (modController.inspecting || modController.importing || modController.deleting) {
             flow.host.flash("Wait for the current mod operation to finish first.");
             return;
@@ -37,12 +38,13 @@ Item {
         flow.packageErrorTitle = "";
         flow.packageBackupPath = "";
         flow.packagePath = path;
+        flow.packageSourceMetadata = sourceMetadata || ({});
         flow.host.flash("Reading mod package…");
         const pieces = path.split(/[\\/]/);
         let name = pieces[pieces.length - 1] || "Imported Mod";
         if (name.includes("."))
             name = name.substring(0, name.lastIndexOf("."));
-        flow.packageName = name;
+        flow.packageName = flow.packageSourceMetadata.isUpdate && flow.packageSourceMetadata.updateModName ? flow.packageSourceMetadata.updateModName : name;
         flow.packageTarget = "";
         flow.packageFolderSelection = "";
         flow.packageFolderSelectionEnabled = false;
@@ -66,9 +68,10 @@ Item {
         }
         flow.packageFolderSelection = folder;
         flow.packagePreview = preview;
-        flow.packageTarget = preview.suggestedTarget || "";
+        const updateTarget = flow.packageSourceMetadata.isUpdate ? flow.packageSourceMetadata.updateTarget : "";
+        flow.packageTarget = updateTarget || preview.suggestedTarget || "";
         if (preview.suggestedName)
-            flow.packageName = preview.suggestedName;
+            flow.packageName = flow.packageSourceMetadata.isUpdate && flow.packageSourceMetadata.updateModName ? flow.packageSourceMetadata.updateModName : preview.suggestedName;
         else if (folder) {
             const parts = folder.split("/");
             flow.packageName = parts[parts.length - 1];
@@ -77,10 +80,12 @@ Item {
     }
 
     function openFolderPicker() {
+        flow.packageSourceMetadata = ({});
         browseModule.openSourceBrowser();
     }
 
-    function openArchivePicker() {
+    function openArchivePicker(sourceMetadata) {
+        flow.packageSourceMetadata = sourceMetadata || ({});
         browseModule.openSourceBrowser();
     }
 
@@ -123,7 +128,7 @@ Item {
                     Layout.fillWidth: true
                     Label {
                         Layout.fillWidth: true
-                        text: flow.packageDialogMode === "error" ? flow.packageErrorTitle : "Add grouped mod"
+                        text: flow.packageDialogMode === "error" ? flow.packageErrorTitle : flow.packageSourceMetadata.isUpdate ? "Review Nexus update" : flow.packageSourceMetadata.modId ? "Review Nexus package" : "Add grouped mod"
                         color: flow.packageDialogMode === "error" ? flow.theme.redHover : flow.theme.text
                         font.pixelSize: 20
                         font.weight: Font.DemiBold
@@ -183,6 +188,13 @@ Item {
                                 visible: flow.packageFolderSelectionEnabled
                                 text: "Package folder"
                                 color: flow.theme.muted
+                            }
+                            Label {
+                                visible: !!flow.packageSourceMetadata.modId
+                                Layout.fillWidth: true
+                                text: "Nexus source · " + (flow.packageSourceMetadata.version || flow.packageSourceMetadata.fileGroupName || "selected version")
+                                color: flow.theme.gold
+                                wrapMode: Text.WordWrap
                             }
                             Label {
                                 visible: flow.packageFolderSelectionEnabled
@@ -371,14 +383,14 @@ Item {
                             onClicked: flow.packageDialogMode = ""
                         }
                         ActionButton {
-                            text: modController.importing ? "Installing…" : flow.packageError.length > 0 ? "Retry installation" : "Install mod"
+                            text: modController.importing ? "Installing…" : flow.packageError.length > 0 ? "Retry installation" : flow.packageSourceMetadata.isUpdate ? "Install update" : "Install mod"
                             primary: true
                             enabled: !modController.importing && !modController.deleting && !!flow.packageTarget && !flow.packagePreview.error && (flow.packagePreview.includedCount || 0) > 0
                             onClicked: {
                                 flow.packageError = "";
                                 flow.packageErrorTitle = "";
                                 flow.packageBackupPath = "";
-                                modController.importPackage(flow.packagePath, flow.packageTarget, flow.packageName);
+                                modController.importPackage(flow.packagePath, flow.packageTarget, flow.packageName, flow.packageSourceMetadata);
                             }
                         }
                     }
@@ -401,7 +413,7 @@ Item {
                 flow.host.flash(flow.packageError);
                 return;
             }
-            flow.previewPackage(path);
+            flow.previewPackage(path, ({}));
         }
         Rectangle {
             anchors.fill: parent
@@ -429,11 +441,13 @@ Item {
                 return;
             }
             if (preview.suggestedName)
-                flow.packageName = preview.suggestedName;
+                flow.packageName = flow.packageSourceMetadata.isUpdate && flow.packageSourceMetadata.updateModName ? flow.packageSourceMetadata.updateModName : preview.suggestedName;
             flow.packageFolderSelection = "";
-            flow.packageFolderSelectionEnabled = !preview.suggestedTarget && !preview.mixedLayout;
-            if (preview.suggestedTarget) {
-                flow.packageTarget = preview.suggestedTarget;
+            const updateTarget = flow.packageSourceMetadata.isUpdate ? flow.packageSourceMetadata.updateTarget : "";
+            const packageTarget = updateTarget || preview.suggestedTarget || "";
+            flow.packageFolderSelectionEnabled = !packageTarget && !preview.mixedLayout;
+            if (packageTarget) {
+                flow.packageTarget = packageTarget;
                 flow.refreshPreview();
             }
             flow.packageError = "";
@@ -453,6 +467,7 @@ Item {
             flow.packageError = "";
             flow.packageErrorTitle = "";
             flow.packageBackupPath = "";
+            flow.packageSourceMetadata = ({});
             flow.packageDialogMode = "";
             flow.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
         }
@@ -462,7 +477,7 @@ Item {
         id: browseModule
         anchors.fill: parent
         theme: flow.theme
-        onSourceChosen: path => flow.previewPackage(path)
+        onSourceChosen: path => flow.previewPackage(path, flow.packageSourceMetadata)
         onPackageFolderChosen: path => flow.inspectPackageFolder(path)
     }
 }

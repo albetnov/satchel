@@ -31,6 +31,7 @@ class ModPackageService final {
         QString lmlFolder;
         QStringList lmlFolders;
         QStringList includedFiles;
+        QVariantMap sourceMetadata;
     };
 
     static InspectionResult inspect(const QString& path, const QString& stagePath);

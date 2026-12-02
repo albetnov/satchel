@@ -10,9 +10,49 @@ Item {
     required property var controller
     property string activeImageUrl: ""
     readonly property var detail: controller.detail
+    readonly property var linkedInstalledMod: {
+        const sourceId = String(root.detail.gameScopedId || "");
+        if (!sourceId)
+            return ({});
+        const installed = modController.mods || [];
+        for (let index = 0; index < installed.length; ++index) {
+            const candidate = installed[index];
+            if (String((candidate.nexus || {}).modId || "") === sourceId)
+                return candidate;
+        }
+        return ({});
+    }
 
-    signal back()
+    signal back
     signal message(string text)
+    signal fallbackImportRequested(var sourceMetadata)
+
+    function isCurrentNexusVersion(version) {
+        return !!root.linkedInstalledMod.key && String((root.linkedInstalledMod.nexus || {}).versionId || "") === String(version.gameScopedId || "");
+    }
+
+    function isNewerNexusVersion(version) {
+        if (!root.linkedInstalledMod.key || root.isCurrentNexusVersion(version))
+            return false;
+        const nexus = root.linkedInstalledMod.nexus || ({});
+        if (String(nexus.fileId || "") !== String(version.fileId || ""))
+            return false;
+        const currentTime = Date.parse(nexus.uploadedAt || "");
+        const candidateTime = Date.parse(version.uploadedAt || "");
+        return Number.isFinite(currentTime) && Number.isFinite(candidateTime) && candidateTime > currentTime;
+    }
+
+    function requestInstall(group, version) {
+        const request = Object.assign({}, version);
+        request.fileGroupName = group.name || "Nexus file";
+        request.isUpdate = root.isNewerNexusVersion(version);
+        if (request.isUpdate) {
+            request.updateModName = root.linkedInstalledMod.name || "";
+            const type = root.linkedInstalledMod.type || "";
+            request.updateTarget = type === "Mixed" ? "MIXED" : type;
+        }
+        root.controller.downloadFileVersion(request);
+    }
 
     function formatCount(value) {
         const number = Number(value);
@@ -81,10 +121,8 @@ Item {
                 onClicked: {
                     if (!root.controller.openSelectedModPage())
                         root.message("Could not open the Nexus page. Check your system browser settings.");
-
                 }
             }
-
         }
 
         Rectangle {
@@ -139,7 +177,6 @@ Item {
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
                         }
-
                     }
 
                     BusyIndicator {
@@ -149,13 +186,11 @@ Item {
                         visible: running
                         Accessible.name: "Loading mod details"
                     }
-
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.activeImageUrl
-                        ? Math.min(380, Math.max(220, root.width * 0.38)) : 144
+                    Layout.preferredHeight: root.activeImageUrl ? Math.min(380, Math.max(220, root.width * 0.38)) : 144
                     color: theme.panel
                     border.color: theme.line
 
@@ -179,7 +214,6 @@ Item {
                         color: theme.muted
                         font.pixelSize: 12
                     }
-
                 }
 
                 ListView {
@@ -192,8 +226,7 @@ Item {
                     visible: count > 0
                     boundsBehavior: Flickable.StopAtBounds
 
-                    ScrollBar.horizontal: ScrollBar {
-                    }
+                    ScrollBar.horizontal: ScrollBar {}
 
                     delegate: ItemDelegate {
                         id: galleryDelegate
@@ -222,9 +255,7 @@ Item {
                             border.color: galleryDelegate.visualFocus ? theme.gold : theme.line
                             border.width: galleryDelegate.visualFocus ? 2 : 1
                         }
-
                     }
-
                 }
 
                 RowLayout {
@@ -244,9 +275,7 @@ Item {
 
                                 text: modelData
                             }
-
                         }
-
                     }
 
                     Text {
@@ -256,7 +285,6 @@ Item {
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
-
                 }
 
                 Flow {
@@ -264,19 +292,24 @@ Item {
                     spacing: 18
 
                     Repeater {
-                        model: [{
-                            "label": "Downloads",
-                            "value": root.detail.downloads
-                        }, {
-                            "label": "Endorsements",
-                            "value": root.detail.endorsements
-                        }, {
-                            "label": "Views",
-                            "value": root.detail.views
-                        }, {
-                            "label": "Unique downloads",
-                            "value": root.detail.uniqueDownloads
-                        }]
+                        model: [
+                            {
+                                "label": "Downloads",
+                                "value": root.detail.downloads
+                            },
+                            {
+                                "label": "Endorsements",
+                                "value": root.detail.endorsements
+                            },
+                            {
+                                "label": "Views",
+                                "value": root.detail.views
+                            },
+                            {
+                                "label": "Unique downloads",
+                                "value": root.detail.uniqueDownloads
+                            }
+                        ]
 
                         delegate: Text {
                             required property var modelData
@@ -285,9 +318,7 @@ Item {
                             color: theme.muted
                             font.pixelSize: 12
                         }
-
                     }
-
                 }
 
                 ColumnLayout {
@@ -310,7 +341,6 @@ Item {
                         selectByMouse: true
                         Accessible.name: "Mod description"
                     }
-
                 }
 
                 ColumnLayout {
@@ -332,7 +362,6 @@ Item {
                             running: root.controller.filesLoading
                             visible: running
                         }
-
                     }
 
                     Text {
@@ -348,6 +377,101 @@ Item {
                         visible: root.controller.filesError.length > 0 && root.controller.fileApiKeyAvailable
                         text: "Retry file list"
                         onClicked: root.controller.retryModDetails()
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: !modController.gamePath
+                        text: "Select a game folder before installing a Nexus package."
+                        color: theme.gold
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !!root.linkedInstalledMod.key
+                        spacing: 8
+
+                        Tag {
+                            text: "LINKED IN SATCHEL"
+                            ink: theme.green
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Installed version " + ((root.linkedInstalledMod.nexus || {}).version || "unknown") + " · updates are checked as file versions load"
+                            color: theme.muted
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.controller.downloadActive
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Downloading " + (root.controller.downloadMetadata.version || root.controller.downloadMetadata.fileGroupName || "Nexus package") + "…"
+                                color: theme.text
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+
+                            ActionButton {
+                                text: "Cancel"
+                                quiet: true
+                                implicitHeight: 30
+                                onClicked: root.controller.cancelDownload()
+                            }
+                        }
+
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 1
+                            value: root.controller.downloadProgress
+                            indeterminate: root.controller.downloadProgress <= 0
+                            Accessible.name: "Nexus package download progress"
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.controller.downloadError.length > 0
+                        spacing: 7
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.controller.downloadError
+                            color: theme.gold
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            ActionButton {
+                                text: "Download on Nexus"
+                                quiet: true
+                                onClicked: {
+                                    if (!root.controller.openSelectedModFilesPage())
+                                        root.message("Could not open the Nexus file page. Check your system browser settings.");
+                                }
+                            }
+
+                            ActionButton {
+                                text: "Choose downloaded archive…"
+                                primary: true
+                                onClicked: root.fallbackImportRequested(root.controller.downloadMetadata)
+                            }
+                        }
                     }
 
                     Text {
@@ -402,7 +526,6 @@ Item {
                                         font.pixelSize: 11
                                         wrapMode: Text.WordWrap
                                     }
-
                                 }
 
                                 ActionButton {
@@ -415,7 +538,6 @@ Item {
                                     Accessible.name: text + " for " + fileGroupRow.modelData.name
                                     onClicked: root.controller.toggleFileVersions(fileGroupRow.index)
                                 }
-
                             }
 
                             BusyIndicator {
@@ -481,7 +603,6 @@ Item {
                                                     font.pixelSize: 11
                                                     wrapMode: Text.WordWrap
                                                 }
-
                                             }
 
                                             Tag {
@@ -490,12 +611,27 @@ Item {
                                                 ink: theme.gold
                                             }
 
+                                            ActionButton {
+                                                visible: versionDelegate.modelData.supportsModManagers && !root.detail.isSample
+                                                enabled: root.controller.fileApiKeyAvailable && !!modController.gamePath && !root.controller.downloadActive
+                                                primary: root.isNewerNexusVersion(versionDelegate.modelData)
+                                                quiet: !primary
+                                                text: root.isCurrentNexusVersion(versionDelegate.modelData) ? "Installed" : root.isNewerNexusVersion(versionDelegate.modelData) ? "Review update" : "Install version"
+                                                Accessible.name: (root.isNewerNexusVersion(versionDelegate.modelData) ? "Review update to " : "Install ") + (versionDelegate.modelData.version || versionDelegate.modelData.name)
+                                                onClicked: root.requestInstall(fileGroupRow.modelData, versionDelegate.modelData)
+                                            }
                                         }
 
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: !versionDelegate.modelData.supportsModManagers
+                                            text: "The author has not enabled mod manager installation for this file."
+                                            color: theme.muted
+                                            font.pixelSize: 11
+                                            wrapMode: Text.WordWrap
+                                        }
                                     }
-
                                 }
-
                             }
 
                             Rectangle {
@@ -503,11 +639,8 @@ Item {
                                 Layout.preferredHeight: 1
                                 color: theme.line
                             }
-
                         }
-
                     }
-
                 }
 
                 Text {
@@ -517,11 +650,7 @@ Item {
                     color: theme.muted
                     font.pixelSize: 10
                 }
-
             }
-
         }
-
     }
-
 }

@@ -11,21 +11,28 @@ Item {
     property string searchText: ""
     property int sortIndex: 0
     property real savedResultsContentY: 0
-    readonly property var sortOptions: [{
-        "label": "Most endorsed",
-        "field": "endorsements"
-    }, {
-        "label": "Most downloaded",
-        "field": "downloads"
-    }, {
-        "label": "Recently updated",
-        "field": "updated"
-    }, {
-        "label": "Recently added",
-        "field": "new"
-    }]
+    readonly property var sortOptions: [
+        {
+            "label": "Most endorsed",
+            "field": "endorsements"
+        },
+        {
+            "label": "Most downloaded",
+            "field": "downloads"
+        },
+        {
+            "label": "Recently updated",
+            "field": "updated"
+        },
+        {
+            "label": "Recently added",
+            "field": "new"
+        }
+    ]
 
     signal message(string text)
+    signal packageReady(string stagedPath, var sourceMetadata)
+    signal nexusArchiveFallbackRequested(var sourceMetadata)
 
     function runSearch() {
         controller.search(searchText, sortOptions[sortIndex].field);
@@ -45,7 +52,6 @@ Item {
     onVisibleChanged: {
         if (visible && controller.mods.length === 0 && !controller.loading)
             controller.loadTrending();
-
     }
 
     Theme {
@@ -81,13 +87,12 @@ Item {
                         }
 
                         Text {
-                            text: "Browse RDR 2 mods on Nexus Mods. Downloads open on Nexus."
+                            text: "Browse Nexus Mods, then install files through Satchel’s package review."
                             color: theme.muted
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }
-
                     }
 
                     Text {
@@ -98,7 +103,6 @@ Item {
                         font.letterSpacing: 0.3
                         verticalAlignment: Text.AlignVCenter
                     }
-
                 }
 
                 RowLayout {
@@ -123,7 +127,6 @@ Item {
                         enabled: !page.controller.loading && page.searchText.trim().length > 0
                         onClicked: page.runSearch()
                     }
-
                 }
 
                 RowLayout {
@@ -192,16 +195,11 @@ Item {
                                         page.sortIndex = index;
                                         if (!page.controller.showingTrending)
                                             page.runSearch();
-
                                     }
                                 }
-
                             }
-
                         }
-
                     }
-
                 }
 
                 Rectangle {
@@ -226,11 +224,9 @@ Item {
                         onContentYChanged: {
                             if (!page.controller.detailActive)
                                 page.savedResultsContentY = contentY;
-
                         }
 
-                        ScrollBar.vertical: ScrollBar {
-                        }
+                        ScrollBar.vertical: ScrollBar {}
 
                         delegate: ItemDelegate {
                             id: modRow
@@ -285,7 +281,6 @@ Item {
                                         font.weight: Font.DemiBold
                                         font.letterSpacing: 0.5
                                     }
-
                                 }
 
                                 ColumnLayout {
@@ -314,7 +309,6 @@ Item {
                                             font.weight: Font.DemiBold
                                             font.letterSpacing: 0.35
                                         }
-
                                     }
 
                                     Text {
@@ -352,7 +346,6 @@ Item {
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }
-
                                 }
 
                                 Text {
@@ -362,7 +355,6 @@ Item {
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                 }
-
                             }
 
                             background: Rectangle {
@@ -370,7 +362,6 @@ Item {
                                 border.width: modRow.visualFocus ? 1 : 0
                                 border.color: theme.gold
                             }
-
                         }
 
                         footer: Item {
@@ -386,9 +377,7 @@ Item {
                                 enabled: page.controller.hasMore && !page.controller.loading
                                 onClicked: page.controller.loadMore()
                             }
-
                         }
-
                     }
 
                     ColumnLayout {
@@ -437,7 +426,6 @@ Item {
                             text: "Retry"
                             onClicked: page.controller.showingTrending ? page.controller.loadTrending() : page.runSearch()
                         }
-
                     }
 
                     Rectangle {
@@ -467,15 +455,10 @@ Item {
                                 implicitHeight: 30
                                 onClicked: page.controller.showingTrending ? page.controller.loadTrending() : page.runSearch()
                             }
-
                         }
-
                     }
-
                 }
-
             }
-
         }
 
         DiscoveryModDetail {
@@ -484,15 +467,21 @@ Item {
             controller: page.controller
             onBack: {
                 page.controller.closeModDetails();
-                Qt.callLater(function() {
+                Qt.callLater(function () {
                     results.contentY = page.savedResultsContentY;
                 });
             }
-            onMessage: (text) => {
+            onMessage: text => {
                 return page.message(text);
             }
+            onFallbackImportRequested: sourceMetadata => page.nexusArchiveFallbackRequested(sourceMetadata)
         }
 
+        Connections {
+            target: page.controller
+            function onPackageReady(stagedPath, sourceMetadata) {
+                page.packageReady(stagedPath, sourceMetadata);
+            }
+        }
     }
-
 }

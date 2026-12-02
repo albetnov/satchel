@@ -38,6 +38,7 @@ Provide a GUI for inspecting an RDR 2 mod installation and installing built-in m
 - Provide built-in automatic installation workflows for OptiScaler via ASI, ScriptHook V2, and LML.
 - Launch the Steam installation through Steam. For non-Steam installations, save an executable launch profile per game folder; run it directly on Windows and through detected UMU Launcher / Proton on Linux. Keep Proton version, prefix, arguments, and working-directory controls available in the launch setup.
 - Add mods from local directories or archives using the in-app browser. Preview source files, include `lml/*`, `.asi`, `.ini`, and `.log` by default, adjust file and folder inclusion against the destination tree, and read `.md` or `.txt` package instructions before installing.
+- Browse Nexus Mods listings in Discovery, inspect mod details and file versions, and stage supported downloads for the existing package review and install flow. Preserve the source association so Inventory can check for newer files. Discovery does not bypass package review or the existing backup behavior.
 - Let users permanently delete any detected ASI/LML mod. Select the core mod target by default, offer associated INI/log files as optional selections, and require a confirmation dialog with an irreversible-action warning.
 - Clearly distinguish detected files and dependencies from installation actions and their results.
 
@@ -45,7 +46,7 @@ File detection, associations, INI editing, log viewing, and mod deletion are imp
 
 ### Later scope
 
-Mod installation currently covers archive and directory imports with an editable file-inclusion preview. Broader mod lifecycle workflows and log clearing remain outside the current milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
+Mod installation covers archive and directory imports with an editable file-inclusion preview, including Nexus downloads. Broader mod lifecycle workflows and log clearing remain outside the current milestone. Persistent indexing is not required for the current path-keyed scan cache; SQLite remains deferred unless later workflows need it.
 
 ### Open decisions
 

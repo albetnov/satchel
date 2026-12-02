@@ -15,8 +15,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
-#include <QSettings>
 #include <QSet>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -252,8 +252,8 @@ void ModController::setGamePath(const QString& path) {
     m_safeModeSnapshot.clear();
     QSettings settings(m_settingsFilePath, QSettings::IniFormat);
     if (settings.value("Mods/safeModeGamePath").toString() == normalized) {
-        const auto snapshot = QJsonDocument::fromJson(
-            settings.value("Mods/safeModeSnapshot").toString().toUtf8());
+        const auto snapshot =
+            QJsonDocument::fromJson(settings.value("Mods/safeModeSnapshot").toString().toUtf8());
         m_safeModeSnapshot = snapshot.object().toVariantMap();
     }
     const ModCatalogStore::State state = ModCatalogStore::load(m_settingsFilePath, normalized);
@@ -372,8 +372,10 @@ bool ModController::restoreSafeMode() {
 void ModController::saveSafeModeSnapshot() {
     QSettings settings(m_settingsFilePath, QSettings::IniFormat);
     settings.setValue("Mods/safeModeGamePath", m_gamePath);
-    settings.setValue("Mods/safeModeSnapshot", QString::fromUtf8(
-        QJsonDocument::fromVariant(m_safeModeSnapshot).toJson(QJsonDocument::Compact)));
+    settings.setValue(
+        "Mods/safeModeSnapshot",
+        QString::fromUtf8(
+            QJsonDocument::fromVariant(m_safeModeSnapshot).toJson(QJsonDocument::Compact)));
     settings.sync();
 }
 
@@ -874,7 +876,7 @@ QVariantMap ModController::readPackageText(const QString& relativePath) const {
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void ModController::importPackage(const QString& sourcePath, const QString& target,
-                                  const QString& modName) {
+                                  const QString& modName, const QVariantMap& sourceMetadata) {
     if (m_importing || m_deleting || !m_packageService.hasInspection() ||
         !m_packageService.matchesSource(sourcePath) ||
         m_packageService.includedPackageFiles().isEmpty() ||
@@ -892,7 +894,9 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     }
     const QString gamePath = m_gamePath;
     const QString staged = m_packageService.stagedPackage();
-    const QString sourceName = QFileInfo(sourcePath).fileName();
+    const QString sourceName = sourceMetadata.value("fileName").toString().isEmpty()
+                                   ? QFileInfo(sourcePath).fileName()
+                                   : sourceMetadata.value("fileName").toString();
     const QStringList includedFiles = m_packageService.includedPackageFiles();
     const bool hasLmlRoot = ModPackageService::hasLmlRoot(includedFiles);
     QString lmlFolder = m_packageService.selectedLmlFolder();
@@ -910,11 +914,13 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
-    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, sourceName, backup,
-                                                 hasLmlRoot, lmlFolder, lmlFolders, includedFiles] {
-        return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
-                                           hasLmlRoot, lmlFolder, lmlFolders, includedFiles});
-    }));
+    m_importWatcher.setFuture(
+        QtConcurrent::run([gamePath, staged, target, name, sourceName, backup, hasLmlRoot,
+                           lmlFolder, lmlFolders, includedFiles, sourceMetadata] {
+            return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
+                                               hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
+                                               sourceMetadata});
+        }));
 }
 
 void ModController::setImporting(bool value) {

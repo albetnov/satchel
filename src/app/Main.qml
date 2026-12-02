@@ -384,6 +384,14 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 controller: nexusModsController
                 onMessage: text => root.flash(text)
+                onPackageReady: (stagedPath, sourceMetadata) => {
+                    root.page = 0;
+                    Qt.callLater(() => inventoryPage.reviewNexusArchive(stagedPath, sourceMetadata));
+                }
+                onNexusArchiveFallbackRequested: sourceMetadata => {
+                    root.page = 0;
+                    Qt.callLater(() => inventoryPage.chooseNexusArchive(sourceMetadata));
+                }
             }
             AboutPage {
                 visible: root.page === 2
@@ -416,7 +424,7 @@ ApplicationWindow {
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 4 ? "Exception Reporter · local artifact review" : root.page === 5 ? "Nexus Mods Discovery · downloads open on Nexus" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
+                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 4 ? "Exception Reporter · local artifact review" : root.page === 5 ? "Nexus Mods Discovery · packages install through review" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
                         color: root.notice ? t.text : t.muted
                         font.pixelSize: 11
                         Layout.fillWidth: true
