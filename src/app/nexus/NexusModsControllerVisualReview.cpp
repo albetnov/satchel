@@ -1,0 +1,216 @@
+#include "NexusModsController.h"
+
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QRegularExpression>
+#include <QTextDocument>
+#include <QUrl>
+
+namespace {
+QString plainDescription(const QString& rawDescription) {
+    QTextDocument document;
+    document.setHtml(rawDescription);
+    return document.toPlainText().trimmed();
+}
+} // namespace
+
+void NexusModsController::showVisualReviewSample() {
+    m_mods = {
+        QVariantMap{
+            {"name", "Sample: Frontier Horses"},
+            {"summary", "A visual-review example showing a longer mod summary in the catalog row."},
+            {"author", "Sample author"},
+            {"version", QString{}},
+            {"category", QString{}},
+            {"downloads", QVariant{}},
+            {"endorsements", QVariant{}},
+            {"thumbnailUrl", QString{}},
+            {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/1"},
+            {"trending", true}},
+        QVariantMap{{"name", "Sample: Campfire Smoke Rework"},
+                    {"summary", "Sample content for the Discovery visual review."},
+                    {"author", "Another sample author"},
+                    {"version", QString{}},
+                    {"category", QString{}},
+                    {"downloads", QVariant{}},
+                    {"endorsements", QVariant{}},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/2"},
+                    {"trending", true}},
+        QVariantMap{{"name", "Sample: Improved Wagons"},
+                    {"summary", "Fictional listing used only in the app's visual-review capture."},
+                    {"author", "Sample contributor"},
+                    {"version", QString{}},
+                    {"category", QString{}},
+                    {"downloads", QVariant{}},
+                    {"endorsements", QVariant{}},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/3"},
+                    {"trending", true}},
+        QVariantMap{{"name", "Sample: Trail Lanterns"},
+                    {"summary", "Fictional listing shown only in this visual-review capture."},
+                    {"author", "Sample contributor"},
+                    {"version", QString{}},
+                    {"category", QString{}},
+                    {"downloads", QVariant{}},
+                    {"endorsements", QVariant{}},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/4"},
+                    {"trending", true}},
+        QVariantMap{{"name", "Sample: Camp Supplies"},
+                    {"summary", "Fictional sample row for the top-five trending feed."},
+                    {"author", "Sample author"},
+                    {"version", QString{}},
+                    {"category", QString{}},
+                    {"downloads", QVariant{}},
+                    {"endorsements", QVariant{}},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/5"},
+                    {"trending", true}}};
+    m_loading = false;
+    m_showingTrending = true;
+    m_error.clear();
+    m_nextCursor.clear();
+    m_totalCount = static_cast<int>(m_mods.size());
+    ++m_requestId;
+    if (m_reply)
+        m_reply->abort();
+    emit modsChanged();
+    emit stateChanged();
+}
+
+void NexusModsController::showVisualReviewSearchSample() {
+    m_mods = {
+        QVariantMap{
+            {"name", "Sample: Horse Coat Variations"},
+            {"summary",
+             "Search-result example with a longer summary to show the catalog's text wrapping."},
+            {"author", "Sample author"},
+            {"version", "1.4"},
+            {"category", "Visuals and Graphics"},
+            {"downloads", 12840},
+            {"endorsements", 612},
+            {"thumbnailUrl", QString{}},
+            {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/11"},
+            {"trending", false}},
+        QVariantMap{{"name", "Sample: Horse Handling"},
+                    {"summary", "A compact search-result summary."},
+                    {"author", "Another sample author"},
+                    {"version", "2.0"},
+                    {"category", "Gameplay"},
+                    {"downloads", 4830},
+                    {"endorsements", 207},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/12"},
+                    {"trending", false}},
+        QVariantMap{{"name", "Sample: Stable Improvements"},
+                    {"summary", "Fictional listing used in the Discovery visual review."},
+                    {"author", "Sample contributor"},
+                    {"version", "1.1"},
+                    {"category", "Immersion"},
+                    {"downloads", 2190},
+                    {"endorsements", 96},
+                    {"thumbnailUrl", QString{}},
+                    {"pageUrl", "https://www.nexusmods.com/reddeadredemption2/mods/13"},
+                    {"trending", false}}};
+    m_loading = false;
+    m_showingTrending = false;
+    m_error.clear();
+    m_nextCursor = QStringLiteral("visual-review-next-page");
+    m_totalCount = 128;
+    ++m_requestId;
+    if (m_reply)
+        m_reply->abort();
+    emit modsChanged();
+    emit stateChanged();
+}
+
+void NexusModsController::showVisualReviewErrorSample() {
+    m_mods.clear();
+    m_loading = false;
+    m_showingTrending = false;
+    m_error = QStringLiteral("Nexus Mods is temporarily unavailable. Try again later.");
+    m_nextCursor.clear();
+    m_totalCount = 0;
+    ++m_requestId;
+    if (m_reply)
+        m_reply->abort();
+    emit modsChanged();
+    emit stateChanged();
+}
+
+void NexusModsController::showVisualReviewDetailSample() {
+    ++m_detailRequestId;
+    cancelDetailRequests();
+    m_detailActive = true;
+    m_detailLoading = false;
+    m_filesLoading = false;
+    m_detailError.clear();
+    m_filesError.clear();
+    m_detailGameScopedId = QStringLiteral("1");
+    m_selectedPageUrl = QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/1");
+    m_detail = {{"id", "sample-mod-id"},
+                {"gameScopedId", "1"},
+                {"name", "Sample: Frontier Horses"},
+                {"summary", "A fictional RDR 2 horse appearance and handling mod."},
+                {"description",
+                 plainDescription(QStringLiteral(
+                     "Sample: A longer mod description for visual review.<br /><br />"
+                     "This fictional listing demonstrates how Nexus details read in Satchel.<br />"
+                     "Requirements: a fictional visual-review entry."))},
+                {"author", "Sample author"},
+                {"uploader", "Sample uploader"},
+                {"category", "Gameplay"},
+                {"version", "1.4"},
+                {"downloads", 12840},
+                {"uniqueDownloads", 10210},
+                {"endorsements", 612},
+                {"views", 38120},
+                {"tags", QVariantList{QStringLiteral("Horses"), QStringLiteral("Gameplay")}},
+                {"primaryImageUrl", QString{}},
+                {"galleryImages", QVariantList{}},
+                {"adultContent", false},
+                {"isSample", true},
+                {"pageUrl", m_selectedPageUrl}};
+    m_fileGroups = {
+        QVariantMap{{"id", "sample-file-1"},
+                    {"name", "Main file"},
+                    {"isActive", true},
+                    {"lastUploadedAt", "2026-11-18T09:30:00Z"},
+                    {"versionsCount", 2},
+                    {"archivedCount", 0},
+                    {"removedCount", 0},
+                    {"expanded", true},
+                    {"versionsLoaded", true},
+                    {"versionsLoading", false},
+                    {"versionsError", QString{}},
+                    {"versions", QVariantList{QVariantMap{{"name", "Frontier Horses"},
+                                                          {"version", "1.4"},
+                                                          {"category", "main"},
+                                                          {"uploadedAt", "2026-11-18T09:30:00Z"},
+                                                          {"sizeBytes", 24800000},
+                                                          {"securityScanStatus", "cleared"},
+                                                          {"isPrimary", true},
+                                                          {"supportsModManagers", true}},
+                                              QVariantMap{{"name", "Frontier Horses"},
+                                                          {"version", "1.3"},
+                                                          {"category", "old_version"},
+                                                          {"uploadedAt", "2026-08-04T11:00:00Z"},
+                                                          {"sizeBytes", 23100000},
+                                                          {"securityScanStatus", "cleared"},
+                                                          {"isPrimary", false},
+                                                          {"supportsModManagers", true}}}}},
+        QVariantMap{{"id", "sample-file-2"},
+                    {"name", "Optional reins textures"},
+                    {"isActive", true},
+                    {"lastUploadedAt", "2026-10-02T14:00:00Z"},
+                    {"versionsCount", 1},
+                    {"archivedCount", 0},
+                    {"removedCount", 0},
+                    {"expanded", false},
+                    {"versionsLoaded", false},
+                    {"versionsLoading", false},
+                    {"versionsError", QString{}},
+                    {"versions", QVariantList{}}}};
+    emit detailStateChanged();
+}
