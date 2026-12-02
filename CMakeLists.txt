@@ -168,6 +168,9 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/ModList.qml
         src/app/pages/inventory/components/ModItemTile.qml
         src/app/pages/inventory/components/PresetManager.qml
+        src/app/pages/inventory/components/PresetList.qml
+        src/app/pages/inventory/components/PresetMemberSelection.qml
+        src/app/pages/inventory/components/PresetStateDialog.qml
         src/app/pages/inventory/components/Overview.qml
         src/app/pages/inventory/components/PackageImport.qml
         src/app/pages/inventory/components/PackageTree.qml
