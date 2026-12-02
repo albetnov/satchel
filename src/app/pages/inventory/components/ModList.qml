@@ -50,6 +50,14 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 8
                 ActionButton {
+                    text: "Presets" + (presetManager.presetCount ? " · " + presetManager.presetCount : "")
+                    implicitHeight: 30
+                    leftPadding: 10
+                    rightPadding: 10
+                    onClicked: presetManager.open()
+                    Accessible.name: "Manage mod presets"
+                }
+                ActionButton {
                     text: "Add mod"
                     implicitHeight: 30
                     leftPadding: 10
@@ -154,5 +162,10 @@ Rectangle {
         height: parent.height
         width: 1
         color: pane.theme.line
+    }
+    PresetManager {
+        id: presetManager
+        host: pane.host
+        theme: pane.theme
     }
 }

@@ -13,6 +13,7 @@ class ModController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList mods READ mods NOTIFY scanResultChanged)
     Q_PROPERTY(QVariantList candidateFiles READ candidateFiles NOTIFY scanResultChanged)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(QString scannedAt READ scannedAt NOTIFY scanResultChanged)
     Q_PROPERTY(QString gamePath READ gamePath WRITE setGamePath NOTIFY gamePathChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -30,6 +31,7 @@ class ModController final : public QObject {
 
     QVariantList mods() const;
     QVariantList candidateFiles() const;
+    QVariantList presets() const;
     QString scannedAt() const;
     QString gamePath() const;
     void setGamePath(const QString& path);
@@ -47,6 +49,7 @@ class ModController final : public QObject {
     Q_INVOKABLE bool resetModName(const QString& modKey);
     Q_INVOKABLE bool deleteMod(const QString& modKey, const QStringList& associatedFiles);
     Q_INVOKABLE bool setModEnabled(const QString& modKey, bool enabled);
+    Q_INVOKABLE bool savePresets(const QVariantList& presets);
     Q_INVOKABLE bool setModComponentEnabled(const QString& modKey, const QString& componentKey,
                                             bool enabled);
     Q_INVOKABLE int safeModeAffectedCount() const;
@@ -72,6 +75,7 @@ class ModController final : public QObject {
 
   signals:
     void scanResultChanged();
+    void presetsChanged();
     void gamePathChanged();
     void errorChanged();
     void scanningChanged();
@@ -101,6 +105,7 @@ class ModController final : public QObject {
     QString m_error;
     QString m_scannedAt;
     QVariantList m_mods;
+    QVariantList m_presets;
     QVariantList m_baseMods;
     QVariantList m_files;
     QVariantMap m_overrides;

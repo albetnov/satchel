@@ -7,6 +7,7 @@
 #include "ModScanner.h"
 
 #include <QDir>
+#include <QCryptographicHash>
 #include <QDomDocument>
 #include <QDomElement>
 #include <QFile>
@@ -62,6 +63,11 @@ QString lmlFolderKey(const QString& folder) {
     while (normalized.startsWith(QStringLiteral("./")))
         normalized.remove(0, 2);
     return QFileInfo(normalized).fileName().toCaseFolded();
+}
+
+QString presetSettingsKey(const QString& gamePath) {
+    const QByteArray hash = QCryptographicHash::hash(gamePath.toUtf8(), QCryptographicHash::Sha256);
+    return QStringLiteral("Mods/presets/") + QString::fromLatin1(hash.toHex());
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -249,6 +255,7 @@ ModController::~ModController() {
 
 QVariantList ModController::mods() const { return m_mods; }
 QVariantList ModController::candidateFiles() const { return m_files; }
+QVariantList ModController::presets() const { return m_presets; }
 QString ModController::scannedAt() const { return m_scannedAt; }
 QString ModController::gamePath() const { return m_gamePath; }
 QString ModController::error() const { return m_error; }
@@ -266,6 +273,7 @@ void ModController::setGamePath(const QString& path) {
     m_gamePath = normalized;
     const bool wasSafeModeActive = safeModeActive();
     m_mods.clear();
+    m_presets.clear();
     m_baseMods.clear();
     m_files.clear();
     m_scannedAt.clear();
@@ -273,6 +281,10 @@ void ModController::setGamePath(const QString& path) {
     m_importedMods.clear();
     m_safeModeSnapshot.clear();
     QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    const QJsonDocument savedPresets = QJsonDocument::fromJson(
+        settings.value(presetSettingsKey(normalized)).toByteArray());
+    if (savedPresets.isArray())
+        m_presets = savedPresets.array().toVariantList();
     if (settings.value("Mods/safeModeGamePath").toString() == normalized) {
         const auto snapshot =
             QJsonDocument::fromJson(settings.value("Mods/safeModeSnapshot").toString().toUtf8());
@@ -291,6 +303,7 @@ void ModController::setGamePath(const QString& path) {
     setError({});
     emit gamePathChanged();
     emit scanResultChanged();
+    emit presetsChanged();
     if (wasSafeModeActive != safeModeActive())
         emit safeModeChanged();
 }
@@ -524,6 +537,25 @@ bool ModController::setModEnabled(const QString& modKey, bool enabled) {
     }
     return setModComponentEnabled(modKey, components.constFirst().toMap().value("key").toString(),
                                   enabled);
+}
+
+bool ModController::savePresets(const QVariantList& presets) {
+    if (m_gamePath.isEmpty()) {
+        setError(QStringLiteral("Select a game folder before saving mod presets."));
+        return false;
+    }
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    const QByteArray json = QJsonDocument::fromVariant(presets).toJson(QJsonDocument::Compact);
+    settings.setValue(presetSettingsKey(m_gamePath), json);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        setError(QStringLiteral("Could not save mod presets to %1.").arg(m_settingsFilePath));
+        return false;
+    }
+    m_presets = presets;
+    emit presetsChanged();
+    setError({});
+    return true;
 }
 
 bool ModController::setModComponentEnabled(const QString& modKey, const QString& componentKey,

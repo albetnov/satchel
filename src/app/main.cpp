@@ -937,5 +937,31 @@ int main(int argc, char* argv[]) {
             });
         });
     }
+    const auto presetCaptureIndex = args.indexOf("--capture-preset-manager");
+    if (presetCaptureIndex >= 0 && presetCaptureIndex + 1 < args.size()) {
+        const QString directory = args.at(presetCaptureIndex + 1);
+        QDir().mkpath(directory);
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QTimer::singleShot(500, &app, [window, &engine, directory, &app] {
+            QObject* manager = engine.rootObjects().first()->findChild<QObject*>(
+                QStringLiteral("presetManager"));
+            if (!window || !manager || !QMetaObject::invokeMethod(manager, "open")) {
+                app.exit(2);
+                return;
+            }
+            QTimer::singleShot(400, &app, [window, manager, directory, &app] {
+                const bool emptySaved =
+                    window->grabWindow().save(directory + QStringLiteral("/presets-empty.png"));
+                manager->setProperty("presetName", QStringLiteral("Essentials"));
+                QMetaObject::invokeMethod(manager, "beginSelection");
+                QTimer::singleShot(300, &app, [window, directory, &app, emptySaved] {
+                    const bool selectionSaved = window->grabWindow().save(
+                        directory + QStringLiteral("/presets-selection.png"));
+                    std::printf("Preset manager captures saved to %s\n", qPrintable(directory));
+                    app.exit(emptySaved && selectionSaved ? 0 : 2);
+                });
+            });
+        });
+    }
     return app.exec();
 }
