@@ -91,15 +91,6 @@ ColumnLayout {
             detail.host.flash(modController.error || "Could not change this component's state.");
     }
 
-    function openNexusUpdateCheck() {
-        const nexus = detail.host.selectedMod.nexus || ({});
-        if (!nexus.modId || !nexus.fileId || !nexusModsController.showModDetailsById(String(nexus.modId), String(nexus.fileId))) {
-            detail.host.flash("This mod does not have a valid Nexus source association.");
-            return;
-        }
-        detail.host.navigateToPage(5);
-    }
-
     ColumnLayout {
         Layout.fillWidth: true
         Layout.margins: detail.host.compact ? 24 : 32
@@ -275,37 +266,6 @@ ColumnLayout {
                 font.pixelSize: 12
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
-            }
-        }
-        RowLayout {
-            visible: !!(detail.host.selectedMod.nexus || {}).modId
-            Layout.fillWidth: true
-            spacing: 10
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-
-                Caption {
-                    text: "Nexus source · " + ((detail.host.selectedMod.nexus || {}).version || "version not recorded")
-                    Layout.fillWidth: true
-                    color: detail.theme.gold
-                }
-
-                Caption {
-                    text: (detail.host.selectedMod.nexus || {}).sourceUrl || ""
-                    Layout.fillWidth: true
-                    font.family: detail.theme.mono
-                    elide: Text.ElideMiddle
-                }
-            }
-
-            ActionButton {
-                text: "Check for updates"
-                quiet: true
-                enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modFileController.iniDirty
-                onClicked: detail.openNexusUpdateCheck()
-                Accessible.name: "Check Nexus for updates to " + detail.host.selectedMod.name
             }
         }
         Caption {

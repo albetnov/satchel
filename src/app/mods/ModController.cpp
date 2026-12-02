@@ -14,11 +14,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -36,6 +38,25 @@ bool isSafeRelativePath(const QString& path) {
            clean != "." && clean != ".." && !clean.startsWith(QStringLiteral("../"));
 }
 
+QVariantMap canonicalNexusAssociation(const QString& rawUrl) {
+    const QUrl url(rawUrl.trimmed());
+    const QString host = url.host().toLower();
+    static const QRegularExpression pathPattern(
+        QStringLiteral(R"(^/reddeadredemption2/mods/([0-9]+)(?:/[^/]*)?/?$)"));
+    const auto match = pathPattern.match(url.path(QUrl::FullyDecoded));
+    const int port = url.port(-1);
+    if (url.scheme() != QStringLiteral("https") ||
+        (host != QStringLiteral("nexusmods.com") && host != QStringLiteral("www.nexusmods.com")) ||
+        !url.userInfo().isEmpty() || (port != -1 && port != 443) || !match.hasMatch())
+        return {};
+
+    const QString modId = match.captured(1);
+    return {{"modId", modId},
+            {"sourceUrl",
+             QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/%1").arg(modId)},
+            {"associationSource", QStringLiteral("manual")}};
+}
+
 QString lmlFolderKey(const QString& folder) {
     QString normalized = QDir::fromNativeSeparators(folder.trimmed());
     while (normalized.startsWith(QStringLiteral("./")))
@@ -43,6 +64,7 @@ QString lmlFolderKey(const QString& folder) {
     return QFileInfo(normalized).fileName().toCaseFolded();
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QString safeModeSnapshotKey(const QString& modKey, const QString& componentKey) {
     QJsonArray identity;
     identity.append(modKey);
@@ -275,7 +297,7 @@ void ModController::setGamePath(const QString& path) {
 
 int ModController::safeModeAffectedCount() const {
     if (safeModeActive())
-        return m_safeModeSnapshot.size();
+        return static_cast<int>(m_safeModeSnapshot.size());
     int count = 0;
     for (const QVariant& modValue : m_mods) {
         const QVariantMap mod = modValue.toMap();
@@ -751,6 +773,88 @@ void ModController::clearAssociation(const QString& modKey, const QString& kind)
     emit scanResultChanged();
 }
 
+bool ModController::setNexusAssociation(const QString& modKey, const QString& pageUrl) {
+    setError({});
+    if (m_scanning || m_importing || m_inspecting || m_deleting) {
+        setError(QStringLiteral(
+            "Wait for the current mod operation to finish before changing its Nexus link."));
+        return false;
+    }
+    const auto modIt =
+        std::find_if(m_mods.cbegin(), m_mods.cend(), [&modKey](const QVariant& item) {
+            return item.toMap().value("key").toString() == modKey;
+        });
+    if (modIt == m_mods.cend()) {
+        setError(QStringLiteral("This mod is no longer in the inventory. Rescan and try again."));
+        return false;
+    }
+
+    QVariantMap association = canonicalNexusAssociation(pageUrl);
+    if (association.isEmpty()) {
+        setError(
+            QStringLiteral("Enter a valid HTTPS Nexus Mods page URL for Red Dead Redemption 2."));
+        return false;
+    }
+    const QString canonicalUrl = association.value("sourceUrl").toString();
+    const QVariantMap existingNexus = modIt->toMap().value("nexus").toMap();
+    if (existingNexus.value("modId").toString() == association.value("modId").toString()) {
+        association = existingNexus;
+        association.insert("sourceUrl", canonicalUrl);
+        association.insert("associationSource", QStringLiteral("manual"));
+    }
+    QVariantMap override = m_overrides.value(modKey).toMap();
+    const bool hadOverride = m_overrides.contains(modKey);
+    const QVariantMap previousOverride = override;
+    override.insert("nexus", association);
+    m_overrides.insert(modKey, override);
+    applyOverrides();
+    if (!saveCache()) {
+        if (hadOverride)
+            m_overrides.insert(modKey, previousOverride);
+        else
+            m_overrides.remove(modKey);
+        applyOverrides();
+        return false;
+    }
+    emit scanResultChanged();
+    return true;
+}
+
+bool ModController::clearNexusAssociation(const QString& modKey) {
+    setError({});
+    if (m_scanning || m_importing || m_inspecting || m_deleting) {
+        setError(QStringLiteral(
+            "Wait for the current mod operation to finish before changing its Nexus link."));
+        return false;
+    }
+    const bool modExists =
+        std::any_of(m_mods.cbegin(), m_mods.cend(), [&modKey](const QVariant& item) {
+            return item.toMap().value("key").toString() == modKey;
+        });
+    if (!modExists) {
+        setError(QStringLiteral("This mod is no longer in the inventory. Rescan and try again."));
+        return false;
+    }
+
+    QVariantMap override = m_overrides.value(modKey).toMap();
+    const bool hadOverride = m_overrides.contains(modKey);
+    const QVariantMap previousOverride = override;
+    // An empty value intentionally masks source metadata inherited from a Nexus install.
+    override.insert("nexus", QVariantMap{});
+    m_overrides.insert(modKey, override);
+    applyOverrides();
+    if (!saveCache()) {
+        if (hadOverride)
+            m_overrides.insert(modKey, previousOverride);
+        else
+            m_overrides.remove(modKey);
+        applyOverrides();
+        return false;
+    }
+    emit scanResultChanged();
+    return true;
+}
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModController::inspectPackage(const QString& sourcePath, const QString& target,
                                           const QString& modName) {
@@ -952,10 +1056,12 @@ void ModController::applyOverrides() {
     m_mods = ModCatalogStore::applyOverrides(m_baseMods, m_files, m_overrides);
 }
 
-void ModController::saveCache() {
-    if (!ModCatalogStore::save(m_settingsFilePath, m_gamePath, m_scannedAt, m_baseMods, m_files,
-                               m_overrides, m_importedMods))
+bool ModController::saveCache() {
+    const bool saved = ModCatalogStore::save(m_settingsFilePath, m_gamePath, m_scannedAt,
+                                             m_baseMods, m_files, m_overrides, m_importedMods);
+    if (!saved)
         setError(QStringLiteral("Could not save mod scan to %1").arg(m_settingsFilePath));
+    return saved;
 }
 
 void ModController::setError(const QString& error) {

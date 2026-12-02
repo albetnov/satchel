@@ -8,6 +8,61 @@ Item {
     id: page
     required property var host
     required property var theme
+    property bool editingNexusLink: false
+    property string nexusLinkDraft: ""
+    property string nexusLinkError: ""
+    property string nexusEditingKey: ""
+
+    function nexusUrl(nexus) {
+        const modId = String(nexus.modId || "");
+        return /^[0-9]+$/.test(modId) ? "https://www.nexusmods.com/reddeadredemption2/mods/" + modId : "";
+    }
+
+    function beginNexusEdit() {
+        const nexus = page.host.selectedMod.nexus || ({});
+        page.nexusEditingKey = page.host.selectedMod.key || "";
+        page.nexusLinkDraft = nexus.sourceUrl || "";
+        page.nexusLinkError = "";
+        page.editingNexusLink = true;
+        nexusLinkField.forceActiveFocus();
+    }
+
+    function cancelNexusEdit() {
+        page.editingNexusLink = false;
+        page.nexusLinkDraft = "";
+        page.nexusLinkError = "";
+        page.nexusEditingKey = "";
+    }
+
+    function saveNexusLink() {
+        if (page.nexusEditingKey !== page.host.selectedMod.key) {
+            page.cancelNexusEdit();
+            return;
+        }
+        if (modController.setNexusAssociation(page.nexusEditingKey, page.nexusLinkDraft)) {
+            page.cancelNexusEdit();
+            page.host.flash("Nexus page linked.");
+        } else {
+            page.nexusLinkError = modController.error || "Could not save this Nexus link.";
+        }
+    }
+
+    function openNexusVersions() {
+        const nexus = page.host.selectedMod.nexus || ({});
+        if (!nexus.modId || !nexusModsController.showModDetailsById(String(nexus.modId), String(nexus.fileId || ""))) {
+            page.host.flash("This mod does not have a valid Nexus source association.");
+            return;
+        }
+        page.host.navigateToPage(5);
+    }
+
+    onHostChanged: page.cancelNexusEdit()
+    Connections {
+        target: page.host
+        function onSelectedModChanged() {
+            page.cancelNexusEdit();
+        }
+    }
 
     function associatedRows() {
         const mod = page.host.selectedMod;
@@ -86,6 +141,152 @@ Item {
             spacing: 18
             Item {
                 implicitHeight: 8
+            }
+            Heading {
+                text: "Nexus source"
+                font.pixelSize: 23
+                Layout.leftMargin: 32
+            }
+            ColumnLayout {
+                visible: !page.editingNexusLink && !page.host.selectedMod.nexus?.modId
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+                spacing: 10
+                Caption {
+                    text: "Link this mod to its RDR2 Nexus page to reopen the source and review its file versions."
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                ActionButton {
+                    text: "Associate Nexus page"
+                    enabled: !!page.host.selectedMod.key && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting
+                    onClicked: page.beginNexusEdit()
+                }
+            }
+            ColumnLayout {
+                visible: !page.editingNexusLink && !!page.host.selectedMod.nexus?.modId
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text {
+                            readonly property var nexus: page.host.selectedMod.nexus || ({})
+                            text: "Nexus mod #" + nexus.modId
+                            color: page.theme.text
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            Layout.fillWidth: true
+                        }
+                        Caption {
+                            readonly property var nexus: page.host.selectedMod.nexus || ({})
+                            visible: !!nexus.fileName || !!nexus.version || !!nexus.fileGroupName
+                            text: [nexus.fileName, nexus.version ? "Version " + nexus.version : "", nexus.fileGroupName].filter(Boolean).join(" · ")
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                        }
+                        Caption {
+                            text: "Installed file version is not recorded; compare available files manually."
+                            visible: !((page.host.selectedMod.nexus || {}).fileId && (page.host.selectedMod.nexus || {}).versionId)
+                            color: page.theme.gold
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                        }
+                        Caption {
+                            text: page.nexusUrl(page.host.selectedMod.nexus || ({}))
+                            font.family: page.theme.mono
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 6
+                        ActionButton {
+                            text: "Open Nexus"
+                            quiet: true
+                            onClicked: Qt.openUrlExternally(page.nexusUrl(page.host.selectedMod.nexus || ({})))
+                        }
+                        ActionButton {
+                            text: "Check for updates"
+                            quiet: true
+                            enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
+                            onClicked: page.openNexusVersions()
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ActionButton {
+                        text: "Change link"
+                        quiet: true
+                        enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting
+                        onClicked: page.beginNexusEdit()
+                    }
+                    ActionButton {
+                        text: "Remove link"
+                        quiet: true
+                        enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting
+                        onClicked: {
+                            if (modController.clearNexusAssociation(page.host.selectedMod.key))
+                                page.host.flash("Nexus link removed.");
+                            else
+                                page.host.flash(modController.error || "Could not remove this Nexus link.");
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                visible: page.editingNexusLink
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+                spacing: 8
+                Caption {
+                    text: "Paste the RDR2 mod page URL from nexusmods.com. Satchel saves the canonical page link."
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                Field {
+                    id: nexusLinkField
+                    Layout.fillWidth: true
+                    text: page.nexusLinkDraft
+                    placeholderText: "https://www.nexusmods.com/reddeadredemption2/mods/123"
+                    Accessible.name: "RDR2 Nexus mod page URL"
+                    onTextEdited: page.nexusLinkDraft = text
+                    onAccepted: page.saveNexusLink()
+                    Keys.onEscapePressed: page.cancelNexusEdit()
+                }
+                Caption {
+                    visible: page.nexusLinkError.length > 0
+                    text: page.nexusLinkError
+                    color: page.theme.gold
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    ActionButton {
+                        text: "Save link"
+                        primary: true
+                        enabled: page.nexusLinkDraft.trim().length > 0 && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting
+                        onClicked: page.saveNexusLink()
+                    }
+                    ActionButton {
+                        text: "Cancel"
+                        quiet: true
+                        onClicked: page.cancelNexusEdit()
+                    }
+                }
+            }
+            Rule {
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.topMargin: 8
             }
             Heading {
                 text: "Associated files"

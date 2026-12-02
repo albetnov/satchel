@@ -206,6 +206,13 @@ QVariantList ModCatalogStore::applyOverrides(const QVariantList& baseMods,
         mod.insert("customName", !customName.isEmpty());
         if (!customName.isEmpty())
             mod.insert("name", customName);
+        if (override.contains("nexus")) {
+            const QVariantMap nexus = override.value("nexus").toMap();
+            if (nexus.isEmpty())
+                mod.remove("nexus");
+            else
+                mod.insert("nexus", nexus);
+        }
         for (const QString& kind : {QStringLiteral("ini"), QStringLiteral("log")}) {
             const QString chosen = override.value(kind).toString();
             if (!chosen.isEmpty() && availableFiles.contains(chosen)) {

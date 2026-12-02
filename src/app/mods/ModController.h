@@ -55,6 +55,8 @@ class ModController final : public QObject {
     Q_INVOKABLE bool associateFile(const QString& modKey, const QString& kind,
                                    const QString& relativePath);
     Q_INVOKABLE void clearAssociation(const QString& modKey, const QString& kind);
+    Q_INVOKABLE bool setNexusAssociation(const QString& modKey, const QString& pageUrl);
+    Q_INVOKABLE bool clearNexusAssociation(const QString& modKey);
     Q_INVOKABLE QVariantMap inspectPackage(const QString& sourcePath, const QString& target,
                                            const QString& modName);
     Q_INVOKABLE void inspectPackageAsync(const QString& sourcePath);
@@ -90,7 +92,7 @@ class ModController final : public QObject {
     void setDeleting(bool deleting);
     void applyImportedMetadata();
     void applyOverrides();
-    void saveCache();
+    bool saveCache();
     bool setLmlEnabled(const QString& relativePath, bool enabled);
     void saveSafeModeSnapshot();
 
