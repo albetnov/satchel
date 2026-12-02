@@ -35,6 +35,7 @@ Item {
         downloading: dependencyInstaller.downloading
         downloadReceived: installFlow.downloadReceived
         downloadTotal: installFlow.downloadTotal
+        downloadStage: dependencyInstaller.downloadStage
         graphicsApi: installFlow.graphicsApi
         onFetchLatestRequested: installFlow.fetchOptiScaler()
         onInstallArchiveRequested: toolIndex => installFlow.openArchivePicker(toolIndex)

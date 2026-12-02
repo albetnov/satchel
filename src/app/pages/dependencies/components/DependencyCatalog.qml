@@ -14,6 +14,7 @@ Item {
     required property bool downloading
     required property double downloadReceived
     required property double downloadTotal
+    required property string downloadStage
     required property string graphicsApi
 
     signal fetchLatestRequested
@@ -37,6 +38,11 @@ Item {
         if (!scan || Object.keys(scan).length === 0)
             return "Not scanned";
         if (index === 0 && scan.optiscaler) {
+            if ((scan.optiscalerEvidence || []).indexOf("winmm.dll (legacy OptiScaler loader)") >= 0)
+                return "Legacy install detected";
+            if ((scan.optiscalerEvidence || []).indexOf("OptiScaler.asi") >= 0 &&
+                (scan.optiscalerEvidence || []).indexOf("plugins/OptiPatcher.asi") < 0)
+                return "OptiPatcher missing";
             if (dependencyInstaller.checkingOptiScalerUpdate)
                 return "Checking updates";
             if (dependencyInstaller.optiScalerUpdateAvailable)
@@ -121,6 +127,7 @@ Item {
                 downloading: catalog.downloading
                 downloadReceived: catalog.downloadReceived
                 downloadTotal: catalog.downloadTotal
+                downloadStage: catalog.downloadStage
                 installedVersion: catalog.scan ? catalog.scan.optiscalerVersion || "" : ""
                 latestVersion: dependencyInstaller.optiScalerLatestVersion
                 updateStatus: dependencyInstaller.optiScalerUpdateStatus

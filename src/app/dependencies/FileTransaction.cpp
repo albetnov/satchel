@@ -90,6 +90,8 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
                 return fail("Could not replace an existing file. Installation stopped.");
             changed.append({target, backup});
         }
+        if (file.removeOnly)
+            continue;
         if (!operations.makePath(existing.absolutePath()) ||
             !operations.copy(file.sourcePath, target)) {
             if (backup.isEmpty())

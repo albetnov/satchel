@@ -11,6 +11,7 @@ enum class GraphicsApi : std::uint8_t { Vulkan, DirectX };
 struct InstallFile {
     QString sourcePath;
     QString destinationPath;
+    bool removeOnly = false;
 };
 
 using InstallPlan = QList<InstallFile>;

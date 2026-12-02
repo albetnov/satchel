@@ -18,7 +18,7 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
                 continue;
             destination = relativePath;
             if (fileName.compare("OptiScaler.dll", Qt::CaseInsensitive) == 0)
-                destination = graphicsApi == GraphicsApi::DirectX ? "dxgi.dll" : "winmm.dll";
+                destination = graphicsApi == GraphicsApi::DirectX ? "dxgi.dll" : "OptiScaler.asi";
             break;
         case DependencyKind::ScriptHook:
             if (fileName.compare("ScriptHookRDR2.dll", Qt::CaseInsensitive) != 0)
@@ -38,6 +38,8 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
         plan.append({stagingPath + "/" + relativePath, destination});
     }
 
+    if (kind == DependencyKind::OptiScaler && graphicsApi == GraphicsApi::Vulkan && !plan.isEmpty())
+        plan.append({stagingPath + "/OptiPatcher.asi", "plugins/OptiPatcher.asi"});
     if (!plan.isEmpty())
         return plan;
     switch (kind) {

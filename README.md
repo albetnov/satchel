@@ -55,6 +55,16 @@ same file review, destination selection, and backup behavior as local imports.
 Mods installed from Discovery retain their Nexus source and file version; use
 **Check for updates** in Inventory to review newer files.
 
+## Install OptiScaler
+
+Open **Dependencies**, choose Vulkan or DirectX, then fetch and install the
+latest OptiScaler release. Vulkan installs OptiScaler as `OptiScaler.asi` and
+places `OptiPatcher.asi` in the game's `plugins/` folder. It requires an ASI
+loader at `RDR2/dinput8.dll`, such as Ultimate ASI Loader or the ScriptHook V2
+mod loader; Satchel checks for this loader before installing. DirectX installs
+OptiScaler as `dxgi.dll`. Existing destination files are backed up before
+replacement.
+
 ## Scan for conflicts
 
 Open **Conflict Scanner** and select **Scan** to inspect the selected game

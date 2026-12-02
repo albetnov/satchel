@@ -11,6 +11,7 @@ Item {
     property int pendingInstall: -1
     property string selectedArchive: ""
     property string selectedReleaseVersion: ""
+    property string selectedOptiPatcher: ""
     property string installGamePath: ""
     property string graphicsApi: "Vulkan"
     property double downloadReceived: 0
@@ -24,13 +25,14 @@ Item {
     }
 
     function installSelectedArchive() {
-        dependencyInstaller.installArchive(flow.pendingInstall, flow.selectedArchive, flow.installGamePath, flow.graphicsApi, flow.selectedReleaseVersion);
+        dependencyInstaller.installArchive(flow.pendingInstall, flow.selectedArchive, flow.installGamePath, flow.graphicsApi, flow.selectedReleaseVersion, flow.selectedOptiPatcher);
     }
 
     function openArchivePicker(toolIndex) {
         flow.pendingInstall = toolIndex;
         flow.installGamePath = flow.gamePath;
         flow.selectedReleaseVersion = "";
+        flow.selectedOptiPatcher = "";
         archivePicker.open();
     }
 
@@ -40,7 +42,7 @@ Item {
         flow.selectedReleaseVersion = "";
         flow.downloadReceived = 0;
         flow.downloadTotal = 0;
-        dependencyInstaller.downloadOptiScaler();
+        dependencyInstaller.downloadOptiScaler(flow.graphicsApi);
     }
 
     FileDialog {
@@ -64,16 +66,17 @@ Item {
         onAccepted: flow.installSelectedArchive()
         onRejected: {}
         contentItem: Label {
-            text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nExisting files are copied to Satchel's backup folder before they are replaced."
+            text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nFor Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader. Existing files are copied to Satchel's backup folder before they are replaced."
             color: t.text
             wrapMode: Text.WordWrap
         }
     }
     Connections {
         target: dependencyInstaller
-        function onArchiveDownloaded(path, version) {
+        function onArchiveDownloaded(path, version, patcherPath) {
             flow.selectedArchive = path;
             flow.selectedReleaseVersion = version;
+            flow.selectedOptiPatcher = patcherPath;
             installConfirm.open();
         }
         function onDownloadProgress(received, total) {

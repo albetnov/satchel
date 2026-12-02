@@ -12,6 +12,12 @@ DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
     QStringList optiscaler;
     if (exists("OptiScaler.ini"))
         optiscaler << "OptiScaler.ini";
+    if (exists("OptiScaler.asi"))
+        optiscaler << "OptiScaler.asi";
+    if (exists("winmm.dll") && exists("OptiScaler.ini"))
+        optiscaler << "winmm.dll (legacy OptiScaler loader)";
+    if (exists("plugins/OptiPatcher.asi"))
+        optiscaler << "plugins/OptiPatcher.asi";
     QStringList lml;
     if (QFileInfo(gameDir.filePath("lml")).isDir())
         lml << "lml/";
@@ -25,7 +31,7 @@ DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
     if (exists("ScriptHookConfig.ini"))
         scriptHook << "ScriptHookConfig.ini";
     return {QDateTime::currentDateTime().toString(Qt::ISODate),
-            optiscaler.contains("OptiScaler.ini"),
+            optiscaler.contains("OptiScaler.ini") || optiscaler.contains("OptiScaler.asi"),
             optiscaler,
             lml.contains("lml/") && lml.contains("vfs.asi"),
             lml,

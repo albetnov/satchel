@@ -12,6 +12,7 @@ class DependencyInstaller final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool downloading READ downloading NOTIFY stateChanged)
+    Q_PROPERTY(QString downloadStage READ downloadStage NOTIFY stateChanged)
     Q_PROPERTY(int activeTool READ activeTool NOTIFY stateChanged)
     Q_PROPERTY(QString operationGamePath READ operationGamePath NOTIFY stateChanged)
     Q_PROPERTY(QString optiScalerUpdateStatus READ optiScalerUpdateStatus NOTIFY updateStateChanged)
@@ -28,6 +29,7 @@ class DependencyInstaller final : public QObject {
     QString error() const;
     bool busy() const;
     bool downloading() const;
+    QString downloadStage() const;
     int activeTool() const;
     QString operationGamePath() const;
     QString optiScalerUpdateStatus() const;
@@ -36,8 +38,9 @@ class DependencyInstaller final : public QObject {
     bool checkingOptiScalerUpdate() const;
     void setSettingsFilePath(const QString& path);
     Q_INVOKABLE void installArchive(int tool, const QString& archivePath, const QString& gamePath,
-                                    const QString& graphicsApi, const QString& releaseVersion = {});
-    Q_INVOKABLE void downloadOptiScaler();
+                                    const QString& graphicsApi, const QString& releaseVersion = {},
+                                    const QString& optiPatcherPath = {});
+    Q_INVOKABLE void downloadOptiScaler(const QString& graphicsApi);
     Q_INVOKABLE void checkOptiScalerUpdate(const QString& installedVersion);
 
   signals:
@@ -46,7 +49,8 @@ class DependencyInstaller final : public QObject {
     void updateStateChanged();
     void installCompleted(const QString& tool, const QString& backupPath);
     void installFailed(const QString& message);
-    void archiveDownloaded(const QString& path, const QString& version);
+    void archiveDownloaded(const QString& path, const QString& version,
+                           const QString& optiPatcherPath);
     void downloadProgress(qint64 received, qint64 total);
 
   private:
@@ -64,6 +68,7 @@ class DependencyInstaller final : public QObject {
         GraphicsApi graphicsApi;
         QString backupRoot;
         QString releaseVersion;
+        QString optiPatcherPath;
     };
     static InstallResult performInstall(const InstallRequest& request);
     void finishOperation();
@@ -76,6 +81,7 @@ class DependencyInstaller final : public QObject {
     QString m_updateCheckError;
     bool m_busy = false;
     bool m_downloading = false;
+    QString m_downloadStage;
     bool m_checkingOptiScalerUpdate = false;
     bool m_optiScalerUpdateAvailable = false;
     int m_activeTool = -1;

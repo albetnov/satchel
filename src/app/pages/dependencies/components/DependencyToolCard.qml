@@ -19,6 +19,7 @@ ColumnLayout {
     required property bool downloading
     required property double downloadReceived
     required property double downloadTotal
+    property string downloadStage: ""
     property bool supportsGraphicsApi: false
     property string graphicsApi: "Vulkan"
     property string installedVersion: ""
@@ -26,9 +27,55 @@ ColumnLayout {
     property string updateStatus: ""
     property bool updateAvailable: false
     property bool updateChecking: false
+    property double bytesPerSecond: 0
+    property double lastProgressAt: 0
+    property double previousReceived: 0
+    property int elapsedSeconds: 0
     signal fetchLatestRequested
     signal checkUpdateRequested
     signal installArchiveRequested
+
+    function formatBytes(bytes) {
+        if (bytes < 1024)
+            return Math.round(bytes) + " B";
+        if (bytes < 1024 * 1024)
+            return (bytes / 1024).toFixed(1) + " KB";
+        if (bytes < 1024 * 1024 * 1024)
+            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+    }
+
+    function formatDuration(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const remainder = seconds % 60;
+        return minutes > 0 ? minutes + "m " + remainder + "s" : remainder + "s";
+    }
+
+    onDownloadingChanged: {
+        bytesPerSecond = 0;
+        elapsedSeconds = 0;
+        previousReceived = 0;
+        lastProgressAt = Date.now();
+    }
+    onDownloadReceivedChanged: {
+        const now = Date.now();
+        if (downloadReceived > previousReceived && lastProgressAt > 0)
+            bytesPerSecond = (downloadReceived - previousReceived) * 1000 / Math.max(1, now - lastProgressAt);
+        if (downloadReceived > previousReceived)
+            lastProgressAt = now;
+        previousReceived = downloadReceived;
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: card.downloading && card.toolIndex === 0
+        onTriggered: {
+            card.elapsedSeconds++;
+            if (Date.now() - card.lastProgressAt > 10000)
+                card.bytesPerSecond = 0;
+        }
+    }
 
     function installActionText() {
         if (card.installIndex === 0)
@@ -142,6 +189,43 @@ ColumnLayout {
         to: card.downloadTotal > 0 ? card.downloadTotal : 1
         value: card.downloading ? card.downloadReceived : 0
         Layout.fillWidth: true
+    }
+    ColumnLayout {
+        visible: card.installIndex === card.toolIndex && card.toolIndex === 0 && card.downloading
+        Layout.fillWidth: true
+        spacing: 4
+        Label {
+            text: card.downloadStage
+            color: theme.text
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            text: card.downloadTotal > 0
+                  ? card.formatBytes(card.downloadReceived) + " of " + card.formatBytes(card.downloadTotal)
+                  : card.formatBytes(card.downloadReceived) + " received · total size unknown"
+            color: theme.muted
+            font.pixelSize: 11
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            text: (card.bytesPerSecond > 0 ? card.formatBytes(card.bytesPerSecond) + "/s" : "Waiting for data")
+                  + " · elapsed " + card.formatDuration(card.elapsedSeconds)
+            color: theme.muted
+            font.pixelSize: 11
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            visible: card.elapsedSeconds > 10 && Date.now() - card.lastProgressAt > 10000
+            text: "No data received for 10 seconds. The connection may be stalled; Satchel is still waiting for a response."
+            color: theme.gold
+            font.pixelSize: 11
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
     }
     Rule {
         Layout.topMargin: 20
