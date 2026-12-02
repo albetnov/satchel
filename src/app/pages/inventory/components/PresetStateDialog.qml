@@ -30,15 +30,15 @@ Dialog {
     contentItem: ColumnLayout {
         Label {
             Layout.fillWidth: true
-            text: confirmation.partial
-                ? confirmation.enabledCount + " of " + confirmation.totalCount + " mods in “" + confirmation.presetName + "” are enabled. Choose whether to enable or disable all " + confirmation.totalCount + " mods."
-                : "This will " + (confirmation.pendingEnable ? "enable" : "disable") + " all " + confirmation.totalCount + " mods in “" + confirmation.presetName + "”."
+            text: confirmation.partial ? confirmation.enabledCount + " of " + confirmation.totalCount + " mods in “" + confirmation.presetName + "” are enabled. Choose whether to enable or disable all " + confirmation.totalCount + " mods." : "This will " + (confirmation.pendingEnable ? "enable" : "disable") + " all " + confirmation.totalCount + " mods in “" + confirmation.presetName + "”."
             wrapMode: Text.WordWrap
             color: confirmation.theme.text
         }
         RowLayout {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             ActionButton {
                 Layout.preferredWidth: 124
                 text: "Enable all"

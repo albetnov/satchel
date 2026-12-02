@@ -37,9 +37,7 @@ Popup {
     }
 
     function includedPresetNames(item) {
-        return selection.presets
-            .filter(preset => preset.items.some(saved => saved.modKey === item.modKey && saved.componentKey === item.componentKey))
-            .map(preset => preset.name);
+        return selection.presets.filter(preset => preset.items.some(saved => saved.modKey === item.modKey && saved.componentKey === item.componentKey)).map(preset => preset.name);
     }
 
     function availableItems() {
@@ -119,7 +117,9 @@ Popup {
                 onToggled: selection.setHideIncludedMods(checked)
                 Accessible.name: "Hide mods already included in another preset"
             }
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -133,7 +133,9 @@ Popup {
                 quiet: true
                 onClicked: selection.clearSelection()
             }
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             Field {
                 Layout.preferredWidth: selection.compact ? 150 : 260
                 placeholderText: "Filter mods"
@@ -142,12 +144,12 @@ Popup {
                 Accessible.name: "Filter preset mod choices"
             }
         }
-        Rule { Layout.fillWidth: true }
+        Rule {
+            Layout.fillWidth: true
+        }
         Caption {
             Layout.fillWidth: true
-            text: selection.hideIncludedMods
-                ? "Already included mods are hidden. Turn off the filter to allow overlap."
-                : "Mods may appear in more than one preset."
+            text: selection.hideIncludedMods ? "Already included mods are hidden. Turn off the filter to allow overlap." : "Mods may appear in more than one preset."
         }
         ScrollView {
             Layout.fillWidth: true
@@ -186,14 +188,14 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     visible: selection.matchingItems().length === 0
-                    text: selection.hideIncludedMods && selection.availableItems().length === 0
-                        ? "Every toggleable mod is already in a preset. Turn off the filter to include one here."
-                        : "No toggleable mods match this filter."
+                    text: selection.hideIncludedMods && selection.availableItems().length === 0 ? "Every toggleable mod is already in a preset. Turn off the filter to include one here." : "No toggleable mods match this filter."
                     color: selection.theme.muted
                 }
             }
         }
-        Rule { Layout.fillWidth: true }
+        Rule {
+            Layout.fillWidth: true
+        }
         RowLayout {
             Layout.fillWidth: true
             Caption {

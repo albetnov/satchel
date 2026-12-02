@@ -38,7 +38,13 @@ Popup {
         for (const mod of manager.host.mods) {
             for (const component of (mod.components || [])) {
                 if (component.canToggle && (component.state === "enabled" || component.state === "disabled"))
-                    items.push({modKey: mod.key, componentKey: component.key, name: mod.name + " · " + component.type, path: component.path, enabled: component.state === "enabled"});
+                    items.push({
+                        modKey: mod.key,
+                        componentKey: component.key,
+                        name: mod.name + " · " + component.type,
+                        path: component.path,
+                        enabled: component.state === "enabled"
+                    });
             }
         }
         return items;
@@ -46,8 +52,15 @@ Popup {
 
     function savePreset(items) {
         const name = presetName.trim();
-        if (!name || !manager.host.mods.length || !items.length) return;
-        if (!modController.savePresets(manager.presets.concat([{id: Date.now().toString(), name, items}])))
+        if (!name || !manager.host.mods.length || !items.length)
+            return;
+        if (!modController.savePresets(manager.presets.concat([
+            {
+                id: Date.now().toString(),
+                name,
+                items
+            }
+        ])))
             return;
         manager.presetName = "";
         memberSelection.close();
@@ -55,7 +68,8 @@ Popup {
 
     function requestPresetState(presetId, enable) {
         const preset = manager.presets.find(entry => entry.id === presetId);
-        if (!preset) return;
+        if (!preset)
+            return;
         const info = presetList.presetInfo(preset);
         pendingPresetId = preset.id;
         pendingEnable = enable;
@@ -68,7 +82,8 @@ Popup {
 
     function applyPreset(enable) {
         const preset = manager.presets.find(entry => entry.id === manager.pendingPresetId);
-        if (!preset) return;
+        if (!preset)
+            return;
         for (const item of preset.items) {
             const mod = manager.host.mods.find(entry => entry.key === item.modKey);
             const component = mod ? (mod.components || []).find(entry => entry.key === item.componentKey) : null;
@@ -108,7 +123,9 @@ Popup {
             }
         }
 
-        Rule { Layout.fillWidth: true }
+        Rule {
+            Layout.fillWidth: true
+        }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -140,7 +157,9 @@ Popup {
             }
         }
 
-        Rule { Layout.fillWidth: true }
+        Rule {
+            Layout.fillWidth: true
+        }
 
         PresetList {
             id: presetList

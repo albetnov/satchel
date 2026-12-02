@@ -35,7 +35,6 @@ ApplicationWindow {
     property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
-    property bool restoreSafeModeAfterGame: false
     onGamePathChanged: {
         conflictController.gamePath = gamePath;
         gameLaunchController.setConfiguredGamePath(gamePath);
@@ -76,36 +75,16 @@ ApplicationWindow {
         return root.gameFolderSelected && !dependencyController.scanning && !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty;
     }
     function launchGame() {
-        if (!runAvailable())
-            return;
-        if (!gameLaunchController.launchSelected(root.gamePath)) {
-            flash(gameLaunchController.state);
-            return;
-        }
-        restoreSafeModeAfterGame = modController.safeModeActive;
+        gameSessionDialogs.launchGame();
     }
     function requestSafeModeToggle() {
-        safeModeDialog.restoreMode = modController.safeModeActive;
-        safeModeDialog.runAfterSafeMode = false;
-        safeModeDialog.open();
+        gameSessionDialogs.requestSafeModeToggle();
     }
     function requestSafeModeLaunch() {
-        if (modController.safeModeActive) {
-            launchGame();
-            return;
-        }
-        if (modController.safeModeAffectedCount === 0) {
-            launchGame();
-            return;
-        }
-        safeModeDialog.restoreMode = false;
-        safeModeDialog.runAfterSafeMode = true;
-        safeModeDialog.open();
+        gameSessionDialogs.requestSafeModeLaunch();
     }
     function requestSafeModeRestore() {
-        safeModeDialog.restoreMode = true;
-        safeModeDialog.runAfterSafeMode = false;
-        safeModeDialog.open();
+        gameSessionDialogs.requestSafeModeRestore();
     }
     function openNonSteamLaunchSettings() {
         runConfigurationDialog.openForGame(root.gamePath);
@@ -428,72 +407,21 @@ ApplicationWindow {
                 compact: root.compact
                 onBackRequested: root.navigateToPage(0)
             }
-            Rectangle {
+            AppStatusBar {
                 Layout.fillWidth: true
-                implicitHeight: root.notice ? 48 : 32
-                color: root.notice ? t.selected : t.rail
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 16
-                    Text {
-                        text: root.notice || (root.page === 1 ? "Dependency setup · installs write to the selected game folder" : root.page === 3 ? "Conflict Scanner · reports overlapping game resources" : root.page === 4 ? "Exception Reporter · local artifact review" : root.page === 5 ? "Nexus Mods Discovery · packages install through review" : root.page === 6 ? "Save Manager · local Story Mode save files" : root.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
-                        color: root.notice ? t.text : t.muted
-                        font.pixelSize: 11
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                    }
-                    Text {
-                        visible: !root.notice && !root.compact
-                        text: "Qt 6 Quick / C++20"
-                        color: t.muted
-                        font.pixelSize: 11
-                    }
-                    ActionButton {
-                        visible: !!root.notice
-                        text: "Dismiss"
-                        quiet: true
-                        implicitHeight: 30
-                        onClicked: root.notice = ""
-                    }
-                    ActionButton {
-                        visible: gameLaunchController.protonLogPath.length > 0 && root.page !== 4
-                        text: "Review Proton log"
-                        quiet: true
-                        implicitHeight: 30
-                        onClicked: {
-                            exceptionReporterController.gamePath = root.gamePath;
-                            exceptionReporterController.protonLogPaths = [gameLaunchController.protonLogPath];
-                            root.navigateToPage(4);
-                            exceptionReporterController.collectAsync();
-                        }
-                    }
+                theme: t
+                page: root.page
+                notice: root.notice
+                compact: root.compact
+                gameLaunchController: gameLaunchController
+                onDismissRequested: root.notice = ""
+                onProtonLogReviewRequested: {
+                    exceptionReporterController.gamePath = root.gamePath;
+                    exceptionReporterController.protonLogPaths = [gameLaunchController.protonLogPath];
+                    root.navigateToPage(4);
+                    exceptionReporterController.collectAsync();
                 }
             }
-        }
-    }
-
-    Connections {
-        target: gameLaunchController
-        function onStateChanged() {
-            if (gameLaunchController.state.length > 0)
-                root.contentItem.Accessible.announce(gameLaunchController.state, Accessible.Polite);
-            if (root.restoreSafeModeAfterGame && !gameLaunchController.running && gameLaunchController.state.startsWith("RDR 2 closed")) {
-                root.restoreSafeModeAfterGame = false;
-                if (!modController.restoreSafeMode())
-                    root.flash(modController.error || "RDR 2 closed, but Safe Mode mod states could not be fully restored.");
-            }
-        }
-        function onCrashDetectedChanged() {
-            if (gameLaunchController.crashDetected)
-                crashReportDialog.open();
-        }
-    }
-    Connections {
-        target: modController
-        function onSafeModeChanged() {
-            const message = modController.safeModeActive ? "Safe Mode enabled. " + modController.safeModeAffectedCount + " mod components disabled." : "Saved mod states restored.";
-            root.contentItem.Accessible.announce(message, Accessible.Polite);
         }
     }
 
@@ -505,79 +433,25 @@ ApplicationWindow {
         onCancelRequested: root.gameFolderSelected = true
     }
 
-    CrashReportDialog {
-        id: crashReportDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(600, root.width - 40)
-        summary: gameLaunchController.crashSummary
-        excerpt: gameLaunchController.crashLogExcerpt
-        excerptSource: gameLaunchController.crashLogSource
-        safeModeAvailable: root.runAvailable()
-        gameRunning: gameLaunchController.running
-        crashFilePaths: gameLaunchController.crashFilePaths
-        protonCrashFilePaths: gameLaunchController.protonCrashFilePaths
-        onSafeModeRequested: {
-            if (!root.runAvailable()) {
-                root.flash("Save or revert configuration changes before launching again.");
-                return;
-            }
-            close();
-            root.requestSafeModeLaunch();
-        }
+    GameSessionDialogs {
+        id: gameSessionDialogs
+        anchors.fill: parent
+        theme: t
+        gameLaunchController: gameLaunchController
+        modController: modController
+        window: root
+        gamePath: root.gamePath
+        runAvailable: root.runAvailable()
+        onFlashRequested: message => root.flash(message)
         onReportRequested: {
             root.navigateToPage(4);
             if (root.page !== 4)
                 return;
-            close();
             exceptionReporterController.gamePath = root.gamePath;
             exceptionReporterController.protonLogPaths = gameLaunchController.protonLogPath.length > 0 ? [gameLaunchController.protonLogPath] : [];
             exceptionReporterController.protonCrashFilePaths = gameLaunchController.protonCrashFilePaths;
             exceptionReporterController.crashFilePaths = gameLaunchController.crashFilePaths;
             exceptionReporterController.collectAsync();
-        }
-    }
-
-    Dialog {
-        id: safeModeDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        property bool restoreMode: false
-        property bool runAfterSafeMode: false
-        title: restoreMode ? "Restore mod states?" : runAfterSafeMode ? "Run with Safe Mode?" : "Enable Safe Mode?"
-        standardButtons: Dialog.Cancel | Dialog.Ok
-        onOpened: safeModeError.text = ""
-        onAccepted: {
-            const success = restoreMode ? modController.restoreSafeMode() : modController.applySafeMode();
-            if (!success) {
-                safeModeError.text = modController.error || (restoreMode ? "No saved mod states could be restored." : "No mod states could be changed.");
-                return;
-            }
-            safeModeError.text = "";
-            if (runAfterSafeMode)
-                root.launchGame();
-        }
-        contentItem: ColumnLayout {
-            spacing: 10
-            Label {
-                Layout.fillWidth: true
-                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + modController.safeModeAffectedCount + " ASI/LML components?" : safeModeDialog.runAfterSafeMode ? "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components, then launch RDR 2? Their states will be restored when the game closes." : "Disable " + modController.safeModeAffectedCount + " currently enabled ASI/LML components now? The saved states can be restored here or automatically after a game session launched from Satchel."
-                color: t.text
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                text: safeModeDialog.restoreMode ? "Only mod states saved when Safe Mode was entered will be restored." : "Unknown LML states are left untouched. Safe Mode stays on until you restore the saved states or close a game session launched from Satchel."
-                color: t.muted
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                id: safeModeError
-                Layout.fillWidth: true
-                color: t.redHover
-                wrapMode: Text.WordWrap
-            }
         }
     }
 }

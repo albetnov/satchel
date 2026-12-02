@@ -32,6 +32,10 @@ set(APP_CPP_SOURCES
     src/app/diagnostics/ExceptionReporterController.cpp
     src/app/diagnostics/ExceptionReporterController.h
     src/app/main.cpp
+    src/app/NxmLinkServer.cpp
+    src/app/NxmLinkServer.h
+    src/app/VisualReviewCapture.cpp
+    src/app/VisualReviewCapture.h
     src/app/browse/BrowseController.cpp
     src/app/browse/BrowseController.h
     src/app/game/AppSettings.cpp
@@ -132,6 +136,8 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/ActionButton.qml
         src/app/components/Caption.qml
         src/app/components/CrashReportDialog.qml
+        src/app/components/GameSessionDialogs.qml
+        src/app/components/AppStatusBar.qml
         src/app/components/Field.qml
         src/app/components/GameFolderSetup.qml
         src/app/components/Heading.qml

@@ -22,7 +22,8 @@ ColumnLayout {
             const component = mod ? (mod.components || []).find(entry => entry.key === item.componentKey) : null;
             if (component) {
                 found++;
-                if (component.state === "enabled") enabled++;
+                if (component.state === "enabled")
+                    enabled++;
             }
         }
 
@@ -32,7 +33,12 @@ ColumnLayout {
 
         const modNames = preset.items.map(item => item.name.split(" · ")[0]);
         const conflict = list.findings.some(finding => (finding.sourceModIds || []).filter(name => modNames.includes(name)).length > 1);
-        return {state, enabled, found, conflict};
+        return {
+            state,
+            enabled,
+            found,
+            conflict
+        };
     }
 
     RowLayout {
@@ -129,7 +135,9 @@ ColumnLayout {
                             Accessible.name: "Choose whether to enable or disable all mods in " + presetRow.modelData.name
                         }
                     }
-                    Rule { Layout.fillWidth: true }
+                    Rule {
+                        Layout.fillWidth: true
+                    }
                 }
             }
 
