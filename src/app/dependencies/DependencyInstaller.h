@@ -15,9 +15,12 @@ class DependencyInstaller final : public QObject {
     Q_PROPERTY(int activeTool READ activeTool NOTIFY stateChanged)
     Q_PROPERTY(QString operationGamePath READ operationGamePath NOTIFY stateChanged)
     Q_PROPERTY(QString optiScalerUpdateStatus READ optiScalerUpdateStatus NOTIFY updateStateChanged)
-    Q_PROPERTY(QString optiScalerLatestVersion READ optiScalerLatestVersion NOTIFY updateStateChanged)
-    Q_PROPERTY(bool optiScalerUpdateAvailable READ optiScalerUpdateAvailable NOTIFY updateStateChanged)
-    Q_PROPERTY(bool checkingOptiScalerUpdate READ checkingOptiScalerUpdate NOTIFY updateStateChanged)
+    Q_PROPERTY(
+        QString optiScalerLatestVersion READ optiScalerLatestVersion NOTIFY updateStateChanged)
+    Q_PROPERTY(
+        bool optiScalerUpdateAvailable READ optiScalerUpdateAvailable NOTIFY updateStateChanged)
+    Q_PROPERTY(
+        bool checkingOptiScalerUpdate READ checkingOptiScalerUpdate NOTIFY updateStateChanged)
 
   public:
     explicit DependencyInstaller(QObject* parent = nullptr);
@@ -33,8 +36,7 @@ class DependencyInstaller final : public QObject {
     bool checkingOptiScalerUpdate() const;
     void setSettingsFilePath(const QString& path);
     Q_INVOKABLE void installArchive(int tool, const QString& archivePath, const QString& gamePath,
-                                    const QString& graphicsApi,
-                                    const QString& releaseVersion = {});
+                                    const QString& graphicsApi, const QString& releaseVersion = {});
     Q_INVOKABLE void downloadOptiScaler();
     Q_INVOKABLE void checkOptiScalerUpdate(const QString& installedVersion);
 

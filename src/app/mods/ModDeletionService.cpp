@@ -107,7 +107,7 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                         QStringLiteral("The LML component is not an immediate mod folder.");
                     return result;
                 }
-                const QString folder = parts.constLast();
+                const QString& folder = parts.constLast();
                 if (lmlFolders.contains(folder, Qt::CaseInsensitive)) {
                     result.error =
                         QStringLiteral("A mod bundle contains the same LML folder twice.");

@@ -7,7 +7,7 @@
 #include <algorithm>
 
 namespace {
-constexpr qint64 kMaximumTextBytes = 1024 * 1024;
+constexpr qint64 kMaximumTextBytes = 1024LL * 1024;
 
 QString localPath(const QString& value) {
     const QString trimmed = value.trimmed();

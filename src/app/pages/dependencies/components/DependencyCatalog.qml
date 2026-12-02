@@ -25,8 +25,7 @@ Item {
     onGameFolderSelectedChanged: catalog.checkOptiScalerUpdate()
 
     function checkOptiScalerUpdate() {
-        if (catalog.gameFolderSelected && catalog.scan && catalog.scan.optiscaler &&
-            !dependencyInstaller.busy)
+        if (catalog.gameFolderSelected && catalog.scan && catalog.scan.optiscaler && !dependencyInstaller.busy)
             dependencyInstaller.checkOptiScalerUpdate(catalog.scan.optiscalerVersion || "");
     }
 

@@ -102,23 +102,23 @@ void OptiScalerReleaseDownloader::start() {
         });
         connect(downloadReply, &QNetworkReply::downloadProgress, this,
                 &OptiScalerReleaseDownloader::progress);
-        connect(downloadReply, &QNetworkReply::finished, this,
-                [this, downloadReply, path, version] {
-            const QByteArray remaining = downloadReply->readAll();
-            const bool written =
-                m_downloadFile.write(remaining) == remaining.size() && m_downloadFile.flush();
-            m_downloadFile.close();
-            const auto error = downloadReply->error();
-            const QString reason = downloadReply->errorString();
-            downloadReply->deleteLater();
-            if (error != QNetworkReply::NoError || !written) {
-                QFile::remove(path);
-                emit failed(
-                    "OptiScaler download failed: " +
-                    (written ? reason : QStringLiteral("Could not write the archive to disk.")));
-                return;
-            }
-            emit archiveReady(path, version);
-        });
+        connect(
+            downloadReply, &QNetworkReply::finished, this, [this, downloadReply, path, version] {
+                const QByteArray remaining = downloadReply->readAll();
+                const bool written =
+                    m_downloadFile.write(remaining) == remaining.size() && m_downloadFile.flush();
+                m_downloadFile.close();
+                const auto error = downloadReply->error();
+                const QString reason = downloadReply->errorString();
+                downloadReply->deleteLater();
+                if (error != QNetworkReply::NoError || !written) {
+                    QFile::remove(path);
+                    emit failed("OptiScaler download failed: " +
+                                (written ? reason
+                                         : QStringLiteral("Could not write the archive to disk.")));
+                    return;
+                }
+                emit archiveReady(path, version);
+            });
     });
 }

@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -84,8 +85,9 @@ QVariantMap GameLaunchController::nonSteamConfiguration(const QString& gamePath)
 }
 
 bool GameLaunchController::saveNonSteamConfiguration(
-    const QString& gamePath, const QString& executable, const QString& arguments,
-    const QString& workingDirectory, const QString& protonPath, const QString& prefixPath) {
+    const QString& gamePath, // NOLINT(bugprone-easily-swappable-parameters)
+    const QString& executable, const QString& arguments, const QString& workingDirectory,
+    const QString& protonPath, const QString& prefixPath) {
     const QFileInfo executableInfo(executable.trimmed());
     if (!executableInfo.isFile() ||
         executableInfo.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) != 0) {
@@ -150,7 +152,7 @@ void GameLaunchController::detectUmu() {
             found = userInstall;
     }
     if (found != m_umuPath) {
-        m_umuPath = found;
+        m_umuPath = std::move(found);
         emit umuChanged();
     }
 #else
@@ -424,7 +426,7 @@ void GameLaunchController::finishSession(quint64 sessionGeneration) {
     if (!m_protonLogPath.isEmpty()) {
         QFile log(m_protonLogPath);
         if (log.open(QIODevice::ReadOnly)) {
-            const qint64 bytesToRead = 2 * 1024 * 1024;
+            const qint64 bytesToRead = 2LL * 1024 * 1024;
             if (log.size() > bytesToRead)
                 log.seek(log.size() - bytesToRead);
             const QStringList lines = QString::fromUtf8(log.readAll()).split('\n');
@@ -520,7 +522,7 @@ void GameLaunchController::inspectScriptHookLog() {
     QFile log(m_scriptHookLogPath);
     if (!log.open(QIODevice::ReadOnly) || !log.seek(m_scriptHookLogOffset))
         return;
-    constexpr qint64 maxReadPerPoll = 512 * 1024;
+    constexpr qint64 maxReadPerPoll = 512LL * 1024;
     const QByteArray appended = log.read(maxReadPerPoll);
     m_scriptHookLogOffset += appended.size();
     if (appended.isEmpty())
@@ -537,8 +539,9 @@ void GameLaunchController::inspectScriptHookLog() {
         while (m_scriptHookTailLines.size() > 80)
             m_scriptHookTailLines.removeFirst();
     }
-    if (m_scriptHookPendingLine.size() > 32 * 1024)
-        m_scriptHookPendingLine = m_scriptHookPendingLine.right(32 * 1024);
+    constexpr qsizetype maxPendingLineBytes = 32LL * 1024;
+    if (m_scriptHookPendingLine.size() > maxPendingLineBytes)
+        m_scriptHookPendingLine = m_scriptHookPendingLine.right(maxPendingLineBytes);
 
     const auto incidents = diagnostics::parseScriptHookIncidents(m_scriptHookTailLines);
     for (const auto& incident : incidents) {

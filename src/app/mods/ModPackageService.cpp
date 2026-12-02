@@ -25,6 +25,7 @@ bool isSafeRelativePath(const QString& path) {
            clean != "." && clean != ".." && !clean.startsWith(QStringLiteral("../"));
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool isSafeStagedFile(const QString& rootPath, const QString& relativePath) {
     if (!isSafeRelativePath(relativePath))
         return false;
@@ -217,6 +218,7 @@ QString packagePathForMixedTargetInternal(const QString& file, const QString& mo
     return relative;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QStringList packageDestinationsForTargetInternal(const QString& file, const QString& target,
                                                  const QString& modName, bool hasLmlRoot,
                                                  const QString& lmlFolder,
@@ -567,8 +569,8 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     const QString modType = components.size() > 1
                                 ? QStringLiteral("Mixed")
                                 : components.constFirst().toMap().value("type").toString();
-    const int asiCount = asiPaths.size();
-    const int lmlCount = componentLmlFolders.size();
+    const qsizetype asiCount = asiPaths.size();
+    const qsizetype lmlCount = componentLmlFolders.size();
     const QString bundleLabel = asiCount > 0 && lmlCount > 0
                                     ? QStringLiteral("%1 ASI · %2 LML").arg(asiCount).arg(lmlCount)
                                 : asiCount > 0 ? QStringLiteral("%1 ASI").arg(asiCount)
@@ -726,7 +728,7 @@ bool ModPackageService::setPackageFileIncluded(const QString& relativePath, bool
 }
 
 QVariantMap ModPackageService::readPackageText(const QString& relativePath) const {
-    constexpr qint64 maxPreviewBytes = 512 * 1024;
+    constexpr qint64 maxPreviewBytes = 512LL * 1024;
     if (!hasInspection() || !isSafeRelativePath(relativePath) ||
         !m_packageRootFiles.contains(relativePath))
         return {{"error", QStringLiteral("Choose a text file inside the inspected package.")}};
