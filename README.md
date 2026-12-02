@@ -67,18 +67,19 @@ replacement.
 
 ## Scan for conflicts
 
-Open **Conflict Scanner** and select **Scan** to inspect the selected game
-folder. Select a finding to review the resources, mods, and evidence involved;
-open **Scan notes** for missing files and mappings that could not be analyzed. The scan
-is read-only. Resource overlap does not establish that mods are incompatible at
-runtime, and a scan with no findings does not prove compatibility.
+**Conflict Scanner is experimental.** Select **Scan** to inspect the selected
+game folder. Select a finding to review the resources, mods, and evidence
+involved; open **Scan notes** for missing files and mappings that could not be
+analyzed. The scan is read-only. Resource overlap does not establish that mods
+are incompatible at runtime, and a scan with no findings does not prove
+compatibility.
 
 ## Review an exception report
 
-Open **Exception Reporter** to collect supported game logs, crash artifacts,
-for local review. The workspace shows runtime findings; use Conflict Scanner
-for static overlaps. Exported JSON includes the static scan as context. Satchel
-does not upload reports. Review their information before sharing.
+**Exception Reporter is experimental.** Collect supported game logs and crash
+artifacts for local review. The workspace shows runtime findings; use Conflict
+Scanner for static overlaps. Exported JSON includes the static scan as context.
+Satchel does not upload reports. Review their information before sharing.
 
 ## Development setup
 
