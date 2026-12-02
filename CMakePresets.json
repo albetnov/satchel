@@ -3,11 +3,16 @@
   "configurePresets": [{
     "name": "dev", "displayName": "Desktop development", "generator": "Ninja",
     "binaryDir": "${sourceDir}/build/dev",
-    "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "CMAKE_EXPORT_COMPILE_COMMANDS": true}
+    "cacheVariables": {
+      "CMAKE_BUILD_TYPE": "Debug",
+      "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+      "CMAKE_LINKER_TYPE": "MOLD",
+      "CMAKE_EXPORT_COMPILE_COMMANDS": true
+    }
   }, {
     "name": "release", "displayName": "Release", "inherits": "dev",
     "binaryDir": "${sourceDir}/build/release",
-    "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}
+    "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "CMAKE_LINKER_TYPE": "LLD"}
   }, {
     "name": "asan", "displayName": "AddressSanitizer", "inherits": "dev",
     "binaryDir": "${sourceDir}/build/asan",

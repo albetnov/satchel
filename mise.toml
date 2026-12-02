@@ -1,5 +1,7 @@
 [tools]
+ccache = "latest"
 cmake = "4.4.5"
+mold = "latest"
 ninja = "1.13.2"
 
 [tasks.configure]
