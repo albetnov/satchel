@@ -163,6 +163,12 @@ ApplicationWindow {
             inventoryPage.loadSelectedFiles();
         }
     }
+    Connections {
+        target: nexusModsController
+        function onNxmLinkHandled(message) {
+            root.flash(message);
+        }
+    }
     Component.onCompleted: conflictController.gamePath = gamePath
     Timer {
         id: noticeTimer

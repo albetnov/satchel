@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -16,6 +17,9 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <cstdio>
+#ifdef Q_OS_LINUX
+#include <unistd.h>
+#endif
 
 #include "browse/BrowseController.h"
 #include "conflicts/ConflictController.h"
@@ -52,6 +56,7 @@ void registerNxmSchemeHandler() {
         QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/applications/mimeapps.list")),
         QStringLiteral("/usr/local/share/applications/mimeapps.list"),
         QStringLiteral("/usr/share/applications/mimeapps.list")};
+    bool hasNxmDefault = false;
     for (const QString& path : mimeAppsPaths) {
         QFile existing(path);
         if (!existing.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -63,7 +68,7 @@ void registerNxmSchemeHandler() {
                 inDefaults = line == QStringLiteral("[Default Applications]");
             } else if (inDefaults && line.startsWith(QStringLiteral("x-scheme-handler/nxm=")) &&
                        !line.section(QLatin1Char('='), 1).trimmed().isEmpty()) {
-                return;
+                hasNxmDefault = true;
             }
         }
     }
@@ -74,7 +79,11 @@ void registerNxmSchemeHandler() {
     QFile desktopFile(QDir(applications).filePath(QStringLiteral("satchel-nxm.desktop")));
     if (!desktopFile.open(QIODevice::WriteOnly | QIODevice::Text))
         return;
-    QString executable = QCoreApplication::applicationFilePath();
+    // AppImage exposes its stable, user-facing path here. The executable path
+    // above points into AppImage's temporary mount and stops working after exit.
+    QString executable = qEnvironmentVariable("APPIMAGE");
+    if (executable.isEmpty())
+        executable = QCoreApplication::applicationFilePath();
     executable.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
     executable.replace(QLatin1Char('"'), QStringLiteral("\\\""));
     desktopFile.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Satchel NXM Handler\n"
@@ -83,6 +92,8 @@ void registerNxmSchemeHandler() {
                           .arg(executable)
                           .toUtf8());
     desktopFile.close();
+    if (hasNxmDefault)
+        return;
 
     QFile mimeApps(configPath);
     if (!mimeApps.open(QIODevice::ReadWrite | QIODevice::Text))
@@ -133,8 +144,13 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName("Satchel");
     QCoreApplication::setApplicationVersion(QStringLiteral(SATCHEL_VERSION));
     registerNxmSchemeHandler();
+#ifdef Q_OS_LINUX
+    const QString nxmSocketName =
+        QStringLiteral("satchel-nxm-%1").arg(static_cast<qulonglong>(::getuid()));
+#else
     const QString nxmSocketName =
         QStringLiteral("satchel-nxm-%1").arg(qEnvironmentVariable("USER", "desktop"));
+#endif
     const QStringList initialArguments = app.arguments();
     QString initialNxmUrl;
     for (qsizetype index = 1; index < initialArguments.size(); ++index) {
@@ -148,17 +164,30 @@ int main(int argc, char* argv[]) {
             break;
         }
     }
-    QLocalSocket forwardSocket;
-    if (!initialNxmUrl.isEmpty()) {
+    QLocalServer nxmServer;
+    QPointer<QQuickWindow> mainWindow;
+    bool ownsNxmServer = nxmServer.listen(nxmSocketName);
+    if (!ownsNxmServer) {
+        QLocalSocket forwardSocket;
         forwardSocket.connectToServer(nxmSocketName, QIODevice::WriteOnly);
-        if (forwardSocket.waitForConnected(750)) {
-            forwardSocket.write(initialNxmUrl.toUtf8() + '\n');
-            forwardSocket.waitForBytesWritten(750);
-            return 0;
+        const bool connected = forwardSocket.waitForConnected(1500);
+        if (connected && !initialNxmUrl.isEmpty()) {
+            const QByteArray message = initialNxmUrl.toUtf8() + '\n';
+            if (forwardSocket.write(message) == message.size() &&
+                forwardSocket.waitForBytesWritten(1500))
+                return 0;
+            return 1;
+        }
+
+        if (!connected) {
+            // Remove abandoned socket files on normal startup too, so the
+            // foreground instance is ready to receive a later NXM callback.
+            QLocalServer::removeServer(nxmSocketName);
+            ownsNxmServer = nxmServer.listen(nxmSocketName);
+            if (!ownsNxmServer && !initialNxmUrl.isEmpty())
+                return 1;
         }
     }
-    QLocalServer nxmServer;
-    nxmServer.listen(nxmSocketName);
     app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
@@ -174,16 +203,22 @@ int main(int argc, char* argv[]) {
     BrowseController browseController;
     NexusModsController nexusModsController;
     QObject::connect(&nxmServer, &QLocalServer::newConnection, &nexusModsController,
-                     [&nxmServer, &nexusModsController] {
+                     [&nxmServer, &nexusModsController, &mainWindow] {
                          while (QLocalSocket* socket = nxmServer.nextPendingConnection()) {
-                             QObject::connect(socket, &QLocalSocket::readyRead,
-                                              &nexusModsController, [socket, &nexusModsController] {
-                                                  const QString url = QString::fromUtf8(
-                                                      socket->readLine().trimmed());
-                                                  if (!url.isEmpty())
-                                                      nexusModsController.handleNxmUrl(url);
-                                                  socket->deleteLater();
-                                              });
+                             QObject::connect(
+                                 socket, &QLocalSocket::readyRead, &nexusModsController,
+                                 [socket, &nexusModsController, &mainWindow] {
+                                     const QString url =
+                                         QString::fromUtf8(socket->readLine().trimmed());
+                                     if (!url.isEmpty())
+                                         nexusModsController.handleNxmUrl(url);
+                                     if (mainWindow) {
+                                         mainWindow->show();
+                                         mainWindow->raise();
+                                         mainWindow->requestActivate();
+                                     }
+                                     socket->deleteLater();
+                                 });
                          }
                      });
     SaveManagerController saveManagerController;
@@ -232,6 +267,11 @@ int main(int argc, char* argv[]) {
     engine.loadFromModule("Rdr2ModManager", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
+    mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (!initialNxmUrl.isEmpty())
+        QTimer::singleShot(0, &app, [&nexusModsController, initialNxmUrl] {
+            nexusModsController.handleNxmUrl(initialNxmUrl);
+        });
 
     // Optional visual-review captures; all state belongs to the sample-data shell.
     const QStringList args = app.arguments();
@@ -943,8 +983,8 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(directory);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QTimer::singleShot(500, &app, [window, &engine, directory, &app] {
-            QObject* manager = engine.rootObjects().first()->findChild<QObject*>(
-                QStringLiteral("presetManager"));
+            QObject* manager =
+                engine.rootObjects().first()->findChild<QObject*>(QStringLiteral("presetManager"));
             if (!window || !manager || !QMetaObject::invokeMethod(manager, "open")) {
                 app.exit(2);
                 return;

@@ -356,31 +356,71 @@ void NexusModsController::downloadFileVersion(const QVariantMap& version) {
 }
 
 bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
-    if (!m_downloadActive || !m_waitingForNxm)
+    if (!m_downloadActive || !m_waitingForNxm) {
+        emit nxmLinkHandled(
+            QStringLiteral("No Nexus download is waiting for this link. Start Install in "
+                           "Satchel, then click Mod Manager Download again."));
         return false;
+    }
 
-    const QUrl url(rawUrl);
-    const QStringList path = url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QString normalizedUrl = rawUrl.trimmed();
+    const qsizetype schemeStart =
+        normalizedUrl.indexOf(QStringLiteral("nxm://"), 0, Qt::CaseInsensitive);
+    if (schemeStart >= 0)
+        normalizedUrl = normalizedUrl.sliced(schemeStart);
+    const QUrl url(normalizedUrl);
+    QString gameDomain = url.host().toLower();
+    QStringList path = url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (gameDomain.isEmpty() && !path.isEmpty() && path.first() == QLatin1String(kGameDomain)) {
+        gameDomain = path.takeFirst();
+    }
     const QUrlQuery query(url);
     bool expiresOk = false;
     const qint64 expires = query.queryItemValue(QStringLiteral("expires")).toLongLong(&expiresOk);
-    const QString expectedFileId = m_downloadMetadata.value("fileId").toString();
-    if (url.scheme() != QStringLiteral("nxm") || url.host() != QLatin1String(kGameDomain) ||
-        path.size() != 4 || path.at(0) != QStringLiteral("mods") ||
-        path.at(1) != m_detailGameScopedId || path.at(2) != QStringLiteral("files") ||
-        path.at(3) != expectedFileId) {
-        setDownloadError(
-            QStringLiteral("This Nexus download link does not match the selected RDR2 mod file."));
+    const QString expectedFileId = m_downloadMetadata.value("versionId").toString();
+    const qsizetype modsIndex = path.indexOf(QStringLiteral("mods"));
+    const qsizetype filesIndex = path.indexOf(QStringLiteral("files"));
+    const QString receivedModId = modsIndex >= 0 && modsIndex + 1 < path.size()
+                                      ? path.at(modsIndex + 1)
+                                      : QStringLiteral("missing");
+    const QString receivedFileId = filesIndex >= 0 && filesIndex + 1 < path.size()
+                                       ? path.at(filesIndex + 1)
+                                       : QStringLiteral("missing");
+    QStringList reasons;
+    if (url.scheme() != QStringLiteral("nxm"))
+        reasons.append(QStringLiteral("scheme"));
+    if (!gameDomain.isEmpty() && gameDomain != QLatin1String(kGameDomain))
+        reasons.append(QStringLiteral("game domain"));
+    if (modsIndex < 0 || filesIndex <= modsIndex)
+        reasons.append(QStringLiteral("route"));
+    if (receivedModId != m_detailGameScopedId)
+        reasons.append(QStringLiteral("mod ID"));
+    if (receivedFileId != expectedFileId)
+        reasons.append(QStringLiteral("file ID"));
+    if (!reasons.isEmpty()) {
+        const QString safeGameDomain =
+            gameDomain.isEmpty() ? QStringLiteral("<missing>") : gameDomain;
+        const QString safePath = url.path().isEmpty() ? QStringLiteral("<missing>") : url.path();
+        const QString message =
+            QStringLiteral("Nexus link rejected (%1). Game/path %2/%3; received mod/file %4/%5, "
+                           "expected %6/%7.")
+                .arg(reasons.join(QStringLiteral(", ")), safeGameDomain, safePath, receivedModId,
+                     receivedFileId, m_detailGameScopedId, expectedFileId);
+        setDownloadError(message);
+        emit nxmLinkHandled(message);
         return false;
     }
 
     const QString key = query.queryItemValue(QStringLiteral("key"));
     if (key.isEmpty() || !expiresOk || expires <= QDateTime::currentSecsSinceEpoch()) {
-        setDownloadError(QStringLiteral(
-            "This Nexus authorization link is missing or expired. Start the download again."));
+        const QString message = QStringLiteral(
+            "Nexus sent a missing or expired authorization. Start the download again.");
+        setDownloadError(message);
+        emit nxmLinkHandled(message);
         return false;
     }
 
+    emit nxmLinkHandled(QStringLiteral("Nexus link received · download starting."));
     m_waitingForNxm = false;
     m_downloadRetryCount = 0;
     m_downloadError.clear();
@@ -459,7 +499,8 @@ void NexusModsController::finishDownloadLinkRequest(QNetworkReply* reply, int do
             QUrlQuery query(page);
             query.addQueryItem(QStringLiteral("tab"), QStringLiteral("files"));
             query.addQueryItem(QStringLiteral("file_id"),
-                               m_downloadMetadata.value("fileId").toString());
+                               m_downloadMetadata.value("versionId").toString());
+            query.addQueryItem(QStringLiteral("nmm"), QStringLiteral("1"));
             page.setQuery(query);
             m_waitingForNxm = true;
             m_downloadError = QStringLiteral(

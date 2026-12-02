@@ -82,6 +82,7 @@ class NexusModsController final : public QObject {
     void stateChanged();
     void detailStateChanged();
     void downloadStateChanged();
+    void nxmLinkHandled(const QString& message);
     void packageReady(const QString& stagedPath, const QVariantMap& metadata);
 
   private:
