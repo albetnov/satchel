@@ -213,7 +213,7 @@ Item {
                             onClicked: Qt.openUrlExternally(page.nexusUrl(page.host.selectedMod.nexus || ({})))
                         }
                         ActionButton {
-                            text: "Install or update"
+                            text: "Update"
                             primary: true
                             enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
                             onClicked: page.openNexusVersions()

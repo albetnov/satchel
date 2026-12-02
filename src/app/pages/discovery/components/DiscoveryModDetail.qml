@@ -9,6 +9,7 @@ Item {
 
     required property var controller
     property string activeImageUrl: ""
+    property string pendingVersionGroupId: ""
     readonly property var detail: controller.detail
     readonly property var linkedInstalledMod: {
         const sourceId = String(root.detail.gameScopedId || "");
@@ -54,6 +55,45 @@ Item {
         root.controller.downloadFileVersion(request);
     }
 
+    function defaultFileGroupIndex() {
+        const groups = root.controller.fileGroups || [];
+        const currentFileId = String((root.linkedInstalledMod.nexus || {}).fileId || "");
+        for (let index = 0; index < groups.length; ++index) {
+            if (currentFileId && String(groups[index].id || "") === currentFileId)
+                return index;
+        }
+        for (let index = 0; index < groups.length; ++index) {
+            if (groups[index].isActive)
+                return index;
+        }
+        return groups.length > 0 ? 0 : -1;
+    }
+
+    function showInstallChoices() {
+        const groupIndex = root.defaultFileGroupIndex();
+        if (groupIndex >= 0) {
+            const group = root.controller.fileGroups[groupIndex];
+            root.pendingVersionGroupId = group.versionsLoaded || group.versionsError ? "" : String(group.id || "");
+        }
+        if (groupIndex >= 0 && !root.controller.fileGroups[groupIndex].expanded)
+            root.controller.toggleFileVersions(groupIndex);
+        root.scrollToBottom();
+    }
+
+    function scrollToBottom() {
+        installScrollTimer.restart();
+    }
+
+    Timer {
+        id: installScrollTimer
+        interval: 80
+        repeat: false
+        onTriggered: {
+            const flickable = detailScroll.contentItem;
+            flickable.contentY = Math.max(0, flickable.contentHeight - flickable.height);
+        }
+    }
+
     function formatCount(value) {
         const number = Number(value);
         return Number.isFinite(number) ? number.toLocaleString() : "—";
@@ -84,7 +124,38 @@ Item {
         return Number.isNaN(date.valueOf()) ? "Date unavailable" : date.toLocaleDateString();
     }
 
-    onDetailChanged: activeImageUrl = detail.primaryImageUrl || ""
+    onDetailChanged: {
+        activeImageUrl = detail.primaryImageUrl || "";
+        pendingVersionGroupId = "";
+        installScrollTimer.stop();
+    }
+
+    Connections {
+        target: root.controller
+
+        function onDetailStateChanged() {
+            if (!root.detail.isSample) {
+                const defaultIndex = root.defaultFileGroupIndex();
+                const groups = root.controller.fileGroups || [];
+                if (defaultIndex >= 0) {
+                    const group = groups[defaultIndex];
+                    if (!group.expanded && !group.versionsLoading && !group.versionsLoaded && !group.versionsError)
+                        root.controller.toggleFileVersions(defaultIndex);
+                }
+            }
+            if (!root.pendingVersionGroupId)
+                return;
+            const groups = root.controller.fileGroups || [];
+            for (let index = 0; index < groups.length; ++index) {
+                const group = groups[index];
+                if (String(group.id || "") === root.pendingVersionGroupId && (group.versionsLoaded || group.versionsError)) {
+                    root.pendingVersionGroupId = "";
+                    root.scrollToBottom();
+                    return;
+                }
+            }
+        }
+    }
 
     Theme {
         id: theme
@@ -111,13 +182,20 @@ Item {
                 onClicked: root.back()
             }
 
+            ActionButton {
+                text: root.linkedInstalledMod.key ? "Update" : "Install"
+                primary: true
+                Accessible.name: root.linkedInstalledMod.key ? "Choose a version to update this mod" : "Choose a version to install this mod"
+                onClicked: root.showInstallChoices()
+            }
+
             Item {
                 Layout.fillWidth: true
             }
 
             ActionButton {
                 text: "Open Nexus"
-                primary: true
+                quiet: true
                 onClicked: {
                     if (!root.controller.openSelectedModPage())
                         root.message("Could not open the Nexus page. Check your system browser settings.");
@@ -344,6 +422,7 @@ Item {
                 }
 
                 ColumnLayout {
+                    id: fileVersionsSection
                     Layout.fillWidth: true
                     spacing: 9
 
@@ -530,7 +609,7 @@ Item {
 
                                 ActionButton {
                                     text: fileGroupRow.modelData.versionsError ? "Retry versions" : fileGroupRow.modelData.expanded ? "Hide versions" : "Show versions"
-                                    visible: !fileGroupRow.modelData.versionsError || root.controller.fileApiKeyAvailable
+                                    visible: fileGroupRow.index !== root.defaultFileGroupIndex() && (!fileGroupRow.modelData.versionsError || root.controller.fileApiKeyAvailable)
                                     quiet: true
                                     implicitHeight: 30
                                     leftPadding: 8
