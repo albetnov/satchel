@@ -45,6 +45,10 @@ Rectangle {
                     page: 5
                 },
                 {
+                    label: "Save Manager",
+                    page: 6
+                },
+                {
                     label: "Conflict Scanner",
                     page: 3
                 },

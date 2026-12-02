@@ -5,11 +5,15 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <cstdio>
 
@@ -24,6 +28,101 @@
 #include "mods/ModController.h"
 #include "mods/ModFileController.h"
 #include "nexus/NexusModsController.h"
+#include "saves/SaveManagerController.h"
+
+namespace {
+void registerNxmSchemeHandler() {
+#ifdef Q_OS_WIN
+    QSettings protocol(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes\\nxm"),
+                       QSettings::NativeFormat);
+    if (!protocol.allKeys().isEmpty())
+        return;
+    protocol.setValue(QStringLiteral("."), QStringLiteral("URL:NXM Protocol"));
+    protocol.setValue(QStringLiteral("URL Protocol"), QString{});
+    protocol.beginGroup(QStringLiteral("shell/open/command"));
+    protocol.setValue(
+        QStringLiteral("."),
+        QStringLiteral("\"%1\" --nxm \"%2\"").arg(QCoreApplication::applicationFilePath()));
+#elif defined(Q_OS_LINUX)
+    const QString configPath =
+        QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation))
+            .filePath(QStringLiteral("mimeapps.list"));
+    const QStringList mimeAppsPaths{
+        configPath,
+        QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/applications/mimeapps.list")),
+        QStringLiteral("/usr/local/share/applications/mimeapps.list"),
+        QStringLiteral("/usr/share/applications/mimeapps.list")};
+    for (const QString& path : mimeAppsPaths) {
+        QFile existing(path);
+        if (!existing.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        bool inDefaults = false;
+        while (!existing.atEnd()) {
+            const QString line = QString::fromUtf8(existing.readLine()).trimmed();
+            if (line.startsWith(QLatin1Char('['))) {
+                inDefaults = line == QStringLiteral("[Default Applications]");
+            } else if (inDefaults && line.startsWith(QStringLiteral("x-scheme-handler/nxm=")) &&
+                       !line.section(QLatin1Char('='), 1).trimmed().isEmpty()) {
+                return;
+            }
+        }
+    }
+    const QString applications =
+        QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
+    if (applications.isEmpty() || !QDir().mkpath(applications))
+        return;
+    QFile desktopFile(QDir(applications).filePath(QStringLiteral("satchel-nxm.desktop")));
+    if (!desktopFile.open(QIODevice::WriteOnly | QIODevice::Text))
+        return;
+    QString executable = QCoreApplication::applicationFilePath();
+    executable.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    executable.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    desktopFile.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Satchel NXM Handler\n"
+                                     "NoDisplay=true\nMimeType=x-scheme-handler/nxm;\n"
+                                     "Exec=\"%1\" --nxm \"%u\"\n")
+                          .arg(executable)
+                          .toUtf8());
+    desktopFile.close();
+
+    QFile mimeApps(configPath);
+    if (!mimeApps.open(QIODevice::ReadWrite | QIODevice::Text))
+        return;
+    QString contents = QString::fromUtf8(mimeApps.readAll());
+    const QString section = QStringLiteral("[Default Applications]");
+    const QString entry = QStringLiteral("x-scheme-handler/nxm=satchel-nxm.desktop");
+    const qsizetype sectionStart = contents.indexOf(section);
+    if (sectionStart < 0) {
+        if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n')))
+            contents.append(QLatin1Char('\n'));
+        contents.append(section + QLatin1Char('\n') + entry + QLatin1Char('\n'));
+    } else {
+        qsizetype insertion = contents.indexOf(QLatin1Char('\n'), sectionStart);
+        if (insertion < 0)
+            insertion = contents.size();
+        else
+            ++insertion;
+        while (insertion < contents.size()) {
+            const qsizetype nextLine = contents.indexOf(QLatin1Char('\n'), insertion);
+            const QString line = contents.mid(insertion, nextLine < 0 ? contents.size() - insertion
+                                                                      : nextLine - insertion);
+            if (line.trimmed().startsWith(QLatin1Char('[')))
+                break;
+            if (line.trimmed().startsWith(QStringLiteral("x-scheme-handler/nxm=")))
+                return;
+            if (nextLine < 0) {
+                insertion = contents.size();
+                break;
+            }
+            insertion = nextLine + 1;
+        }
+        contents.insert(insertion, entry + QLatin1Char('\n'));
+    }
+    mimeApps.resize(0);
+    mimeApps.seek(0);
+    mimeApps.write(contents.toUtf8());
+#endif
+}
+} // namespace
 
 int main(int argc, char* argv[]) {
     if (argc > 1 && QByteArray(argv[1]) == "--diagnostic-report")
@@ -33,6 +132,33 @@ int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Satchel");
     QCoreApplication::setApplicationVersion(QStringLiteral(SATCHEL_VERSION));
+    registerNxmSchemeHandler();
+    const QString nxmSocketName =
+        QStringLiteral("satchel-nxm-%1").arg(qEnvironmentVariable("USER", "desktop"));
+    const QStringList initialArguments = app.arguments();
+    QString initialNxmUrl;
+    for (qsizetype index = 1; index < initialArguments.size(); ++index) {
+        if (initialArguments.at(index).startsWith(QStringLiteral("nxm://"))) {
+            initialNxmUrl = initialArguments.at(index);
+            break;
+        }
+        if (initialArguments.at(index) == QStringLiteral("--nxm") &&
+            index + 1 < initialArguments.size()) {
+            initialNxmUrl = initialArguments.at(index + 1);
+            break;
+        }
+    }
+    QLocalSocket forwardSocket;
+    if (!initialNxmUrl.isEmpty()) {
+        forwardSocket.connectToServer(nxmSocketName, QIODevice::WriteOnly);
+        if (forwardSocket.waitForConnected(750)) {
+            forwardSocket.write(initialNxmUrl.toUtf8() + '\n');
+            forwardSocket.waitForBytesWritten(750);
+            return 0;
+        }
+    }
+    QLocalServer nxmServer;
+    nxmServer.listen(nxmSocketName);
     app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(
@@ -47,6 +173,20 @@ int main(int argc, char* argv[]) {
     ModFileController modFileController;
     BrowseController browseController;
     NexusModsController nexusModsController;
+    QObject::connect(&nxmServer, &QLocalServer::newConnection, &nexusModsController,
+                     [&nxmServer, &nexusModsController] {
+                         while (QLocalSocket* socket = nxmServer.nextPendingConnection()) {
+                             QObject::connect(socket, &QLocalSocket::readyRead,
+                                              &nexusModsController, [socket, &nexusModsController] {
+                                                  const QString url = QString::fromUtf8(
+                                                      socket->readLine().trimmed());
+                                                  if (!url.isEmpty())
+                                                      nexusModsController.handleNxmUrl(url);
+                                                  socket->deleteLater();
+                                              });
+                         }
+                     });
+    SaveManagerController saveManagerController;
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;
     QQmlApplicationEngine engine;
@@ -82,6 +222,7 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("modFileController", &modFileController);
     engine.rootContext()->setContextProperty("browseController", &browseController);
     engine.rootContext()->setContextProperty("nexusModsController", &nexusModsController);
+    engine.rootContext()->setContextProperty("saveManagerController", &saveManagerController);
     engine.rootContext()->setContextProperty("conflictController", &conflictController);
     engine.rootContext()->setContextProperty("exceptionReporterController",
                                              &exceptionReporterController);

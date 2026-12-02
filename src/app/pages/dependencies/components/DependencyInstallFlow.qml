@@ -60,15 +60,21 @@ Item {
         id: installConfirm
         anchors.centerIn: parent
         width: Math.min(500, flow.width - 32)
+        height: Math.min(300, flow.height - 32)
         modal: true
         title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader"][flow.pendingInstall]
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: flow.installSelectedArchive()
         onRejected: {}
-        contentItem: Label {
-            text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nFor Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader. Existing files are copied to Satchel's backup folder before they are replaced."
-            color: t.text
-            wrapMode: Text.WordWrap
+        contentItem: ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            Label {
+                width: parent.width
+                text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nFor Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader. Existing files are copied to Satchel's backup folder before they are replaced."
+                color: t.text
+                wrapMode: Text.WordWrap
+            }
         }
     }
     Connections {

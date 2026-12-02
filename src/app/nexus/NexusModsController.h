@@ -69,6 +69,7 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE void retryModDetails();
     Q_INVOKABLE void toggleFileVersions(int index);
     Q_INVOKABLE void downloadFileVersion(const QVariantMap& version);
+    Q_INVOKABLE bool handleNxmUrl(const QString& rawUrl);
     Q_INVOKABLE void cancelDownload();
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
@@ -101,7 +102,7 @@ class NexusModsController final : public QObject {
     QVariantMap parseFileGroup(const QJsonObject& item) const;
     QVariantMap parseFileVersion(const QJsonObject& item) const;
     void setDetailError(const QString& message);
-    void requestDownloadLink();
+    void requestDownloadLink(const QString& key = {}, const QString& expires = {});
     void startArchiveDownload(const QUrl& url);
     void finishDownloadLinkRequest(QNetworkReply* reply, int downloadRequestId);
     void finishArchiveDownload(QNetworkReply* reply, int downloadRequestId);
@@ -124,6 +125,7 @@ class NexusModsController final : public QObject {
     QString m_downloadWriteError;
     int m_downloadRequestId = 0;
     int m_downloadRetryCount = 0;
+    bool m_waitingForNxm = false;
     qint64 m_downloadReceived = 0;
     qint64 m_downloadTotal = 0;
     QVariantList m_mods;

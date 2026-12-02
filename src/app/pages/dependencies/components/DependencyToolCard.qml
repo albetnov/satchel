@@ -202,17 +202,14 @@ ColumnLayout {
             wrapMode: Text.WordWrap
         }
         Label {
-            text: card.downloadTotal > 0
-                  ? card.formatBytes(card.downloadReceived) + " of " + card.formatBytes(card.downloadTotal)
-                  : card.formatBytes(card.downloadReceived) + " received · total size unknown"
+            text: card.downloadTotal > 0 ? card.formatBytes(card.downloadReceived) + " of " + card.formatBytes(card.downloadTotal) : card.formatBytes(card.downloadReceived) + " received · total size unknown"
             color: theme.muted
             font.pixelSize: 11
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
         }
         Label {
-            text: (card.bytesPerSecond > 0 ? card.formatBytes(card.bytesPerSecond) + "/s" : "Waiting for data")
-                  + " · elapsed " + card.formatDuration(card.elapsedSeconds)
+            text: (card.bytesPerSecond > 0 ? card.formatBytes(card.bytesPerSecond) + "/s" : "Waiting for data") + " · elapsed " + card.formatDuration(card.elapsedSeconds)
             color: theme.muted
             font.pixelSize: 11
             Layout.fillWidth: true

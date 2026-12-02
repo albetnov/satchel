@@ -40,8 +40,7 @@ Item {
         if (index === 0 && scan.optiscaler) {
             if ((scan.optiscalerEvidence || []).indexOf("winmm.dll (legacy OptiScaler loader)") >= 0)
                 return "Legacy install detected";
-            if ((scan.optiscalerEvidence || []).indexOf("OptiScaler.asi") >= 0 &&
-                (scan.optiscalerEvidence || []).indexOf("plugins/OptiPatcher.asi") < 0)
+            if ((scan.optiscalerEvidence || []).indexOf("OptiScaler.asi") >= 0 && (scan.optiscalerEvidence || []).indexOf("plugins/OptiPatcher.asi") < 0)
                 return "OptiPatcher missing";
             if (dependencyInstaller.checkingOptiScalerUpdate)
                 return "Checking updates";

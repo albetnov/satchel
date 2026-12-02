@@ -1,6 +1,7 @@
 #include "NexusModsController.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -354,6 +355,42 @@ void NexusModsController::downloadFileVersion(const QVariantMap& version) {
     requestDownloadLink();
 }
 
+bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
+    if (!m_downloadActive || !m_waitingForNxm)
+        return false;
+
+    const QUrl url(rawUrl);
+    const QStringList path = url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QUrlQuery query(url);
+    bool expiresOk = false;
+    const qint64 expires = query.queryItemValue(QStringLiteral("expires")).toLongLong(&expiresOk);
+    const QString expectedFileId = m_downloadMetadata.value("fileId").toString();
+    if (url.scheme() != QStringLiteral("nxm") || url.host() != QLatin1String(kGameDomain) ||
+        path.size() != 4 || path.at(0) != QStringLiteral("mods") ||
+        path.at(1) != m_detailGameScopedId || path.at(2) != QStringLiteral("files") ||
+        path.at(3) != expectedFileId) {
+        setDownloadError(
+            QStringLiteral("This Nexus download link does not match the selected RDR2 mod file."));
+        return false;
+    }
+
+    const QString key = query.queryItemValue(QStringLiteral("key"));
+    if (key.isEmpty() || !expiresOk || expires <= QDateTime::currentSecsSinceEpoch()) {
+        setDownloadError(QStringLiteral(
+            "This Nexus authorization link is missing or expired. Start the download again."));
+        return false;
+    }
+
+    m_waitingForNxm = false;
+    m_downloadRetryCount = 0;
+    m_downloadError.clear();
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    emit downloadStateChanged();
+    requestDownloadLink(key, QString::number(expires));
+    return true;
+}
+
 void NexusModsController::cancelDownload() {
     if (!m_downloadActive)
         return;
@@ -373,17 +410,28 @@ void NexusModsController::cancelDownload() {
         m_downloadFile.reset();
     }
     m_downloadActive = false;
+    m_waitingForNxm = false;
     m_downloadPath.clear();
     m_downloadReceived = 0;
     m_downloadTotal = 0;
     emit downloadStateChanged();
 }
 
-void NexusModsController::requestDownloadLink() {
+void NexusModsController::requestDownloadLink(const QString& key, const QString& expires) {
     const QString versionId = m_downloadMetadata.value("versionId").toString();
     const QString path = QStringLiteral("/games/%1/mod-file-versions/%2/download-link")
                              .arg(QLatin1String(kGameDomain), versionId);
-    QNetworkRequest request = apiRequest(path, m_apiKey.toUtf8());
+    QString requestPath = path;
+    if (!key.isEmpty() && !expires.isEmpty()) {
+        QUrl url(QStringLiteral("https://api.nexusmods.com/v3%1").arg(path));
+        QUrlQuery query;
+        query.addQueryItem(QStringLiteral("key"), key);
+        query.addQueryItem(QStringLiteral("expires"), expires);
+        url.setQuery(query);
+        requestPath = url.toString(QUrl::FullyEncoded)
+                          .mid(QStringLiteral("https://api.nexusmods.com/v3").size());
+    }
+    QNetworkRequest request = apiRequest(requestPath, m_apiKey.toUtf8());
     request.setRawHeader("Application-Name", "Satchel");
     request.setRawHeader("Application-Version", QCoreApplication::applicationVersion().toUtf8());
     QNetworkReply* reply = m_network.get(request);
@@ -405,6 +453,22 @@ void NexusModsController::finishDownloadLinkRequest(QNetworkReply* reply, int do
 
     if (networkError != QNetworkReply::NoError || statusCode >= 400) {
         QString message = displayError(statusCode, networkMessage, true);
+        if (statusCode == 403 && m_downloadRetryCount == 0) {
+            ++m_downloadRetryCount;
+            QUrl page(m_selectedPageUrl);
+            QUrlQuery query(page);
+            query.addQueryItem(QStringLiteral("tab"), QStringLiteral("files"));
+            query.addQueryItem(QStringLiteral("file_id"),
+                               m_downloadMetadata.value("fileId").toString());
+            page.setQuery(query);
+            m_waitingForNxm = true;
+            m_downloadError = QStringLiteral(
+                "Nexus needs website authorization for this download. In the opened file page, "
+                "click Mod Manager Download to continue in Satchel.");
+            QDesktopServices::openUrl(page);
+            emit downloadStateChanged();
+            return;
+        }
         if (statusCode == 400 || statusCode == 403 || statusCode == 410) {
             message = QStringLiteral(
                 "Nexus refused this in-app download. The file may need authorization through the "
@@ -554,6 +618,7 @@ void NexusModsController::setDownloadError(const QString& message) {
         m_downloadFile.reset();
     }
     m_downloadActive = false;
+    m_waitingForNxm = false;
     m_downloadError = message;
     m_downloadPath.clear();
     emit downloadStateChanged();

@@ -94,6 +94,8 @@ set(APP_CPP_SOURCES
     src/app/mods/ModFileController.h
     src/app/nexus/NexusModsController.cpp
     src/app/nexus/NexusModsController.h
+    src/app/saves/SaveManagerController.cpp
+    src/app/saves/SaveManagerController.h
 )
 qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
 target_compile_definitions(rdr2-mod-manager PRIVATE SATCHEL_VERSION="${PROJECT_VERSION}")
@@ -144,6 +146,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/discovery/components/DiscoveryModDetail.qml
         src/app/pages/ConflictScannerPage.qml
         src/app/pages/ExceptionReporterPage.qml
+        src/app/pages/SaveManagerPage.qml
         src/app/pages/diagnostics/components/ExceptionFindingDetail.qml
         src/app/pages/conflicts/components/ConflictFindingRow.qml
         src/app/pages/conflicts/components/ConflictFindingDetail.qml
