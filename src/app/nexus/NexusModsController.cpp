@@ -210,6 +210,27 @@ void NexusModsController::loadTrending() {
     sendTrendingRequest();
 }
 
+void NexusModsController::loadBrowse(const QString& sortField) {
+    static const QStringList supportedSorts{QStringLiteral("new"), QStringLiteral("updated"),
+                                            QStringLiteral("endorsements")};
+    if (!supportedSorts.contains(sortField))
+        return;
+    if (m_loading && m_reply)
+        m_reply->abort();
+    ++m_requestId;
+    m_query.clear();
+    m_sortField = sortField;
+    m_nextCursor.clear();
+    m_totalCount = 0;
+    m_showingTrending = false;
+    m_error.clear();
+    m_mods.clear();
+    m_loading = true;
+    emit modsChanged();
+    emit stateChanged();
+    sendSearchRequest(false);
+}
+
 void NexusModsController::search(const QString& query, const QVariant& sortField) {
     const QString cleanQuery = query.trimmed();
     if (cleanQuery.isEmpty()) {
@@ -1181,10 +1202,11 @@ void NexusModsController::sendSearchRequest(bool append) {
     QJsonObject pagination{{"type", "cursor"}, {"page_size", 20}};
     if (append)
         pagination.insert("cursor", m_nextCursor);
-    QJsonObject body{{"query", m_query},
-                     {"filters", filters},
+    QJsonObject body{{"filters", filters},
                      {"sort", QJsonObject{{"field", m_sortField}, {"direction", "desc"}}},
                      {"pagination", pagination}};
+    if (!m_query.isEmpty())
+        body.insert("query", m_query);
     QNetworkRequest request = apiRequest(QStringLiteral("/mods/search"));
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("Satchel/%1 (RDR2 mod manager)")

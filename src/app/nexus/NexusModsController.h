@@ -58,6 +58,7 @@ class NexusModsController final : public QObject {
     QVariantMap downloadMetadata() const;
 
     Q_INVOKABLE void loadTrending();
+    Q_INVOKABLE void loadBrowse(const QString& sortField);
     Q_INVOKABLE void search(const QString& query, const QVariant& sortField);
     Q_INVOKABLE void loadMore();
     Q_INVOKABLE bool openModPage(int index) const;

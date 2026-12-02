@@ -9,6 +9,7 @@ Item {
 
     required property var controller
     property string searchText: ""
+    property string browseMode: "trending"
     property int sortIndex: 0
     property real savedResultsContentY: 0
     readonly property var sortOptions: [
@@ -35,7 +36,24 @@ Item {
     signal nexusArchiveFallbackRequested(var sourceMetadata)
 
     function runSearch() {
+        browseMode = "search";
         controller.search(searchText, sortOptions[sortIndex].field);
+    }
+
+    function runBrowse(mode, sortField) {
+        browseMode = mode;
+        searchText = "";
+        searchField.clear();
+        controller.loadBrowse(sortField);
+    }
+
+    function retryCurrent() {
+        if (browseMode === "trending")
+            controller.loadTrending();
+        else if (browseMode === "search")
+            runSearch();
+        else
+            controller.loadBrowse(browseMode === "new" ? "new" : browseMode === "updated" ? "updated" : "endorsements");
     }
 
     function openModDetails(index) {
@@ -140,6 +158,7 @@ Item {
                         leftPadding: 12
                         rightPadding: 12
                         onClicked: {
+                            page.browseMode = "trending";
                             page.searchText = "";
                             searchField.clear();
                             page.controller.loadTrending();
@@ -147,8 +166,55 @@ Item {
                     }
 
                     ActionButton {
+                        text: "New"
+                        primary: page.browseMode === "new"
+                        implicitHeight: 30
+                        leftPadding: 12
+                        rightPadding: 12
+                        onClicked: page.runBrowse("new", "new")
+                    }
+
+                    ActionButton {
+                        text: "Updated"
+                        primary: page.browseMode === "updated"
+                        implicitHeight: 30
+                        leftPadding: 12
+                        rightPadding: 12
+                        onClicked: page.runBrowse("updated", "updated")
+                    }
+
+                    ActionButton {
+                        text: "Popular"
+                        primary: page.browseMode === "popular"
+                        implicitHeight: 30
+                        leftPadding: 12
+                        rightPadding: 12
+                        Accessible.description: "Sorted by Nexus endorsement count."
+                        onClicked: page.runBrowse("popular", "endorsements")
+                    }
+
+                    ActionButton {
+                        text: "Surprise"
+                        enabled: false
+                        implicitHeight: 30
+                        leftPadding: 12
+                        rightPadding: 12
+                        Accessible.description: "Nexus API does not provide random mod discovery."
+                    }
+
+                    Text {
+                        visible: page.browseMode !== "search" && page.searchText.trim().length === 0
+                        text: "Random feed unavailable"
+                        color: theme.muted
+                        font.pixelSize: 10
+                        verticalAlignment: Text.AlignVCenter
+                        Accessible.ignored: true
+                    }
+
+                    ActionButton {
                         text: "Search results"
-                        primary: !page.controller.showingTrending
+                        visible: page.browseMode === "search" || page.searchText.trim().length > 0
+                        primary: page.browseMode === "search"
                         implicitHeight: 30
                         leftPadding: 12
                         rightPadding: 12
@@ -170,7 +236,7 @@ Item {
                     ActionButton {
                         id: sortButton
 
-                        visible: !page.controller.showingTrending
+                        visible: page.browseMode === "search"
                         text: page.sortOptions[page.sortIndex].label
                         implicitHeight: 30
                         leftPadding: 11
@@ -396,7 +462,7 @@ Item {
                             Layout.fillWidth: true
                             visible: !page.controller.loading && !page.controller.error
                             horizontalAlignment: Text.AlignHCenter
-                            text: page.controller.showingTrending ? "No trending mods to show" : "No matching mods"
+                            text: page.controller.showingTrending ? "No trending mods to show" : page.browseMode === "search" ? "No matching mods" : "No " + page.browseMode + " mods to show"
                             font.pixelSize: 22
                         }
 
@@ -404,7 +470,7 @@ Item {
                             Layout.fillWidth: true
                             visible: !page.controller.loading && !page.controller.error
                             horizontalAlignment: Text.AlignHCenter
-                            text: page.controller.showingTrending ? "Search by name above to explore published RDR 2 mods." : "Try a shorter or different name."
+                            text: page.controller.showingTrending ? "Search by name above to explore published RDR 2 mods." : page.browseMode === "search" ? "Try a shorter or different name." : "Search by name above or choose another browse mode."
                             color: theme.muted
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
@@ -424,7 +490,7 @@ Item {
                             Layout.alignment: Qt.AlignHCenter
                             visible: !page.controller.loading && !!page.controller.error
                             text: "Retry"
-                            onClicked: page.controller.showingTrending ? page.controller.loadTrending() : page.runSearch()
+                            onClicked: page.retryCurrent()
                         }
                     }
 
@@ -453,7 +519,7 @@ Item {
                                 text: "Retry"
                                 quiet: true
                                 implicitHeight: 30
-                                onClicked: page.controller.showingTrending ? page.controller.loadTrending() : page.runSearch()
+                                onClicked: page.retryCurrent()
                             }
                         }
                     }
