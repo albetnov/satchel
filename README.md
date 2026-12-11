@@ -48,7 +48,8 @@ Existing destination files are backed up before replacement.
 
 From **Discovery**, open a listing and choose a supported file version to stage
 it for the same package review. In-app downloads require a Nexus Mods API key:
-set `NEXUS_MODS_API_KEY` in Satchel's environment or in a project `.env` file.
+set `NEXUS_MODS_API_KEY` in Satchel's environment, in a project `.env` file, or
+in a `.env` file in Satchel's user configuration folder.
 Without a key, open the file page on Nexus, download the archive in your browser,
 then choose it from the Discovery detail view. Packages remain subject to the
 same file review, destination selection, and backup behavior as local imports.
@@ -112,6 +113,19 @@ build, restore the development executable with
 `cmake --build --preset dev --target rdr2-mod-manager --clean-first` before
 using development tasks that launch it.
 
+To build a local Linux AppImage instead:
+
+```sh
+mise run build:appimage
+```
+
+This requires ImageMagick (`convert`) for the icon. On first use it downloads
+pinned linuxdeploy tools into `build/appimage-tools/` and verifies them
+against the same checksums as the release workflow, then writes
+`satchel-x86_64.AppImage` to the repository root. A local AppImage
+bundles your host Qt and system libraries; distribution releases are built
+by GitHub Actions on Ubuntu 24.04 (see Releases below).
+
 ## Common tasks
 
 | Command | Purpose |
@@ -119,6 +133,7 @@ using development tasks that launch it.
 | `mise run run` | Build and launch Satchel. |
 | `mise run build` | Build the desktop app. |
 | `mise run build:release` | Build an optimized release executable. |
+| `mise run build:appimage` | Build a local Linux AppImage at the repository root. |
 | `mise run check` | Build, run linters and behavior checks, and check formatting. |
 | `mise run test:asan` | Run backend tests with AddressSanitizer (GCC or Clang). |
 | `mise run format` | Format C++ and QML sources. |
@@ -129,7 +144,7 @@ Run `mise tasks` to see all available development commands.
 
 GitHub Actions runs the backend tests with AddressSanitizer on branch pushes,
 pull requests, and tag pushes. A passing tag push also builds and publishes a
-Linux x86-64 AppImage named `rdr2-mod-manager-<tag>-x86_64.AppImage`. Release notes list
+Linux x86-64 AppImage named `satchel-<tag>-x86_64.AppImage`. Release notes list
 commits since the nearest preceding reachable tag, or all commits for the first
 tag. GitHub usernames are included when GitHub can associate an author with an
 account; otherwise the commit author name is shown.
