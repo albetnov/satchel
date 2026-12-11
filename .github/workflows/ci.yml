@@ -59,7 +59,7 @@ jobs:
           curl -fL --retry 3 -o build/appimage-tools/linuxdeploy-plugin-qt-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
           curl -fL --retry 3 -o build/appimage-tools/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
           curl -fL --retry 3 -o appimage-runtime-source.tar.gz https://github.com/AppImage/type2-runtime/archive/fedfad51acc2860b2916a1eef32ba4a500ff31ef.tar.gz
-          echo 'df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5  build/appimage-tools/linuxdeploy-x86_64.AppImage' | sha256sum -c -
+          echo '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  build/appimage-tools/linuxdeploy-x86_64.AppImage' | sha256sum -c -
           echo 'cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617  build/appimage-tools/linuxdeploy-plugin-qt-x86_64.AppImage' | sha256sum -c -
           echo '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  build/appimage-tools/runtime-x86_64' | sha256sum -c -
           echo 'e27ea3c837e9c660e1a9a2993b673ae93bbb53077330efba8654031e302d4e8e  appimage-runtime-source.tar.gz' | sha256sum -c -
@@ -68,13 +68,13 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          asset="rdr2-mod-manager-${RELEASE_TAG//\//-}-x86_64.AppImage"
+          asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           LINUXDEPLOY="$PWD/build/appimage-tools/linuxdeploy-x86_64.AppImage" LDAI_RUNTIME_FILE="$PWD/build/appimage-tools/runtime-x86_64" APPIMAGE_RUNTIME_SOURCE="$PWD/appimage-runtime-source.tar.gz" QMAKE="$(command -v qmake)" bash packaging/linux/build-appimage.sh "$PWD/$asset"
       - name: Smoke test AppImage
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          asset="rdr2-mod-manager-${RELEASE_TAG//\//-}-x86_64.AppImage"
+          asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QML2_IMPORT_PATH -u QML_IMPORT_PATH APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "./$asset" --capture "$RUNNER_TEMP/satchel-capture"
           test -n "$(find "$RUNNER_TEMP/satchel-capture" -name '*.png' -print -quit)"
       - name: Download corresponding Qt source
@@ -86,6 +86,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          asset="rdr2-mod-manager-${RELEASE_TAG//\//-}-x86_64.AppImage"
+          asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           python3 .github/scripts/release-notes.py > release-notes.md
-          gh release create "$RELEASE_TAG" "$asset" qt-everywhere-src-6.8.3.tar.xz appimage-runtime-source.tar.gz --verify-tag --title "rdr2-mod-manager-$RELEASE_TAG" --notes-file release-notes.md
+          gh release create "$RELEASE_TAG" "$asset" qt-everywhere-src-6.8.3.tar.xz appimage-runtime-source.tar.gz --verify-tag --title "satchel-$RELEASE_TAG" --notes-file release-notes.md
