@@ -45,3 +45,31 @@ bool AppSettings::saveGamePath(const QString& path, QString* error) const {
     }
     return true;
 }
+
+QString AppSettings::nexusApiKey() const {
+    QSettings settings(m_filePath, QSettings::IniFormat);
+    return settings.value(QStringLiteral("Nexus/apiKey")).toString().trimmed();
+}
+
+bool AppSettings::saveNexusApiKey(const QString& key, QString* error) const {
+    const QString trimmed = key.trimmed();
+    QSettings settings(m_filePath, QSettings::IniFormat);
+    if (trimmed.isEmpty())
+        settings.remove(QStringLiteral("Nexus/apiKey"));
+    else
+        settings.setValue(QStringLiteral("Nexus/apiKey"), trimmed);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        if (error)
+            *error =
+                QStringLiteral("Satchel could not write its settings file: %1").arg(m_filePath);
+        return false;
+    }
+    return true;
+}
+
+void AppSettings::clearNexusApiKey() const {
+    QSettings settings(m_filePath, QSettings::IniFormat);
+    settings.remove(QStringLiteral("Nexus/apiKey"));
+    settings.sync();
+}

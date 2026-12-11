@@ -1,9 +1,10 @@
 #include "NexusModsController.h"
 
+#include "../game/AppSettings.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,7 +12,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
@@ -28,61 +28,6 @@ QString authorName(const QJsonValue& value) {
 
 QString categoryName(const QJsonValue& value) {
     return value.isObject() ? value.toObject().value("name").toString() : value.toString();
-}
-
-QString readDotEnvApiKey(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-
-    while (!file.atEnd()) {
-        QString line = QString::fromUtf8(file.readLine()).trimmed();
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
-            continue;
-        if (line.startsWith(QStringLiteral("export ")))
-            line.remove(0, 7);
-
-        const qsizetype separator = line.indexOf(QLatin1Char('='));
-        if (separator < 0 ||
-            line.first(separator).trimmed() != QStringLiteral("NEXUS_MODS_API_KEY"))
-            continue;
-
-        QString value = line.sliced(separator + 1).trimmed();
-        if (value.size() >= 2 &&
-            ((value.startsWith(QLatin1Char('"')) && value.endsWith(QLatin1Char('"'))) ||
-             (value.startsWith(QLatin1Char('\'')) && value.endsWith(QLatin1Char('\''))))) {
-            value = value.sliced(1, value.size() - 2);
-        } else {
-            for (qsizetype index = 1; index < value.size(); ++index) {
-                if (value.at(index) == QLatin1Char('#') && value.at(index - 1).isSpace()) {
-                    value.truncate(index);
-                    value = value.trimmed();
-                    break;
-                }
-            }
-        }
-        if (!value.isEmpty())
-            return value;
-    }
-    return {};
-}
-
-QString nexusApiKey() {
-    QString environmentKey = qEnvironmentVariable("NEXUS_MODS_API_KEY").trimmed();
-    if (!environmentKey.isEmpty())
-        return environmentKey;
-
-    const QStringList envFiles{
-        QDir::current().filePath(QStringLiteral(".env")),
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
-            .filePath(QStringLiteral(".env")),
-        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QStringLiteral("../.env"))};
-    for (const QString& path : envFiles) {
-        const QString key = readDotEnvApiKey(path);
-        if (!key.isEmpty())
-            return key;
-    }
-    return {};
 }
 
 QString safeNexusPage(const QString& rawUrl) {
@@ -112,8 +57,8 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
         return QStringLiteral("Nexus Mods is rate limiting requests. Wait a moment, then retry.");
     if (statusCode == 401)
         return apiKeyWasSent
-                   ? QStringLiteral(
-                         "Nexus rejected NEXUS_MODS_API_KEY. Check the key and restart Satchel.")
+                   ? QStringLiteral("Nexus rejected the saved API key. Re-enter your Personal "
+                                    "API Key at the top of Discovery.")
                    : QStringLiteral("Nexus rejected the request. Retry in a moment.");
     if (statusCode == 451)
         return QStringLiteral("Nexus requires age verification to show this mod.");
@@ -130,8 +75,9 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
 
 } // namespace
 
-NexusModsController::NexusModsController(QObject* parent)
-    : QObject(parent), m_apiKey(nexusApiKey()) {}
+NexusModsController::NexusModsController(QString settingsFilePath, QObject* parent)
+    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)),
+      m_apiKey(AppSettings(m_settingsFilePath).nexusApiKey()) {}
 
 QVariantList NexusModsController::mods() const { return m_mods; }
 bool NexusModsController::loading() const { return m_loading; }
@@ -143,6 +89,83 @@ bool NexusModsController::detailActive() const { return m_detailActive; }
 bool NexusModsController::detailLoading() const { return m_detailLoading; }
 bool NexusModsController::filesLoading() const { return m_filesLoading; }
 bool NexusModsController::fileApiKeyAvailable() const { return !m_apiKey.isEmpty(); }
+bool NexusModsController::apiKeyValidating() const { return m_apiKeyValidating; }
+QString NexusModsController::apiKeyError() const { return m_apiKeyError; }
+
+void NexusModsController::saveApiKey(const QString& key) {
+    const QString candidate = key.trimmed();
+    if (m_apiKeyValidating)
+        return;
+    if (candidate.isEmpty()) {
+        m_apiKeyError = QStringLiteral("Enter your Nexus API key, then choose Save and check.");
+        emit apiKeyStateChanged();
+        return;
+    }
+
+    m_pendingApiKey = candidate;
+    m_apiKeyValidating = true;
+    m_apiKeyError.clear();
+    emit apiKeyStateChanged();
+
+    QNetworkRequest request(
+        QUrl(QStringLiteral("https://api.nexusmods.com/v1/users/validate.json")));
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Satchel/%1 (RDR2 mod manager)")
+                          .arg(QCoreApplication::applicationVersion()));
+    request.setRawHeader("Accept", "application/json");
+    request.setRawHeader("apikey", candidate.toUtf8());
+    request.setTransferTimeout(20000);
+    QNetworkReply* reply = m_network.get(request);
+    m_apiKeyValidationReply = reply;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply] { finishApiKeyValidation(reply); });
+}
+
+void NexusModsController::clearApiKey() {
+    if (m_apiKeyValidationReply)
+        m_apiKeyValidationReply->abort();
+    m_apiKeyValidating = false;
+    m_pendingApiKey.clear();
+    AppSettings(m_settingsFilePath).clearNexusApiKey();
+    m_apiKey.clear();
+    m_apiKeyError.clear();
+    emit apiKeyStateChanged();
+}
+
+void NexusModsController::finishApiKeyValidation(QNetworkReply* reply) {
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto networkError = reply->error();
+    reply->deleteLater();
+    m_apiKeyValidationReply = nullptr;
+    m_apiKeyValidating = false;
+
+    if (networkError == QNetworkReply::OperationCanceledError) {
+        m_pendingApiKey.clear();
+        emit apiKeyStateChanged();
+        return;
+    }
+    if (networkError == QNetworkReply::NoError && statusCode >= 200 && statusCode < 300) {
+        QString error;
+        if (AppSettings(m_settingsFilePath).saveNexusApiKey(m_pendingApiKey, &error)) {
+            m_apiKey = m_pendingApiKey;
+            m_apiKeyError.clear();
+        } else {
+            m_apiKeyError = error;
+        }
+    } else if (statusCode == 401) {
+        m_apiKeyError =
+            QStringLiteral("Nexus rejected this key. Copy your Personal API Key from Nexus "
+                           "and try again.");
+    } else if (statusCode == 429) {
+        m_apiKeyError =
+            QStringLiteral("Nexus Mods is rate limiting requests. Wait a moment, then try again.");
+    } else {
+        m_apiKeyError = QStringLiteral("Satchel could not reach Nexus to check this key. Check "
+                                       "your connection and try again.");
+    }
+    m_pendingApiKey.clear();
+    emit apiKeyStateChanged();
+}
 QString NexusModsController::detailError() const { return m_detailError; }
 QString NexusModsController::filesError() const { return m_filesError; }
 QVariantMap NexusModsController::detail() const { return m_detail; }
@@ -372,8 +395,8 @@ void NexusModsController::toggleFileVersions(int index) {
         if (m_apiKey.isEmpty()) {
             group.insert(
                 "versionsError",
-                QStringLiteral("File versions require NEXUS_MODS_API_KEY in the app environment "
-                               "or project .env."));
+                QStringLiteral("File versions need a Nexus API key. Add yours at the top of "
+                               "Discovery."));
             m_fileGroups[index] = group;
             emit detailStateChanged();
             return;
@@ -438,9 +461,8 @@ void NexusModsController::finishModDetailRequest(QNetworkReply* reply, int detai
         m_expandFileGroupsForUpdateCheck = false;
         m_filesLoading = false;
         m_filesError =
-            QStringLiteral("Nexus requires NEXUS_MODS_API_KEY in the app environment or project "
-                           ".env to load file and version details. Public browsing and mod "
-                           "descriptions remain available.");
+            QStringLiteral("File and version details need a Nexus API key. Add yours at the top "
+                           "of Discovery; public browsing and mod descriptions remain available.");
         emit detailStateChanged();
         return;
     }

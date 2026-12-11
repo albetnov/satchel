@@ -89,6 +89,27 @@ class AppSettingsTests final : public QObject {
         QCOMPARE(path, expectedPath());
         QCOMPARE(AppSettings(path).gamePath(), QStringLiteral("/legacy/game"));
     }
+
+    void nexusApiKeyRoundTripsAndClears() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = QDir(root.path()).filePath(QStringLiteral("satchel.ini"));
+
+        AppSettings settings(path);
+        QVERIFY(settings.nexusApiKey().isEmpty());
+
+        QString error;
+        QVERIFY(settings.saveNexusApiKey(QStringLiteral("  secret-key  "), &error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(AppSettings(path).nexusApiKey(), QStringLiteral("secret-key"));
+
+        settings.clearNexusApiKey();
+        QVERIFY(AppSettings(path).nexusApiKey().isEmpty());
+
+        QVERIFY(settings.saveNexusApiKey(QStringLiteral("another-key"), &error));
+        QVERIFY(settings.saveNexusApiKey(QString{}, &error));
+        QVERIFY(AppSettings(path).nexusApiKey().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(AppSettingsTests)

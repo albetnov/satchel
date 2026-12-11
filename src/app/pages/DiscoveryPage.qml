@@ -123,6 +123,13 @@ Item {
                     }
                 }
 
+                NexusApiKeyBanner {
+                    id: apiKeyBanner
+
+                    controller: page.controller
+                    Layout.fillWidth: true
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -541,6 +548,10 @@ Item {
                 return page.message(text);
             }
             onFallbackImportRequested: sourceMetadata => page.nexusArchiveFallbackRequested(sourceMetadata)
+            onAddApiKeyRequested: {
+                page.controller.closeModDetails();
+                Qt.callLater(() => apiKeyBanner.focusKeyField());
+            }
         }
 
         Connections {

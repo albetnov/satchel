@@ -25,7 +25,9 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(bool detailActive READ detailActive NOTIFY detailStateChanged)
     Q_PROPERTY(bool detailLoading READ detailLoading NOTIFY detailStateChanged)
     Q_PROPERTY(bool filesLoading READ filesLoading NOTIFY detailStateChanged)
-    Q_PROPERTY(bool fileApiKeyAvailable READ fileApiKeyAvailable CONSTANT)
+    Q_PROPERTY(bool fileApiKeyAvailable READ fileApiKeyAvailable NOTIFY apiKeyStateChanged)
+    Q_PROPERTY(bool apiKeyValidating READ apiKeyValidating NOTIFY apiKeyStateChanged)
+    Q_PROPERTY(QString apiKeyError READ apiKeyError NOTIFY apiKeyStateChanged)
     Q_PROPERTY(QString detailError READ detailError NOTIFY detailStateChanged)
     Q_PROPERTY(QString filesError READ filesError NOTIFY detailStateChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailStateChanged)
@@ -36,7 +38,7 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(QVariantMap downloadMetadata READ downloadMetadata NOTIFY downloadStateChanged)
 
   public:
-    explicit NexusModsController(QObject* parent = nullptr);
+    explicit NexusModsController(QString settingsFilePath, QObject* parent = nullptr);
 
     QVariantList mods() const;
     bool loading() const;
@@ -48,6 +50,8 @@ class NexusModsController final : public QObject {
     bool detailLoading() const;
     bool filesLoading() const;
     bool fileApiKeyAvailable() const;
+    bool apiKeyValidating() const;
+    QString apiKeyError() const;
     QString detailError() const;
     QString filesError() const;
     QVariantMap detail() const;
@@ -70,6 +74,8 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE void toggleFileVersions(int index);
     Q_INVOKABLE void downloadFileVersion(const QVariantMap& version);
     Q_INVOKABLE bool handleNxmUrl(const QString& rawUrl);
+    Q_INVOKABLE void saveApiKey(const QString& key);
+    Q_INVOKABLE void clearApiKey();
     Q_INVOKABLE void cancelDownload();
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
@@ -84,6 +90,7 @@ class NexusModsController final : public QObject {
     void downloadStateChanged();
     void nxmLinkHandled(const QString& message);
     void packageReady(const QString& stagedPath, const QVariantMap& metadata);
+    void apiKeyStateChanged();
 
   private:
     void sendTrendingRequest();
@@ -109,9 +116,15 @@ class NexusModsController final : public QObject {
     void finishArchiveDownload(QNetworkReply* reply, int downloadRequestId);
     void setDownloadError(const QString& message);
     void writeDownloadData();
+    void finishApiKeyValidation(QNetworkReply* reply);
 
     QNetworkAccessManager m_network;
+    QString m_settingsFilePath;
     QString m_apiKey;
+    QString m_pendingApiKey;
+    QString m_apiKeyError;
+    bool m_apiKeyValidating = false;
+    QPointer<QNetworkReply> m_apiKeyValidationReply;
     QPointer<QNetworkReply> m_reply;
     QPointer<QNetworkReply> m_modDetailReply;
     QPointer<QNetworkReply> m_fileGroupsReply;

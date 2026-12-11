@@ -37,8 +37,8 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
         return QStringLiteral("Nexus Mods is rate limiting requests. Wait a moment, then retry.");
     if (statusCode == 401)
         return apiKeyWasSent
-                   ? QStringLiteral(
-                         "Nexus rejected NEXUS_MODS_API_KEY. Check the key and restart Satchel.")
+                   ? QStringLiteral("Nexus rejected the saved API key. Re-enter your Personal "
+                                    "API Key at the top of Discovery.")
                    : QStringLiteral("Nexus rejected the request. Retry in a moment.");
     if (statusCode == 451)
         return QStringLiteral("Nexus requires age verification to show this mod.");
@@ -73,8 +73,8 @@ void NexusModsController::downloadFileVersion(const QVariantMap& version) {
     if (m_downloadActive)
         return;
     if (m_apiKey.isEmpty()) {
-        setDownloadError(QStringLiteral(
-            "Set NEXUS_MODS_API_KEY in the app environment or project .env before downloading."));
+        setDownloadError(
+            QStringLiteral("Add your Nexus API key at the top of Discovery before downloading."));
         return;
     }
     if (!m_detailActive || !m_downloadStaging.isValid()) {

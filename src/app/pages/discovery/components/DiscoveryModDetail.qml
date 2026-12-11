@@ -27,6 +27,7 @@ Item {
     signal back
     signal message(string text)
     signal fallbackImportRequested(var sourceMetadata)
+    signal addApiKeyRequested
 
     function isCurrentNexusVersion(version) {
         return !!root.linkedInstalledMod.key && String((root.linkedInstalledMod.nexus || {}).versionId || "") === String(version.gameScopedId || "");
@@ -456,6 +457,12 @@ Item {
                         visible: root.controller.filesError.length > 0 && root.controller.fileApiKeyAvailable
                         text: "Retry file list"
                         onClicked: root.controller.retryModDetails()
+                    }
+
+                    ActionButton {
+                        visible: root.controller.filesError.length > 0 && !root.controller.fileApiKeyAvailable
+                        text: "Add API key"
+                        onClicked: root.addApiKeyRequested()
                     }
 
                     Text {

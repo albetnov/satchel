@@ -169,7 +169,7 @@ int main(int argc, char* argv[]) {
     gameLaunchController.setSettingsFilePath(gameSetup.settingsFilePath());
     ModFileController modFileController;
     BrowseController browseController;
-    NexusModsController nexusModsController;
+    NexusModsController nexusModsController(gameSetup.settingsFilePath());
     SaveManagerController saveManagerController(gameSetup.settingsFilePath());
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;

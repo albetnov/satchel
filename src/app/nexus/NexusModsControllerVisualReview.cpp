@@ -15,6 +15,8 @@ QString plainDescription(const QString& rawDescription) {
 } // namespace
 
 void NexusModsController::showVisualReviewSample() {
+    m_apiKey.clear();
+    m_apiKeyError.clear();
     m_mods = {
         QVariantMap{
             {"name", "Sample: Frontier Horses"},
@@ -77,6 +79,7 @@ void NexusModsController::showVisualReviewSample() {
         m_reply->abort();
     emit modsChanged();
     emit stateChanged();
+    emit apiKeyStateChanged();
 }
 
 void NexusModsController::showVisualReviewSearchSample() {
@@ -140,6 +143,9 @@ void NexusModsController::showVisualReviewErrorSample() {
 }
 
 void NexusModsController::showVisualReviewDetailSample() {
+    m_apiKey = QStringLiteral("visual-review-sample-key");
+    m_apiKeyError.clear();
+    emit apiKeyStateChanged();
     ++m_detailRequestId;
     cancelDetailRequests();
     m_detailActive = true;
