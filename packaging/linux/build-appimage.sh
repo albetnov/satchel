@@ -27,45 +27,94 @@ fi
 
 # linuxdeploy's Qt plugin aborts when a Qt plugin (distro Qt ships extra
 # plugins with optional dependencies) needs a library that is not installed.
-# Only in that case, point QMAKE at a wrapper reporting a symlink tree of the
-# plugin directory without the plugins whose dependencies do not resolve.
+# It also deploys every KDE image-format plugin (with large codec libraries
+# such as HEIF/AVIF/JPEG XL support that Satchel does not need) and all Qt
+# translations (Satchel installs no translator). Point QMAKE at a wrapper
+# reporting a plugin tree without the excluded plugins and an empty
+# translations directory.
 real_qmake=${QMAKE:-$(command -v qmake6 || command -v qmake || true)}
 [[ -n "$real_qmake" ]] || { echo "Set QMAKE to the Qt 6 qmake executable." >&2; exit 1; }
-export QMAKE="$real_qmake"
 real_plugins=$("$real_qmake" -query QT_INSTALL_PLUGINS)
-broken_plugins=()
+excluded_plugins=()
 while IFS= read -r plugin; do
     if ldd "$plugin" 2>/dev/null | grep -q "not found"; then
-        broken_plugins+=("${plugin#$real_plugins/}")
+        excluded_plugins+=("${plugin#$real_plugins/}")
     fi
 done < <(find "$real_plugins" -name '*.so')
-if ((${#broken_plugins[@]})); then
-    echo "Excluding Qt plugins with unresolved dependencies:" >&2
-    printf '  %s\n' "${broken_plugins[@]}" >&2
+if [[ -d "$real_plugins/imageformats" ]]; then
+    while IFS= read -r plugin; do
+        excluded_plugins+=("${plugin#$real_plugins/}")
+    done < <(find "$real_plugins/imageformats" -maxdepth 1 -name 'kimg_*.so')
+fi
+filtered_plugins="$real_plugins"
+real_qml=$("$real_qmake" -query QT_INSTALL_QML)
+filtered_qml="$real_qml"
+if ((${#excluded_plugins[@]})); then
+    echo "Excluding Qt plugins:" >&2
+    printf '  %s\n' "${excluded_plugins[@]}" | sort -u >&2
     filtered_plugins="$root/build/appimage/qt-plugins"
     cmake -E rm -rf "$filtered_plugins"
     mkdir -p "$filtered_plugins"
     cp -rs "$real_plugins"/. "$filtered_plugins"/
-    for plugin in "${broken_plugins[@]}"; do
+    for plugin in "${excluded_plugins[@]}"; do
         rm -f "$filtered_plugins/$plugin"
     done
-    qmake_wrapper="$root/build/appimage/qmake-filtered-plugins"
-    cat > "$qmake_wrapper" <<EOF
+    # Satchel forces the Basic QuickControls2 style (see main.cpp), so the
+    # other style QML modules and their libraries are never loaded. Drop
+    # them from the QML tree linuxdeploy scans. Only done together with the
+    # filtered plugin tree above, so other Qt installations are untouched.
+    # The Qt plugin logs a "Missing qml module" error for each excluded style
+    # (they are on its hardcoded module list) but still completes.
+    filtered_qml="$root/build/appimage/qt-qml"
+    cmake -E rm -rf "$filtered_qml"
+    mkdir -p "$filtered_qml"
+    cp -rs "$real_qml"/. "$filtered_qml"/
+    rm -rf "$filtered_qml/QtQuick/Controls/FluentWinUI3" \
+        "$filtered_qml/QtQuick/Controls/Fusion" \
+        "$filtered_qml/QtQuick/Controls/Imagine" \
+        "$filtered_qml/QtQuick/Controls/Material" \
+        "$filtered_qml/QtQuick/Controls/Universal"
+fi
+# linuxdeploy's Qt plugin does not deploy the Wayland client buffer
+# integration, without which Qt Quick cannot create an OpenGL context on
+# Wayland and aborts. Copy it and its wayland libraries into the AppDir;
+# libEGL/libGL are deliberately left to the host (linuxdeploy blacklist).
+wayland_egl="$real_plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so"
+if [[ -f "$wayland_egl" ]]; then
+    mkdir -p "$appdir/usr/plugins/wayland-graphics-integration-client" "$appdir/usr/lib"
+    cp "$wayland_egl" "$appdir/usr/plugins/wayland-graphics-integration-client/"
+    for lib in libwayland-client.so.0 libwayland-egl.so.1 libwayland-cursor.so.0; do
+        resolved=$(ldd "$wayland_egl" | awk -v lib="$lib" '$1 == lib {print $3}')
+        if [[ -n "$resolved" && -f "$resolved" ]]; then
+            cp "$resolved" "$appdir/usr/lib/$lib"
+        fi
+    done
+fi
+filtered_translations="$root/build/appimage/qt-translations"
+cmake -E rm -rf "$filtered_translations"
+mkdir -p "$filtered_translations"
+qmake_wrapper="$root/build/appimage/qmake-filtered-plugins"
+cat > "$qmake_wrapper" <<EOF
 #!/bin/sh
-if [ "\$1" = "-query" ] && [ \$# -eq 2 ] && [ "\$2" = "QT_INSTALL_PLUGINS" ]; then
-    echo "$filtered_plugins"
-    exit 0
+if [ "\$1" = "-query" ] && [ \$# -eq 2 ]; then
+    case "\$2" in
+        QT_INSTALL_PLUGINS) echo "$filtered_plugins"; exit 0 ;;
+        QT_INSTALL_QML) echo "$filtered_qml"; exit 0 ;;
+        QT_INSTALL_TRANSLATIONS) echo "$filtered_translations"; exit 0 ;;
+    esac
 fi
 out=\$("$real_qmake" "\$@")
 if [ "\$1" = "-query" ]; then
-    printf '%s\n' "\$out" | sed "s|^QT_INSTALL_PLUGINS:.*|QT_INSTALL_PLUGINS:$filtered_plugins|"
+    printf '%s\n' "\$out" | sed \
+        -e "s|^QT_INSTALL_PLUGINS:.*|QT_INSTALL_PLUGINS:$filtered_plugins|" \
+        -e "s|^QT_INSTALL_QML:.*|QT_INSTALL_QML:$filtered_qml|" \
+        -e "s|^QT_INSTALL_TRANSLATIONS:.*|QT_INSTALL_TRANSLATIONS:$filtered_translations|"
 else
     printf '%s\n' "\$out"
 fi
 EOF
-    chmod +x "$qmake_wrapper"
-    export QMAKE="$qmake_wrapper"
-fi
+chmod +x "$qmake_wrapper"
+export QMAKE="$qmake_wrapper"
 
 export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
