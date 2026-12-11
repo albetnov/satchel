@@ -10,7 +10,7 @@ class SaveManagerController final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
 
   public:
-    explicit SaveManagerController(QObject* parent = nullptr);
+    explicit SaveManagerController(QString settingsFilePath, QObject* parent = nullptr);
     QVariantList profiles() const;
     QVariantList saves() const;
     QString error() const;

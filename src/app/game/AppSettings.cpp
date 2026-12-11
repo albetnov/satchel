@@ -1,9 +1,29 @@
 #include "AppSettings.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 
 AppSettings::AppSettings(QString filePath) : m_filePath(std::move(filePath)) {}
+
+QString AppSettings::defaultFilePath() {
+    // The AppImage mount (and any read-only install location) cannot hold
+    // settings, so the canonical file lives in the user configuration folder.
+    const QString legacyPath =
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("satchel.ini"));
+    const QString configDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (configDir.isEmpty())
+        return legacyPath;
+
+    QDir().mkpath(configDir);
+    const QString path = QDir(configDir).filePath(QStringLiteral("satchel.ini"));
+    if (path != legacyPath && !QFileInfo::exists(path) && QFileInfo::exists(legacyPath))
+        QFile::copy(legacyPath, path);
+    return path;
+}
 
 QString AppSettings::filePath() const { return m_filePath; }
 

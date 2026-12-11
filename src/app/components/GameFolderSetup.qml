@@ -154,7 +154,7 @@ Item {
                 }
             }
             Caption {
-                text: "Satchel checks for RDR2.exe or PlayRDR2.exe in this folder. Your confirmed location is saved in satchel.ini beside the application."
+                text: "Satchel checks for RDR2.exe or PlayRDR2.exe in this folder. Your confirmed location is saved in the Satchel configuration folder for your user account."
                 Layout.fillWidth: true
                 Layout.topMargin: 22
             }

@@ -1,6 +1,5 @@
 #include "SaveManagerController.h"
 
-#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -8,9 +7,9 @@
 #include <QSettings>
 #include <QStandardPaths>
 
-SaveManagerController::SaveManagerController(QObject* parent) : QObject(parent) {
-    m_settingsPath = QDir(QCoreApplication::applicationDirPath()).filePath("satchel.ini");
-}
+SaveManagerController::SaveManagerController(QString settingsFilePath, QObject* parent)
+    : QObject(parent), m_settingsPath(std::move(settingsFilePath)) {}
+
 QVariantList SaveManagerController::profiles() const { return m_profiles; }
 QVariantList SaveManagerController::saves() const { return m_saves; }
 QString SaveManagerController::error() const { return m_error; }

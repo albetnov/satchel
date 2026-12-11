@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
@@ -73,6 +74,8 @@ QString nexusApiKey() {
 
     const QStringList envFiles{
         QDir::current().filePath(QStringLiteral(".env")),
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
+            .filePath(QStringLiteral(".env")),
         QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QStringLiteral("../.env"))};
     for (const QString& path : envFiles) {
         const QString key = readDotEnvApiKey(path);

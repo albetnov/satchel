@@ -52,6 +52,14 @@ qt_add_executable(dependency-controller-tests
 target_link_libraries(dependency-controller-tests PRIVATE Qt6::Test)
 add_test(NAME dependency-controller-tests COMMAND dependency-controller-tests)
 
+qt_add_executable(app-settings-tests
+    AppSettingsTests.cpp
+    ../src/app/game/AppSettings.cpp
+    ../src/app/game/AppSettings.h
+)
+target_link_libraries(app-settings-tests PRIVATE Qt6::Test)
+add_test(NAME app-settings-tests COMMAND app-settings-tests)
+
 qt_add_executable(mod-controller-tests
     ModControllerTests.cpp
     ../src/app/mods/ModController.cpp

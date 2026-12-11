@@ -170,7 +170,7 @@ int main(int argc, char* argv[]) {
     ModFileController modFileController;
     BrowseController browseController;
     NexusModsController nexusModsController;
-    SaveManagerController saveManagerController;
+    SaveManagerController saveManagerController(gameSetup.settingsFilePath());
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;
     QQmlApplicationEngine engine;

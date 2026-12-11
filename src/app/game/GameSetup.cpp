@@ -3,12 +3,8 @@
 #include "AppSettings.h"
 #include "GameLocator.h"
 
-#include <QCoreApplication>
-#include <QDir>
-
 GameSetup::GameSetup(QObject* parent)
-    : QObject(parent),
-      m_settingsFilePath(QDir(QCoreApplication::applicationDirPath()).filePath("satchel.ini")) {}
+    : QObject(parent), m_settingsFilePath(AppSettings::defaultFilePath()) {}
 
 QString GameSetup::settingsFilePath() const { return m_settingsFilePath; }
 
