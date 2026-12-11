@@ -44,7 +44,7 @@ Rectangle {
             onClicked: statusBar.dismissRequested()
         }
         ActionButton {
-            visible: statusBar.gameLaunchController.protonLogPath.length > 0 && statusBar.page !== 4
+            visible: (statusBar.gameLaunchController?.protonLogPath ?? "").length > 0 && statusBar.page !== 4
             text: "Review Proton log"
             quiet: true
             implicitHeight: 30

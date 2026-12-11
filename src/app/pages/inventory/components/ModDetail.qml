@@ -14,7 +14,7 @@ ColumnLayout {
     property string renameDraft: ""
     property string renameError: ""
     property string renameKey: ""
-    readonly property string selectedModKey: detail.host.selectedMod.key || ""
+    readonly property string selectedModKey: detail.host.selectedMod?.key || ""
 
     signal backRequested
 
@@ -243,7 +243,7 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             ActionButton {
-                visible: detail.host.selectedMod.customName
+                visible: !!detail.host.selectedMod?.customName
                 text: "Use detected name"
                 quiet: true
                 onClicked: detail.resetRename()

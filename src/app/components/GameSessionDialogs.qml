@@ -50,7 +50,7 @@ Item {
     }
 
     Connections {
-        target: session.gameLaunchController
+        target: session.gameLaunchController ?? null
         function onStateChanged() {
             if (session.gameLaunchController.state.length > 0)
                 session.window.contentItem.Accessible.announce(session.gameLaunchController.state, Accessible.Polite);
@@ -66,7 +66,7 @@ Item {
         }
     }
     Connections {
-        target: session.modController
+        target: session.modController ?? null
         function onSafeModeChanged() {
             const message = session.modController.safeModeActive ? "Safe Mode enabled. " + session.modController.safeModeAffectedCount + " mod components disabled." : "Saved mod states restored.";
             session.window.contentItem.Accessible.announce(message, Accessible.Polite);
@@ -78,13 +78,13 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(600, session.window.width - 40)
-        summary: session.gameLaunchController.crashSummary
-        excerpt: session.gameLaunchController.crashLogExcerpt
-        excerptSource: session.gameLaunchController.crashLogSource
+        summary: session.gameLaunchController?.crashSummary ?? ""
+        excerpt: session.gameLaunchController?.crashLogExcerpt ?? ""
+        excerptSource: session.gameLaunchController?.crashLogSource ?? ""
         safeModeAvailable: session.runAvailable
-        gameRunning: session.gameLaunchController.running
-        crashFilePaths: session.gameLaunchController.crashFilePaths
-        protonCrashFilePaths: session.gameLaunchController.protonCrashFilePaths
+        gameRunning: session.gameLaunchController?.running ?? false
+        crashFilePaths: session.gameLaunchController?.crashFilePaths ?? []
+        protonCrashFilePaths: session.gameLaunchController?.protonCrashFilePaths ?? []
         onSafeModeRequested: {
             if (!session.runAvailable) {
                 session.flashRequested("Save or revert configuration changes before launching again.");
@@ -123,7 +123,7 @@ Item {
             spacing: 10
             Label {
                 Layout.fillWidth: true
-                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + session.modController.safeModeAffectedCount + " ASI/LML components?" : safeModeDialog.runAfterSafeMode ? "Disable " + session.modController.safeModeAffectedCount + " currently enabled ASI/LML components, then launch RDR 2? Their states will be restored when the game closes." : "Disable " + session.modController.safeModeAffectedCount + " currently enabled ASI/LML components now? The saved states can be restored here or automatically after a game session launched from Satchel."
+                text: safeModeDialog.restoreMode ? "Restore the saved enabled states for " + (session.modController?.safeModeAffectedCount ?? 0) + " ASI/LML components?" : safeModeDialog.runAfterSafeMode ? "Disable " + (session.modController?.safeModeAffectedCount ?? 0) + " currently enabled ASI/LML components, then launch RDR 2? Their states will be restored when the game closes." : "Disable " + (session.modController?.safeModeAffectedCount ?? 0) + " currently enabled ASI/LML components now? The saved states can be restored here or automatically after a game session launched from Satchel."
                 color: session.theme.text
                 wrapMode: Text.WordWrap
             }

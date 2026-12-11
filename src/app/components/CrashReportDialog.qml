@@ -38,8 +38,8 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            visible: dialog.crashFilePaths.length + dialog.protonCrashFilePaths.length > 0
-            text: "Crash artifacts: " + [...dialog.crashFilePaths, ...dialog.protonCrashFilePaths].map(path => path.split("/").pop().split("\\").pop()).join(", ")
+            visible: (dialog.crashFilePaths ?? []).length + (dialog.protonCrashFilePaths ?? []).length > 0
+            text: "Crash artifacts: " + [...(dialog.crashFilePaths ?? []), ...(dialog.protonCrashFilePaths ?? [])].map(path => path.split("/").pop().split("\\").pop()).join(", ")
             color: theme.muted
             font.family: theme.mono
             font.pixelSize: 11
@@ -48,7 +48,7 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            visible: dialog.excerpt.length > 0
+            visible: (dialog.excerpt ?? "").length > 0
             text: "Relevant log lines · " + (dialog.excerptSource || "game logs")
             color: theme.text
             font.weight: Font.DemiBold
@@ -57,7 +57,7 @@ Dialog {
         ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(210, Math.max(84, excerptText.implicitHeight + 18))
-            visible: dialog.excerpt.length > 0
+            visible: (dialog.excerpt ?? "").length > 0
             clip: true
             ScrollBar.vertical.policy: ScrollBar.AsNeeded
             TextArea {
@@ -80,7 +80,7 @@ Dialog {
 
         Label {
             Layout.fillWidth: true
-            visible: dialog.crashFilePaths.length + dialog.protonCrashFilePaths.length > 0 && dialog.excerpt.length === 0
+            visible: (dialog.crashFilePaths ?? []).length + (dialog.protonCrashFilePaths ?? []).length > 0 && (dialog.excerpt ?? "").length === 0
             text: "Satchel can attach these artifacts to the full report, but does not decode any stack traces they contain."
             color: theme.muted
             wrapMode: Text.WordWrap

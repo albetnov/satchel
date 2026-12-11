@@ -43,6 +43,7 @@ ApplicationWindow {
     readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
             name: "No mod selected",
             stem: "",
+            key: "",
             type: "",
             path: "",
             iniPath: "",
@@ -52,7 +53,10 @@ ApplicationWindow {
             state: "unknown",
             enabled: false,
             canToggle: false,
-            toggleHint: ""
+            toggleHint: "",
+            customName: false,
+            imported: false,
+            components: []
         })
     function flash(message) {
         notice = message;
