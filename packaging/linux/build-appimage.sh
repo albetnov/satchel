@@ -25,6 +25,48 @@ if [[ -d /var/lib/dpkg ]]; then
     done
 fi
 
+# linuxdeploy's Qt plugin aborts when a Qt plugin (distro Qt ships extra
+# plugins with optional dependencies) needs a library that is not installed.
+# Only in that case, point QMAKE at a wrapper reporting a symlink tree of the
+# plugin directory without the plugins whose dependencies do not resolve.
+real_qmake=${QMAKE:-$(command -v qmake6 || command -v qmake || true)}
+[[ -n "$real_qmake" ]] || { echo "Set QMAKE to the Qt 6 qmake executable." >&2; exit 1; }
+export QMAKE="$real_qmake"
+real_plugins=$("$real_qmake" -query QT_INSTALL_PLUGINS)
+broken_plugins=()
+while IFS= read -r plugin; do
+    if ldd "$plugin" 2>/dev/null | grep -q "not found"; then
+        broken_plugins+=("${plugin#$real_plugins/}")
+    fi
+done < <(find "$real_plugins" -name '*.so')
+if ((${#broken_plugins[@]})); then
+    echo "Excluding Qt plugins with unresolved dependencies:" >&2
+    printf '  %s\n' "${broken_plugins[@]}" >&2
+    filtered_plugins="$root/build/appimage/qt-plugins"
+    cmake -E rm -rf "$filtered_plugins"
+    mkdir -p "$filtered_plugins"
+    cp -rs "$real_plugins"/. "$filtered_plugins"/
+    for plugin in "${broken_plugins[@]}"; do
+        rm -f "$filtered_plugins/$plugin"
+    done
+    qmake_wrapper="$root/build/appimage/qmake-filtered-plugins"
+    cat > "$qmake_wrapper" <<EOF
+#!/bin/sh
+if [ "\$1" = "-query" ] && [ \$# -eq 2 ] && [ "\$2" = "QT_INSTALL_PLUGINS" ]; then
+    echo "$filtered_plugins"
+    exit 0
+fi
+out=\$("$real_qmake" "\$@")
+if [ "\$1" = "-query" ]; then
+    printf '%s\n' "\$out" | sed "s|^QT_INSTALL_PLUGINS:.*|QT_INSTALL_PLUGINS:$filtered_plugins|"
+else
+    printf '%s\n' "\$out"
+fi
+EOF
+    chmod +x "$qmake_wrapper"
+    export QMAKE="$qmake_wrapper"
+fi
+
 export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 export QML_SOURCES_PATHS="$root/src/app"

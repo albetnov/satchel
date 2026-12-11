@@ -1,6 +1,7 @@
 # Generated CMake output and application binaries
 /build/
 /bin/
+/*.AppImage
 CMakeUserPresets.json
 compile_commands.json
 .qmlls.ini
