@@ -32,6 +32,11 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 - `GameSetup` is the QML-facing coordinator. Keep its invokable surface small; delegate implementation to feature services.
 - `GameLocator` owns platform-aware Steam discovery and game-folder validation.
 - `AppSettings` owns QSettings persistence for the selected game path.
+  `AppSettings::defaultFilePath()` resolves `satchel.ini` under
+  `AppConfigLocation` (never beside the executable, which is read-only inside an
+  AppImage mount) and copies a legacy beside-executable file there on first use.
+  `main` injects that path into the dependency, mod, launch, and save-manager
+  controllers.
 
 ### `dependencies/`
 
@@ -70,3 +75,15 @@ OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `v
 Update `README.md` when visitor-facing setup or usage changes. Keep module boundaries here, product scope in `PRODUCT.md`, and visual guidance in `DESIGN.md` and `.impeccable/surfaces/`. Use four-space indentation and the repository format/build tasks. Build/output requirements are in `AGENTS.md`.
 
 Third-party license files under `assets/licenses/<component>/` are embedded and listed in About. The Qt LGPL 3 and GPL 3 texts and libarchive notices are baseline material, not a complete distribution inventory; release packaging must review the actual Qt modules, plugins, transitive dependencies, notices, and applicable obligations. The libarchive notices came from the installed Arch package.
+
+### `conflicts/`
+
+- `ConflictScanner` coordinates read-only static resource analysis and returns typed results. Discovery, manifest parsing, resource resolution, and classification are focused helpers. `ConflictController` exposes session-only results to QML, runs scans off the UI thread, and discards results when the selected game folder changes.
+- `mods/LmlCatalog` is the narrow shared read-only interface for LML registration state and order; the inventory facade retains ownership of UI state and edits.
+- The `--scan-conflicts` developer entry point uses the same service without starting QML. See `docs/conflict-scanner.md` for supported behavior and limitations.
+
+### `diagnostics/`
+
+- `ExceptionReporter` coordinates offline artifact collection, a value snapshot of the public conflict scan, and evidence-based correlation. Collectors and JSON serialization are independent of QML. Run collection off the UI thread.
+- `ExceptionReporterController` exposes session-only collection state to QML. The Exception Reporter page gathers local logs and crash artifacts for review and JSON export; it does not upload reports.
+- The `--diagnostic-report` developer entry point provides local JSON export. See `docs/exception-reporter.md` for supported inputs and limitations.

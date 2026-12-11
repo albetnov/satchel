@@ -47,11 +47,13 @@ Included and Excluded filters to change which entries are visible. Select
 Existing destination files are backed up before replacement.
 
 From **Discovery**, open a listing and choose a supported file version to stage
-it for the same package review. In-app downloads require a Nexus Mods API key:
-set `NEXUS_MODS_API_KEY` in Satchel's environment, in a project `.env` file, or
-in a `.env` file in Satchel's user configuration folder.
-Without a key, open the file page on Nexus, download the archive in your browser,
-then choose it from the Discovery detail view. Packages remain subject to the
+it for the same package review. In-app downloads require your own Nexus Mods
+API key: paste it into the field at the top of Discovery (with a link there to
+get one from Nexus) and choose **Save and check**. Satchel checks it with
+Nexus, then stores it only on this device in its configuration folder;
+browsing works without a key. Without one, open the file page on Nexus,
+download the archive in your browser, then choose it from the Discovery
+detail view. Packages remain subject to the
 same file review, destination selection, and backup behavior as local imports.
 Mods installed from Discovery retain their Nexus source and file version; use
 **Check for updates** in Inventory to review newer files.
