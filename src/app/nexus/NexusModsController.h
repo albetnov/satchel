@@ -33,6 +33,7 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailStateChanged)
     Q_PROPERTY(QVariantList fileGroups READ fileGroups NOTIFY detailStateChanged)
     Q_PROPERTY(bool downloadActive READ downloadActive NOTIFY downloadStateChanged)
+    Q_PROPERTY(bool waitingForNxm READ waitingForNxm NOTIFY downloadStateChanged)
     Q_PROPERTY(double downloadProgress READ downloadProgress NOTIFY downloadStateChanged)
     Q_PROPERTY(QString downloadError READ downloadError NOTIFY downloadStateChanged)
     Q_PROPERTY(QVariantMap downloadMetadata READ downloadMetadata NOTIFY downloadStateChanged)
@@ -57,6 +58,7 @@ class NexusModsController final : public QObject {
     QVariantMap detail() const;
     QVariantList fileGroups() const;
     bool downloadActive() const;
+    bool waitingForNxm() const;
     double downloadProgress() const;
     QString downloadError() const;
     QVariantMap downloadMetadata() const;
@@ -76,6 +78,7 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE bool handleNxmUrl(const QString& rawUrl);
     Q_INVOKABLE void saveApiKey(const QString& key);
     Q_INVOKABLE void clearApiKey();
+    Q_INVOKABLE void downloadScriptHook();
     Q_INVOKABLE void cancelDownload();
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
@@ -90,6 +93,7 @@ class NexusModsController final : public QObject {
     void downloadStateChanged();
     void nxmLinkHandled(const QString& message);
     void packageReady(const QString& stagedPath, const QVariantMap& metadata);
+    void dependencyArchiveDownloaded(const QString& stagedPath, const QVariantMap& metadata);
     void apiKeyStateChanged();
 
   private:
@@ -110,6 +114,11 @@ class NexusModsController final : public QObject {
     QVariantMap parseFileGroup(const QJsonObject& item) const;
     QVariantMap parseFileVersion(const QJsonObject& item) const;
     void setDetailError(const QString& message);
+    void beginDownload(const QString& modId, const QString& versionId, const QString& fileId,
+                       const QVariantMap& version, const QString& sourceUrl, bool forDependency);
+    void finishScriptHookDetail(QNetworkReply* reply, int requestId);
+    void finishScriptHookFiles(QNetworkReply* reply, int requestId);
+    void finishScriptHookVersions(QNetworkReply* reply, int requestId);
     void requestDownloadLink(const QString& key = {}, const QString& expires = {});
     void startArchiveDownload(const QUrl& url);
     void finishDownloadLinkRequest(QNetworkReply* reply, int downloadRequestId);
@@ -131,6 +140,11 @@ class NexusModsController final : public QObject {
     QHash<QString, QPointer<QNetworkReply>> m_fileVersionReplies;
     QPointer<QNetworkReply> m_downloadLinkReply;
     QPointer<QNetworkReply> m_downloadReply;
+    QPointer<QNetworkReply> m_dependencyDetailReply;
+    QPointer<QNetworkReply> m_dependencyFilesReply;
+    QPointer<QNetworkReply> m_dependencyVersionsReply;
+    QString m_dependencyFileGroupName;
+    bool m_downloadForDependency = false;
     QTemporaryDir m_downloadStaging;
     std::unique_ptr<QSaveFile> m_downloadFile;
     QVariantMap m_downloadMetadata;

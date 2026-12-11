@@ -171,6 +171,7 @@ QString NexusModsController::filesError() const { return m_filesError; }
 QVariantMap NexusModsController::detail() const { return m_detail; }
 QVariantList NexusModsController::fileGroups() const { return m_fileGroups; }
 bool NexusModsController::downloadActive() const { return m_downloadActive; }
+bool NexusModsController::waitingForNxm() const { return m_waitingForNxm; }
 double NexusModsController::downloadProgress() const {
     if (m_downloadTotal <= 0)
         return 0.0;
