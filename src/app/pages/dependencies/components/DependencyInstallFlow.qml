@@ -7,7 +7,8 @@ import QtQuick.Dialogs
 Item {
     id: flow
     required property string gamePath
-    readonly property int installIndex: dependencyInstaller.busy ? dependencyInstaller.activeTool : -1
+    readonly property int installIndex: dependencyInstaller.busy ? dependencyInstaller.activeTool : (nexusModsController.downloadActive && nexusModsController.downloadMetadata.purpose === "dependency" ? 1 : -1)
+    property string nexusErrorShown: ""
     property int pendingInstall: -1
     property string selectedArchive: ""
     property string selectedReleaseVersion: ""
@@ -97,6 +98,23 @@ Item {
         }
         function onInstallFailed(errorText) {
             flow.message(errorText);
+        }
+    }
+    Connections {
+        target: nexusModsController
+        function onDependencyArchiveDownloaded(path, metadata) {
+            flow.pendingInstall = 1;
+            flow.selectedArchive = path;
+            flow.selectedReleaseVersion = "";
+            flow.selectedOptiPatcher = "";
+            flow.installGamePath = flow.gamePath;
+            installConfirm.open();
+        }
+        function onDownloadStateChanged() {
+            if (nexusModsController.downloadMetadata.purpose === "dependency" && nexusModsController.downloadError.length > 0 && nexusModsController.downloadError !== flow.nexusErrorShown) {
+                flow.nexusErrorShown = nexusModsController.downloadError;
+                flow.message(nexusModsController.downloadError);
+            }
         }
     }
 }

@@ -35,6 +35,10 @@ Item {
     signal packageReady(string stagedPath, var sourceMetadata)
     signal nexusArchiveFallbackRequested(var sourceMetadata)
 
+    function focusApiKeyField() {
+        apiKeyBanner.focusKeyField();
+    }
+
     function runSearch() {
         browseMode = "search";
         controller.search(searchText, sortOptions[sortIndex].field);

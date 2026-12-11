@@ -19,6 +19,9 @@ Item {
 
     signal fetchLatestRequested
     signal installArchiveRequested(int toolIndex)
+    signal nexusDownloadRequested
+    signal addNexusApiKeyRequested
+    signal cancelNexusDownloadRequested
     signal graphicsApiSelected(string api)
 
     Component.onCompleted: catalog.checkOptiScalerUpdate()
@@ -87,7 +90,7 @@ Item {
                 Layout.fillWidth: true
             }
             Label {
-                text: catalog.gameFolderSelected ? "Choose an official package, then select its downloaded archive for installation." : "Choose your RDR 2 game folder before installing dependencies."
+                text: catalog.gameFolderSelected ? "Choose an official package, download it from Nexus or select its downloaded archive for installation." : "Choose your RDR 2 game folder before installing dependencies."
                 color: theme.gold
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -146,7 +149,15 @@ Item {
                 downloading: catalog.downloading
                 downloadReceived: catalog.downloadReceived
                 downloadTotal: catalog.downloadTotal
+                nexusKeyAvailable: nexusModsController.fileApiKeyAvailable
+                nexusDownloadBusy: nexusModsController.downloadActive
+                nexusDownloading: nexusModsController.downloadActive && nexusModsController.downloadMetadata.purpose === "dependency"
+                nexusWaitingForNxm: nexusModsController.waitingForNxm && nexusModsController.downloadMetadata.purpose === "dependency"
+                nexusDownloadProgress: nexusModsController.downloadProgress
                 onInstallArchiveRequested: catalog.installArchiveRequested(1)
+                onNexusDownloadRequested: catalog.nexusDownloadRequested()
+                onNexusKeyRequested: catalog.addNexusApiKeyRequested()
+                onNexusDownloadCancelRequested: catalog.cancelNexusDownloadRequested()
             }
             LmlCard {
                 statusText: catalog.status(2)

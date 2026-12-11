@@ -366,8 +366,17 @@ ApplicationWindow {
                 gamePath: root.gamePath
                 gameFolderSelected: root.gameFolderSelected
                 onMessage: message => root.flash(message)
+                onAddNexusApiKeyRequested: {
+                    root.navigateToPage(5);
+                    Qt.callLater(() => {
+                        if (root.page === 5)
+                            discoveryPage.focusApiKeyField();
+                    });
+                }
             }
             DiscoveryPage {
+                id: discoveryPage
+
                 visible: root.page === 5
                 Layout.fillWidth: true
                 Layout.fillHeight: true

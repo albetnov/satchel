@@ -9,6 +9,7 @@ Item {
     property bool gameFolderSelected: false
     readonly property var scan: dependencyController.scanResult
     signal message(string text)
+    signal addNexusApiKeyRequested
 
     Component.onCompleted: {
         dependencyController.gamePath = gamePath;
@@ -39,6 +40,9 @@ Item {
         graphicsApi: installFlow.graphicsApi
         onFetchLatestRequested: installFlow.fetchOptiScaler()
         onInstallArchiveRequested: toolIndex => installFlow.openArchivePicker(toolIndex)
+        onNexusDownloadRequested: nexusModsController.downloadScriptHook()
+        onAddNexusApiKeyRequested: page.addNexusApiKeyRequested()
+        onCancelNexusDownloadRequested: nexusModsController.cancelDownload()
         onGraphicsApiSelected: api => installFlow.graphicsApi = api
     }
 

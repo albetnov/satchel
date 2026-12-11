@@ -31,9 +31,18 @@ ColumnLayout {
     property double lastProgressAt: 0
     property double previousReceived: 0
     property int elapsedSeconds: 0
+    property bool supportsNexusDownload: false
+    property bool nexusKeyAvailable: false
+    property bool nexusDownloadBusy: false
+    property bool nexusDownloading: false
+    property bool nexusWaitingForNxm: false
+    property double nexusDownloadProgress: 0
     signal fetchLatestRequested
     signal checkUpdateRequested
     signal installArchiveRequested
+    signal nexusDownloadRequested
+    signal nexusKeyRequested
+    signal nexusDownloadCancelRequested
 
     function formatBytes(bytes) {
         if (bytes < 1024)
@@ -87,6 +96,12 @@ ColumnLayout {
         if (card.updateAvailable)
             return "Update to " + card.latestVersion;
         return card.installedVersion.length > 0 ? "Reinstall latest" : "Update to latest";
+    }
+
+    function nexusActionText() {
+        if (card.nexusDownloading)
+            return card.nexusWaitingForNxm ? "Waiting for Nexus…" : "Downloading from Nexus…";
+        return card.nexusKeyAvailable ? "Download from Nexus" : "Add Nexus API key";
     }
 
     Theme {
@@ -157,10 +172,17 @@ ColumnLayout {
                     onClicked: card.fetchLatestRequested()
                 }
                 ActionButton {
+                    visible: card.supportsNexusDownload
+                    text: card.nexusActionText()
+                    primary: true
+                    enabled: card.installIndex < 0 && card.gameFolderSelected && !card.nexusDownloadBusy
+                    onClicked: card.nexusKeyAvailable ? card.nexusDownloadRequested() : card.nexusKeyRequested()
+                }
+                ActionButton {
                     visible: card.toolIndex !== 0
                     text: "Install from archive"
-                    primary: true
-                    enabled: card.installIndex < 0 && card.gameFolderSelected
+                    primary: !card.supportsNexusDownload
+                    enabled: card.installIndex < 0 && card.gameFolderSelected && !card.nexusDownloading
                     onClicked: card.installArchiveRequested()
                 }
             }
@@ -183,12 +205,31 @@ ColumnLayout {
         onClicked: card.checkUpdateRequested()
     }
     ProgressBar {
-        visible: card.installIndex === card.toolIndex
-        indeterminate: !card.downloading || card.downloadTotal <= 0
+        visible: card.installIndex === card.toolIndex || card.nexusDownloading
+        indeterminate: card.nexusDownloading ? (card.nexusWaitingForNxm || card.nexusDownloadProgress <= 0) : (!card.downloading || card.downloadTotal <= 0)
         from: 0
-        to: card.downloadTotal > 0 ? card.downloadTotal : 1
-        value: card.downloading ? card.downloadReceived : 0
+        to: card.nexusDownloading ? 1 : card.downloadTotal > 0 ? card.downloadTotal : 1
+        value: card.nexusDownloading ? card.nexusDownloadProgress : card.downloading ? card.downloadReceived : 0
         Layout.fillWidth: true
+    }
+    ColumnLayout {
+        visible: card.nexusDownloading
+        Layout.fillWidth: true
+        Layout.leftMargin: 32
+        spacing: 4
+        Label {
+            text: card.nexusWaitingForNxm ? "Waiting for Nexus authorization. In the opened Nexus page, click Mod Manager Download to continue in Satchel." : "Downloading " + card.name + " from Nexus…"
+            color: card.nexusWaitingForNxm ? theme.gold : theme.muted
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+        ActionButton {
+            text: "Cancel download"
+            quiet: true
+            implicitHeight: 30
+            onClicked: card.nexusDownloadCancelRequested()
+        }
     }
     ColumnLayout {
         visible: card.installIndex === card.toolIndex && card.toolIndex === 0 && card.downloading
