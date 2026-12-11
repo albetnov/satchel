@@ -25,8 +25,11 @@ DependencyController::DependencyController(QString settingsFilePath, QObject* pa
 
 QVariantMap DependencyController::scanResult() const {
     QVariantMap result = m_scanResult.toVariantMap();
-    if (!result.isEmpty() && !m_gamePath.isEmpty())
-        result.insert("optiscalerVersion", m_store.load(m_gamePath).value("optiscalerVersion"));
+    if (!result.isEmpty() && !m_gamePath.isEmpty()) {
+        const QVariant version = m_store.load(m_gamePath).value("optiscalerVersion");
+        if (version.isValid())
+            result.insert("optiscalerVersion", version);
+    }
     return result;
 }
 QString DependencyController::gamePath() const { return m_gamePath; }
@@ -56,16 +59,16 @@ QVariantMap DependencyController::scan(const QString& path) {
         emit scanResultChanged();
         return {};
     }
-    const DependencyScanResult scanResult = DependencyScanner::scan(path);
-    const QVariantMap result = scanResult.toVariantMap();
+    const DependencyScanResult scanned = DependencyScanner::scan(path);
+    const QVariantMap result = scanned.toVariantMap();
     QString saveError;
     if (!m_store.save(path, result, &saveError))
         setError(saveError);
     else
         setError({});
-    m_scanResult = scanResult;
+    m_scanResult = scanned;
     emit scanResultChanged();
-    return result;
+    return scanResult();
 }
 
 void DependencyController::scanAsync(const QString& path) {

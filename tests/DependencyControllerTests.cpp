@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSettings>
 #include <QTemporaryDir>
 
 class DependencyControllerTests final : public QObject {
@@ -52,6 +53,34 @@ class DependencyControllerTests final : public QObject {
         controller.setGamePath(root.filePath("another-game"));
         QVERIFY(controller.scanResult().isEmpty());
         QVERIFY(controller.error().isEmpty());
+    }
+
+    void recordedOptiScalerVersionIsIncludedInScanResult() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString settingsPath = QDir(root.path()).filePath("satchel.ini");
+        const QString gamePath = QDir(root.path()).filePath("game");
+        QVERIFY(QDir().mkpath(gamePath));
+        QFile executable(QDir(gamePath).filePath("RDR2.exe"));
+        QVERIFY(executable.open(QIODevice::WriteOnly));
+        executable.close();
+
+        DependencyController controller(settingsPath);
+        const QVariantMap result = controller.scan(gamePath);
+        QVERIFY(!result.contains("optiscalerVersion"));
+        QVERIFY(!controller.scanResult().contains("optiscalerVersion"));
+
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(QStringLiteral("Dependencies/optiscalerVersion"),
+                          QStringLiteral("1.2.3"));
+        settings.sync();
+        QVERIFY(settings.status() == QSettings::NoError);
+
+        QCOMPARE(controller.scanResult().value("optiscalerVersion").toString(),
+                 QStringLiteral("1.2.3"));
+        const QVariantMap rescanned = controller.scan(gamePath);
+        QCOMPARE(rescanned.value("optiscalerVersion").toString(), QStringLiteral("1.2.3"));
+        QCOMPARE(controller.scanResult(), rescanned);
     }
 
     void invalidScanClearsVisibleResult() {
