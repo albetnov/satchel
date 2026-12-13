@@ -13,6 +13,11 @@ if(ENABLE_ASAN)
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml)
 find_package(LibArchive REQUIRED)
+if(NOT TARGET LibArchive::LibArchive AND TARGET libarchive::libarchive)
+    # vcpkg names its imported target libarchive::libarchive.
+    add_library(LibArchive::LibArchive INTERFACE IMPORTED GLOBAL)
+    target_link_libraries(LibArchive::LibArchive INTERFACE libarchive::libarchive)
+endif()
 qt_standard_project_setup(REQUIRES 6.8)
 set(APP_CPP_SOURCES
     src/app/diagnostics/DiagnosticTypes.h
