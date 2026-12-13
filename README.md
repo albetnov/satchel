@@ -144,18 +144,27 @@ Run `mise tasks` to see all available development commands.
 
 ## Releases
 
-GitHub Actions runs the backend tests with AddressSanitizer on branch pushes,
-pull requests, and tag pushes. A passing tag push also builds and publishes a
-Linux x86-64 AppImage named `satchel-<tag>-x86_64.AppImage`. Release notes list
-commits since the nearest preceding reachable tag, or all commits for the first
-tag. GitHub usernames are included when GitHub can associate an author with an
-account; otherwise the commit author name is shown.
+GitHub Actions runs the backend tests with AddressSanitizer, and builds and
+tests on Windows, on branch pushes, pull requests, and tag pushes. A passing
+tag push also publishes a Linux x86-64 AppImage named
+`satchel-<tag>-x86_64.AppImage` and a Windows x64 zip named
+`satchel-<tag>-windows-x64.zip` (extract it anywhere and run
+`rdr2-mod-manager.exe`; it is unsigned, so Windows may show a SmartScreen
+warning). Release notes list commits since the nearest preceding reachable
+tag, or all commits for the first tag. GitHub usernames are included when
+GitHub can associate an author with an account; otherwise the commit author
+name is shown.
 
 Release jobs run only in `albetnov/satchel`, for protected tags pushed by the
 repository owner. GitHub rulesets restrict tag creation, updates, and deletion,
 as well as default-branch updates and deletion, to the owner. Maintain these
 protections: a workflow file on an untrusted tag could otherwise change its own
 release conditions. Releases are skipped if the tag is not protected.
+
+While the repository is private, CI jobs are skipped on automatic events; use
+**Actions → CI and release → Run workflow** to run them manually. They start
+running automatically on pushes and pull requests once the repository is made
+public.
 
 Download the AppImage, make it executable (`chmod +x <file>.AppImage`), and run
 it. The release bundles Qt and LibArchive and is built on Ubuntu 24.04; it still
