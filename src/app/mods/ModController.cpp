@@ -917,7 +917,7 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
     const bool hasLmlRoot = ModPackageService::hasLmlRoot(files);
     const QString lmlFolder = ModPackageService::lmlFolder(files);
     QVariantList conflicts;
-    if (target == "ASI" || target == "LML" || target == "MIXED") {
+    if (target == "ASI" || target == "LML" || target == "MIXED" || target == "FOMOD") {
         const QString folderName = QFileInfo(modName.trimmed()).fileName();
         if (folderName.isEmpty() || folderName == "." || folderName == "..")
             return {{"error", QStringLiteral("Enter a valid mod name.")}};
@@ -925,7 +925,8 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
         QSet<QString> installedLmlFolders;
         for (const QString& file : files) {
             for (const QString& dest : ModPackageService::destinationsForTarget(
-                     file, target, folderName, hasLmlRoot, lmlFolder, lmlFolders)) {
+                     file, target, folderName, hasLmlRoot, lmlFolder, lmlFolders,
+                     m_packageService.fomodDestinations(), m_packageService.fomodBasePath())) {
                 if (QFileInfo::exists(QDir(m_gamePath).filePath(dest)))
                     conflicts.append(dest);
                 const QStringList parts = dest.split('/');
@@ -1006,6 +1007,16 @@ bool ModController::setPackageFileIncluded(const QString& relativePath, bool inc
     return m_packageService.setPackageFileIncluded(relativePath, included);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool ModController::setFomodPluginSelected(int stepIndex, int groupIndex, int pluginIndex,
+                                           bool selected) {
+    return m_packageService.setFomodPluginSelected(stepIndex, groupIndex, pluginIndex, selected);
+}
+
+bool ModController::clearFomodGroup(int stepIndex, int groupIndex) {
+    return m_packageService.clearFomodGroup(stepIndex, groupIndex);
+}
+
 QVariantMap ModController::readPackageText(const QString& relativePath) const {
     return m_packageService.readPackageText(relativePath);
 }
@@ -1016,7 +1027,7 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     if (m_importing || m_deleting || !m_packageService.hasInspection() ||
         !m_packageService.matchesSource(sourcePath) ||
         m_packageService.includedPackageFiles().isEmpty() ||
-        (target != "ASI" && target != "LML" && target != "MIXED")) {
+        (target != "ASI" && target != "LML" && target != "MIXED" && target != "FOMOD")) {
         const QString message =
             m_packageService.includedPackageFiles().isEmpty()
                 ? QStringLiteral("Include at least one package file before installing.")
@@ -1048,13 +1059,18 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
-    m_importWatcher.setFuture(
-        QtConcurrent::run([gamePath, staged, target, name, sourceName, backup, hasLmlRoot,
-                           lmlFolder, lmlFolders, includedFiles, sourceMetadata] {
-            return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
-                                               hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
-                                               sourceMetadata});
-        }));
+    const QHash<QString, QString> fomodDestinations = target == QStringLiteral("FOMOD")
+                                                          ? m_packageService.fomodDestinations()
+                                                          : QHash<QString, QString>{};
+    const QString fomodBasePath =
+        target == QStringLiteral("FOMOD") ? m_packageService.fomodBasePath() : QString{};
+    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, sourceName, backup,
+                                                 hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
+                                                 sourceMetadata, fomodDestinations, fomodBasePath] {
+        return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
+                                           hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
+                                           sourceMetadata, fomodDestinations, fomodBasePath});
+    }));
 }
 
 void ModController::setImporting(bool value) {

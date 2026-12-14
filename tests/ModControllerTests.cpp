@@ -200,6 +200,165 @@ class ModControllerTests final : public QObject {
         QVERIFY(hasRoot);
     }
 
+    void fomodGuidedInstallResolvesSelectionsAndConditionals() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString source = root.filePath("package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(source + "/core/sample.asi", "plugin"));
+        QVERIFY(writeFile(source + "/core/lml/SampleMod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(source + "/blue/texture.ydr", "blue"));
+        QVERIFY(writeFile(source + "/red/texture.ydr", "red"));
+        QVERIFY(writeFile(source + "/extra_blue.ini", "[Extra]\n"));
+        QVERIFY(writeFile(source + "/opt.asi", "optional"));
+        QVERIFY(writeFile(source + "/combo.txt", "combo"));
+        QVERIFY(writeFile(source + "/fomod/blue.png", "png"));
+        QVERIFY(writeFile(source + "/fomod/moduleconfig.xml",
+                          R"(<config>
+  <moduleName>Sample FOMOD</moduleName>
+  <moduleDependencies operator="And">
+    <fileDependency file="lml/mods.xml" state="Active"/>
+  </moduleDependencies>
+  <requiredInstallFiles>
+    <file source="core/sample.asi"/>
+    <folder source="core/lml" destination="lml"/>
+  </requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Variant">
+      <optionalFileGroups order="Explicit">
+        <group name="Variant" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Blue">
+              <description>Blue variant</description>
+              <image path="fomod/blue.png"/>
+              <files><folder source="blue"/></files>
+              <conditionFlags><flag name="variant">blue</flag></conditionFlags>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+            <plugin name="Red">
+              <files><folder source="red"/></files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Extras">
+      <visible><flagDependency flag="variant" value="blue"/></visible>
+      <optionalFileGroups order="Explicit">
+        <group name="Extras" type="SelectAtLeastOne">
+          <plugins order="Explicit">
+            <plugin name="Extra Blue">
+              <files><file source="extra_blue.ini" destination=""/></files>
+              <conditionFlags><flag name="extra">yes</flag></conditionFlags>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Missing Dep">
+              <dependencies operator="And">
+                <fileDependency file="nope/missing.asi" state="Active"/>
+              </dependencies>
+              <files><file source="opt.asi"/></files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+  <conditionalFileInstalls>
+    <patterns>
+      <pattern>
+        <dependencies operator="And">
+          <flagDependency flag="variant" value="blue"/>
+          <flagDependency flag="extra" value="yes"/>
+        </dependencies>
+        <files><file source="combo.txt" destination="combo/"/></files>
+      </pattern>
+    </patterns>
+  </conditionalFileInstalls>
+</config>)"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(source);
+        QVERIFY(inspected.wait(5000));
+        const QVariantMap inspection = inspected.takeFirst().at(0).toMap();
+        QVERIFY2(inspection.value("error").toString().isEmpty(),
+                 qPrintable(inspection.value("error").toString()));
+        QCOMPARE(inspection.value("suggestedTarget").toString(), QStringLiteral("FOMOD"));
+        QCOMPARE(inspection.value("suggestedName").toString(), QStringLiteral("Sample FOMOD"));
+        QVERIFY(inspection.value("fomodError").toString().isEmpty());
+
+        QVariantMap preview = controller.previewTarget("FOMOD", "Sample FOMOD");
+        QVERIFY2(preview.value("error").toString().contains(QStringLiteral("Select at least one")),
+                 qPrintable(preview.value("error").toString()));
+        const QVariantMap fomod = preview.value("fomod").toMap();
+        QVERIFY(fomod.value("moduleDependencyText").toString().isEmpty());
+        const QVariantList steps = fomod.value("steps").toList();
+        QCOMPARE(steps.size(), 2);
+        const QVariantList extras =
+            steps.at(1).toMap().value("groups").toList().at(0).toMap().value("plugins").toList();
+        const QVariantMap missingDep = extras.at(1).toMap();
+        QVERIFY(!missingDep.value("dependenciesMet").toBool());
+        QVERIFY(missingDep.value("dependencyText").toString().contains(QStringLiteral("nope/missing.asi")));
+
+        QVERIFY(controller.setFomodPluginSelected(1, 0, 0, true));
+        preview = controller.previewTarget("FOMOD", "Sample FOMOD");
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+        QHash<QString, QString> destinations;
+        for (const QVariant& item : preview.value("resultFiles").toList())
+            destinations.insert(item.toMap().value("sourcePath").toString(),
+                                item.toMap().value("path").toString());
+        const QStringList included = preview.value("includedFiles").toStringList();
+        QCOMPARE(destinations.value(QStringLiteral("core/sample.asi")),
+                 QStringLiteral("core/sample.asi"));
+        QCOMPARE(destinations.value(QStringLiteral("core/lml/SampleMod/install.xml")),
+                 QStringLiteral("lml/SampleMod/install.xml"));
+        QCOMPARE(destinations.value(QStringLiteral("blue/texture.ydr")),
+                 QStringLiteral("blue/texture.ydr"));
+        QCOMPARE(destinations.value(QStringLiteral("combo.txt")),
+                 QStringLiteral("combo/combo.txt"));
+        QVERIFY(included.contains(QStringLiteral("extra_blue.ini")));
+        QVERIFY(!included.contains(QStringLiteral("red/texture.ydr")));
+        QVERIFY(!included.contains(QStringLiteral("fomod/moduleconfig.xml")));
+
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(source, "FOMOD", "Sample FOMOD");
+        QVERIFY(completed.wait(5000));
+        const auto result = completed.takeFirst();
+        QVERIFY2(result.at(0).toBool(), qPrintable(result.at(1).toString()));
+        QCOMPARE(readFile(game + "/core/sample.asi"), QByteArray("plugin"));
+        QCOMPARE(readFile(game + "/lml/SampleMod/install.xml"), QByteArray("<Install/>"));
+        QCOMPARE(readFile(game + "/blue/texture.ydr"), QByteArray("blue"));
+        QCOMPARE(readFile(game + "/extra_blue.ini"), QByteArray("[Extra]\n"));
+        QCOMPARE(readFile(game + "/combo/combo.txt"), QByteArray("combo"));
+        QVERIFY(!QFileInfo::exists(game + "/red/texture.ydr"));
+        QFile xml(game + "/lml/mods.xml");
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Mod").at(0).toElement().attribute("folder"),
+                 QStringLiteral("SampleMod"));
+    }
+
+    void malformedFomodFallsBackToManualReview() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/sample.asi", "plugin"));
+        QVERIFY(writeFile(source + "/fomod/moduleconfig.xml",
+                          "<config><moduleName>Broken</moduleName>"));
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY(!inspection.preview.value("fomodError").toString().isEmpty());
+        QVERIFY(!inspection.fomodModule.has_value());
+        QCOMPARE(inspection.preview.value("suggestedTarget").toString(), QStringLiteral("ASI"));
+    }
+
     void packageServiceAllowsManualMixedWithoutAsiOrLml() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

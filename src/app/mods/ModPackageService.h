@@ -1,10 +1,15 @@
 #pragma once
 
+#include "FomodInstaller.h"
+
+#include <QHash>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVariantMap>
 #include <memory>
+#include <optional>
 
 class ModPackageService final {
   public:
@@ -13,6 +18,9 @@ class ModPackageService final {
         QString stagedPath;
         QString sourcePath;
         QStringList files;
+        std::optional<FomodInstaller::Module> fomodModule;
+        QString fomodBasePath;
+        QString fomodError;
     };
     struct ImportResult {
         bool success = false;
@@ -32,6 +40,8 @@ class ModPackageService final {
         QStringList lmlFolders;
         QStringList includedFiles;
         QVariantMap sourceMetadata;
+        QHash<QString, QString> fomodDestinations;
+        QString fomodBasePath;
     };
 
     static InspectionResult inspect(const QString& path, const QString& stagePath);
@@ -51,7 +61,9 @@ class ModPackageService final {
     static QStringList destinationsForTarget(const QString& file, const QString& target,
                                              const QString& modName, bool hasLmlRoot,
                                              const QString& lmlFolder,
-                                             const QStringList& lmlFolders);
+                                             const QStringList& lmlFolders,
+                                             const QHash<QString, QString>& fomodDestinations = {},
+                                             const QString& fomodBasePath = {});
     static ImportResult install(const ImportRequest& request);
 
     QString beginInspection();
@@ -67,12 +79,20 @@ class ModPackageService final {
     QStringList packageFiles() const;
     QStringList includedPackageFiles() const;
     bool setPackageFileIncluded(const QString& relativePath, bool included);
+    bool hasFomod() const;
+    const QHash<QString, QString>& fomodDestinations() const;
+    QString fomodBasePath() const;
+    bool setFomodPluginSelected(int stepIndex, int groupIndex, int pluginIndex, bool selected);
+    bool clearFomodGroup(int stepIndex, int groupIndex);
     QVariantMap readPackageText(const QString& relativePath) const;
     QVariantMap inspectFolder(const QString& sourcePath, const QString& relativeFolder);
     QVariantMap previewTarget(const QString& gamePath, const QString& target,
                               const QString& modName) const;
 
   private:
+    void applyFomodSelections();
+    QVariantMap fomodPreview(const QString& gamePath) const;
+
     QString m_stagedPackage;
     QString m_packageStageRoot;
     QString m_selectedPackageFolder;
@@ -81,5 +101,10 @@ class ModPackageService final {
     QStringList m_packageRootFiles;
     QStringList m_packageFiles;
     QStringList m_includedPackageFiles;
+    std::optional<FomodInstaller::Module> m_fomod;
+    QString m_fomodBasePath;
+    QString m_fomodError;
+    QSet<QString> m_fomodSelections;
+    QHash<QString, QString> m_fomodDestinations;
     std::unique_ptr<QTemporaryDir> m_staging;
 };

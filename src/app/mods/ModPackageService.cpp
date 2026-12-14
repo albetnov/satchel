@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QSet>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QUuid>
 #include <algorithm>
 #include <utility>
@@ -223,14 +224,25 @@ QString packagePathForTargetInternal(const QString& file, const QString& target,
     return relative;
 }
 
+QString stripFomodBase(const QString& file, const QString& basePath);
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QStringList packageDestinationsForTargetInternal(const QString& file, const QString& target,
                                                  const QString& modName, bool hasLmlRoot,
                                                  const QString& lmlFolder,
-                                                 const QStringList& lmlFolders) {
+                                                 const QStringList& lmlFolders,
+                                                 const QHash<QString, QString>& fomodDestinations,
+                                                 const QString& fomodBasePath) {
     const QString relative = QDir::fromNativeSeparators(file);
     const QString firstLmlFolder = lmlFolders.isEmpty() ? QString{} : lmlFolders.constFirst();
     const bool multipleLmlFolders = lmlFolders.size() > 1;
+
+    if (target == QStringLiteral("FOMOD")) {
+        const QString resolved = fomodDestinations.value(relative);
+        if (!resolved.isEmpty())
+            return {resolved};
+        return {stripFomodBase(relative, fomodBasePath)};
+    }
 
     if (target == QStringLiteral("MIXED")) {
         // Preserve authored paths in the game folder as-is (lml/<folder>
@@ -279,6 +291,266 @@ QStringList installedLmlFolders(const QVariantList& members) {
         result.append(folders.value(key));
     result.sort(Qt::CaseInsensitive);
     return result;
+}
+
+struct FomodEffectiveState {
+    QHash<QString, QString> flags;
+    QSet<qsizetype> visibleSteps;
+    QSet<QString> visibleGroups;
+};
+
+FomodEffectiveState computeFomodState(const FomodInstaller::Module& module,
+                                      const QSet<QString>& selections, const QString& gamePath) {
+    FomodEffectiveState state;
+    for (qsizetype stepIndex = 0; stepIndex < module.steps.size(); ++stepIndex) {
+        const FomodInstaller::Step& step = module.steps.at(stepIndex);
+        if (step.visible &&
+            !FomodInstaller::evaluate(*step.visible, state.flags, gamePath, nullptr))
+            continue;
+        state.visibleSteps.insert(stepIndex);
+        for (qsizetype groupIndex = 0; groupIndex < step.groups.size(); ++groupIndex) {
+            const FomodInstaller::Group& group = step.groups.at(groupIndex);
+            if (group.visible &&
+                !FomodInstaller::evaluate(*group.visible, state.flags, gamePath, nullptr))
+                continue;
+            state.visibleGroups.insert(QStringLiteral("%1.%2").arg(stepIndex).arg(groupIndex));
+            for (qsizetype pluginIndex = 0; pluginIndex < group.plugins.size(); ++pluginIndex) {
+                const FomodInstaller::Plugin& plugin = group.plugins.at(pluginIndex);
+                if (!FomodInstaller::isUsable(plugin) ||
+                    !selections.contains(FomodInstaller::pluginKey(static_cast<int>(stepIndex),
+                                                                   static_cast<int>(groupIndex),
+                                                                   static_cast<int>(pluginIndex))))
+                    continue;
+                for (const auto& flag : plugin.conditionFlags)
+                    state.flags.insert(flag.first, flag.second);
+                if (!plugin.name.isEmpty())
+                    state.flags.insert(plugin.name, QStringLiteral("selected"));
+                const bool radioGroup =
+                    group.type.compare(QStringLiteral("SelectExactlyOne"), Qt::CaseInsensitive) ==
+                        0 ||
+                    group.type.compare(QStringLiteral("SelectAtMostOne"), Qt::CaseInsensitive) == 0;
+                if (radioGroup && !group.name.isEmpty())
+                    state.flags.insert(group.name, plugin.name);
+            }
+        }
+    }
+    return state;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+QString stripFomodBase(const QString& file, const QString& basePath) {
+    if (basePath.isEmpty())
+        return file;
+    const QString prefix = basePath + QLatin1Char('/');
+    return file.startsWith(prefix, Qt::CaseInsensitive) ? file.mid(prefix.size()) : file;
+}
+
+QHash<QString, QString> resolveFomodFiles(const FomodInstaller::Module& module,
+                                          const QStringList& packageFiles, const QString& basePath,
+                                          const QSet<QString>& selections,
+                                          const FomodEffectiveState& state,
+                                          const QString& gamePath) {
+    QHash<QString, QString> filesByFolded;
+    for (const QString& file : packageFiles)
+        filesByFolded.insert(file.toCaseFolded(), file);
+
+    QHash<QString, QString> destinations;
+    const QString fomodPrefix =
+        basePath.isEmpty() ? QStringLiteral("fomod/") : basePath + QStringLiteral("/fomod/");
+    const auto addEntries = [&](QList<FomodInstaller::FileEntry> entries) {
+        std::stable_sort(entries.begin(), entries.end(), [](const auto& left, const auto& right) {
+            return left.priority < right.priority;
+        });
+        for (const FomodInstaller::FileEntry& entry : entries) {
+            if (entry.source.isEmpty() || entry.source == QStringLiteral("."))
+                continue;
+            const QString stagedSource =
+                basePath.isEmpty() ? entry.source : basePath + QLatin1Char('/') + entry.source;
+            if (stagedSource.startsWith(fomodPrefix, Qt::CaseInsensitive) ||
+                stagedSource.compare(fomodPrefix.chopped(1), Qt::CaseInsensitive) == 0)
+                continue;
+            if (entry.isFolder) {
+                QString destinationBase = entry.hasDestination ? entry.destination : entry.source;
+                if (destinationBase == QStringLiteral("."))
+                    destinationBase.clear();
+                const QString foldedPrefix = stagedSource.toCaseFolded() + QLatin1Char('/');
+                for (const QString& file : packageFiles) {
+                    if (!file.toCaseFolded().startsWith(foldedPrefix))
+                        continue;
+                    const QString inside = file.mid(foldedPrefix.size());
+                    const QString destination = destinationBase.isEmpty()
+                                                    ? inside
+                                                    : destinationBase + QLatin1Char('/') + inside;
+                    const QString clean = QDir::cleanPath(destination);
+                    if (isSafeRelativePath(clean))
+                        destinations.insert(file, clean);
+                }
+            } else {
+                const QString actual = filesByFolded.value(stagedSource.toCaseFolded());
+                if (actual.isEmpty())
+                    continue;
+                QString destination;
+                if (entry.hasDestination && entry.destination != QStringLiteral(".") &&
+                    !entry.destination.isEmpty()) {
+                    destination = entry.destinationIsFolder ? entry.destination + QLatin1Char('/') +
+                                                                  QFileInfo(entry.source).fileName()
+                                                            : entry.destination;
+                } else {
+                    destination = entry.source;
+                }
+                const QString clean = QDir::cleanPath(destination);
+                if (isSafeRelativePath(clean))
+                    destinations.insert(actual, clean);
+            }
+        }
+    };
+
+    addEntries(module.requiredFiles);
+    for (qsizetype stepIndex = 0; stepIndex < module.steps.size(); ++stepIndex) {
+        if (!state.visibleSteps.contains(stepIndex))
+            continue;
+        const FomodInstaller::Step& step = module.steps.at(stepIndex);
+        for (qsizetype groupIndex = 0; groupIndex < step.groups.size(); ++groupIndex) {
+            if (!state.visibleGroups.contains(
+                    QStringLiteral("%1.%2").arg(stepIndex).arg(groupIndex)))
+                continue;
+            const FomodInstaller::Group& group = step.groups.at(groupIndex);
+            for (qsizetype pluginIndex = 0; pluginIndex < group.plugins.size(); ++pluginIndex) {
+                if (selections.contains(FomodInstaller::pluginKey(static_cast<int>(stepIndex),
+                                                                  static_cast<int>(groupIndex),
+                                                                  static_cast<int>(pluginIndex))))
+                    addEntries(group.plugins.at(pluginIndex).files);
+            }
+        }
+    }
+    for (const FomodInstaller::Pattern& pattern : module.patterns) {
+        if (!pattern.dependencies ||
+            FomodInstaller::evaluate(*pattern.dependencies, state.flags, gamePath, nullptr))
+            addEntries(pattern.files);
+    }
+    return destinations;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+QString fomodImageUrl(const QString& stageRoot, const QString& basePath, const QString& image) {
+    if (image.isEmpty() || image == QStringLiteral("."))
+        return {};
+    const QStringList candidates{basePath.isEmpty() ? image : basePath + QLatin1Char('/') + image,
+                                 image};
+    for (const QString& candidate : candidates) {
+        const QString path = QDir(stageRoot).filePath(candidate);
+        if (QFileInfo(path).isFile())
+            return QUrl::fromLocalFile(path).toString();
+    }
+    return {};
+}
+
+QString fomodDependencyText(const std::optional<FomodInstaller::Dependency>& dependency,
+                            const QHash<QString, QString>& flags, const QString& gamePath,
+                            bool* met) {
+    if (!dependency) {
+        if (met != nullptr)
+            *met = true;
+        return {};
+    }
+    QStringList unmet;
+    const bool satisfied = FomodInstaller::evaluate(*dependency, flags, gamePath, &unmet);
+    if (met != nullptr)
+        *met = satisfied;
+    return satisfied || unmet.isEmpty()
+               ? QString{}
+               : QStringLiteral("Requires %1").arg(unmet.join(QStringLiteral("; ")));
+}
+
+QVariantMap serializeFomod(const FomodInstaller::Module& module, const QString& basePath,
+                           const QString& stageRoot, const QSet<QString>& selections,
+                           const QString& gamePath) {
+    const FomodEffectiveState state = computeFomodState(module, selections, gamePath);
+    bool moduleMet = true;
+    const QString moduleText =
+        fomodDependencyText(module.moduleDependencies, state.flags, gamePath, &moduleMet);
+    QVariantList steps;
+    for (qsizetype stepIndex = 0; stepIndex < module.steps.size(); ++stepIndex) {
+        const FomodInstaller::Step& step = module.steps.at(stepIndex);
+        QVariantList groups;
+        for (qsizetype groupIndex = 0; groupIndex < step.groups.size(); ++groupIndex) {
+            const FomodInstaller::Group& group = step.groups.at(groupIndex);
+            QVariantList plugins;
+            for (qsizetype pluginIndex = 0; pluginIndex < group.plugins.size(); ++pluginIndex) {
+                const FomodInstaller::Plugin& plugin = group.plugins.at(pluginIndex);
+                bool depsMet = true;
+                const QString depsText =
+                    fomodDependencyText(plugin.dependencies, state.flags, gamePath, &depsMet);
+                plugins.append(QVariantMap{
+                    {"name", plugin.name},
+                    {"description", plugin.description},
+                    {"imageUrl", fomodImageUrl(stageRoot, basePath, plugin.image)},
+                    {"typeName", plugin.typeName},
+                    {"selected", selections.contains(FomodInstaller::pluginKey(
+                                     static_cast<int>(stepIndex), static_cast<int>(groupIndex),
+                                     static_cast<int>(pluginIndex)))},
+                    {"locked", FomodInstaller::isLocked(group, plugin)},
+                    {"usable", FomodInstaller::isUsable(plugin)},
+                    {"dependenciesMet", depsMet},
+                    {"dependencyText", depsText},
+                    {"fileCount", plugin.files.size()},
+                    {"stepIndex", static_cast<int>(stepIndex)},
+                    {"groupIndex", static_cast<int>(groupIndex)},
+                    {"pluginIndex", static_cast<int>(pluginIndex)}});
+            }
+            groups.append(QVariantMap{
+                {"name", group.name},
+                {"type", group.type},
+                {"visible", state.visibleGroups.contains(
+                                QStringLiteral("%1.%2").arg(stepIndex).arg(groupIndex))},
+                {"stepIndex", static_cast<int>(stepIndex)},
+                {"groupIndex", static_cast<int>(groupIndex)},
+                {"plugins", plugins}});
+        }
+        steps.append(QVariantMap{{"name", step.name},
+                                 {"visible", state.visibleSteps.contains(stepIndex)},
+                                 {"stepIndex", static_cast<int>(stepIndex)},
+                                 {"groups", groups}});
+    }
+    return {{"moduleName", module.name},
+            {"moduleImageUrl", fomodImageUrl(stageRoot, basePath, module.image)},
+            {"moduleDependenciesMet", moduleMet},
+            {"moduleDependencyText", moduleText},
+            {"steps", steps}};
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool findFomodConfig(const QStringList& files, QString* relativePath, QString* basePath) {
+    const QString suffix = QStringLiteral("fomod/moduleconfig.xml");
+    QString best;
+    for (const QString& file : files) {
+        const QString folded = file.toCaseFolded();
+        if (folded == suffix || folded.endsWith(QLatin1Char('/') + suffix)) {
+            if (best.isEmpty() || file.size() < best.size())
+                best = file;
+        }
+    }
+    if (best.isEmpty())
+        return false;
+    if (relativePath != nullptr)
+        *relativePath = best;
+    if (basePath != nullptr) {
+        const qsizetype index = best.toCaseFolded().lastIndexOf(suffix);
+        *basePath = index > 0 ? best.left(index - 1) : QString{};
+    }
+    return true;
+}
+
+std::optional<FomodInstaller::Module>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+detectFomod(const QString& stageRoot, const QStringList& files, QString* basePath, QString* error) {
+    QString relativePath;
+    QString detectedBase;
+    if (!findFomodConfig(files, &relativePath, &detectedBase))
+        return std::nullopt;
+    if (basePath != nullptr)
+        *basePath = std::move(detectedBase);
+    return FomodInstaller::parse(QDir(stageRoot).filePath(relativePath), error);
 }
 
 } // namespace
@@ -346,19 +618,34 @@ ModPackageService::InspectionResult ModPackageService::inspect(const QString& pa
     }
     const bool lmlRoot = packageHasLmlRootInternal(result.files);
     const bool lmlEvidence = topInstallXml || lmlRoot;
-    const QString suggestion = suggestedPackageTargetInternal(result.files, topAsi, lmlEvidence);
+    QString suggestion = suggestedPackageTargetInternal(result.files, topAsi, lmlEvidence);
     result.stagedPath = stage.absolutePath();
-    result.preview = {{"error", QString{}},
-                      {"suggestedTarget", suggestion},
-                      {"suggestedName", suggestedPackageNameInternal(result.files)},
-                      {"candidateFolders", packageFoldersInternal(result.files)},
-                      {"lmlFolders", packageLmlFoldersInternal(result.files)},
-                      {"mixedLayout", packageHasMixedLayoutInternal(result.files)},
-                      {"files", result.files},
-                      {"sourceFiles", result.files},
-                      {"includedFiles", defaultIncludedFiles(result.files)},
-                      {"includedCount", defaultIncludedFiles(result.files).size()},
-                      {"count", result.files.size()}};
+    result.fomodModule =
+        detectFomod(stage.absolutePath(), result.files, &result.fomodBasePath, &result.fomodError);
+    QString suggestedName = suggestedPackageNameInternal(result.files);
+    if (result.fomodModule) {
+        suggestion = QStringLiteral("FOMOD");
+        if (!result.fomodModule->name.isEmpty())
+            suggestedName = result.fomodModule->name;
+    }
+    result.preview = {
+        {"error", QString{}},
+        {"fomod",
+         result.fomodModule
+             ? serializeFomod(*result.fomodModule, result.fomodBasePath, stage.absolutePath(),
+                              FomodInstaller::defaultSelections(*result.fomodModule), {})
+             : QVariantMap{}},
+        {"fomodError", result.fomodError},
+        {"suggestedTarget", suggestion},
+        {"suggestedName", suggestedName},
+        {"candidateFolders", packageFoldersInternal(result.files)},
+        {"lmlFolders", packageLmlFoldersInternal(result.files)},
+        {"mixedLayout", packageHasMixedLayoutInternal(result.files)},
+        {"files", result.files},
+        {"sourceFiles", result.files},
+        {"includedFiles", defaultIncludedFiles(result.files)},
+        {"includedCount", defaultIncludedFiles(result.files).size()},
+        {"count", result.files.size()}};
     return result;
 }
 
@@ -391,7 +678,8 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
             return result;
         }
         const QStringList destinations = packageDestinationsForTargetInternal(
-            packageRelative, target, name, hasLmlRoot, lmlFolder, packageLmlFolders);
+            packageRelative, target, name, hasLmlRoot, lmlFolder, packageLmlFolders,
+            request.fomodDestinations, request.fomodBasePath);
         for (const QString& destination : destinations) {
             plan.append({file, destination});
             members.append(destination);
@@ -684,12 +972,12 @@ QString ModPackageService::pathForTarget(const QString& file, const QString& tar
                                          bool hasLmlRoot, const QString& lmlFolder) {
     return packagePathForTargetInternal(file, target, hasLmlRoot, lmlFolder);
 }
-QStringList ModPackageService::destinationsForTarget(const QString& file, const QString& target,
-                                                     const QString& modName, bool hasLmlRoot,
-                                                     const QString& lmlFolder,
-                                                     const QStringList& lmlFolders) {
+QStringList ModPackageService::destinationsForTarget(
+    const QString& file, const QString& target, const QString& modName, bool hasLmlRoot,
+    const QString& lmlFolder, const QStringList& lmlFolders,
+    const QHash<QString, QString>& fomodDestinations, const QString& fomodBasePath) {
     return packageDestinationsForTargetInternal(file, target, modName, hasLmlRoot, lmlFolder,
-                                                lmlFolders);
+                                                lmlFolders, fomodDestinations, fomodBasePath);
 }
 
 QString ModPackageService::beginInspection() {
@@ -710,7 +998,17 @@ void ModPackageService::acceptInspection(const InspectionResult& result) {
     m_selectedLmlFolder.clear();
     m_inspectedSourcePath = QDir::cleanPath(QDir::fromNativeSeparators(result.sourcePath));
     m_packageFiles = result.files;
+    m_fomod = result.fomodModule;
+    m_fomodBasePath = result.fomodBasePath;
+    m_fomodError = result.fomodError;
     m_includedPackageFiles = defaultIncludedFiles(m_packageFiles);
+    if (m_fomod) {
+        m_fomodSelections = FomodInstaller::defaultSelections(*m_fomod);
+        applyFomodSelections();
+    } else {
+        m_fomodSelections.clear();
+        m_fomodDestinations.clear();
+    }
 }
 
 void ModPackageService::clearInspection() {
@@ -723,6 +1021,11 @@ void ModPackageService::clearInspection() {
     m_packageRootFiles.clear();
     m_packageFiles.clear();
     m_includedPackageFiles.clear();
+    m_fomod.reset();
+    m_fomodBasePath.clear();
+    m_fomodError.clear();
+    m_fomodSelections.clear();
+    m_fomodDestinations.clear();
 }
 
 bool ModPackageService::hasInspection() const {
@@ -753,6 +1056,79 @@ bool ModPackageService::setPackageFileIncluded(const QString& relativePath, bool
         m_includedPackageFiles.removeAll(relativePath);
     }
     m_includedPackageFiles.sort(Qt::CaseInsensitive);
+    return true;
+}
+
+bool ModPackageService::hasFomod() const { return m_fomod.has_value(); }
+
+const QHash<QString, QString>& ModPackageService::fomodDestinations() const {
+    return m_fomodDestinations;
+}
+
+QString ModPackageService::fomodBasePath() const { return m_fomodBasePath; }
+
+void ModPackageService::applyFomodSelections() {
+    if (!m_fomod)
+        return;
+    const FomodEffectiveState state = computeFomodState(*m_fomod, m_fomodSelections, {});
+    m_fomodDestinations =
+        resolveFomodFiles(*m_fomod, m_packageFiles, m_fomodBasePath, m_fomodSelections, state, {});
+    m_includedPackageFiles = m_fomodDestinations.keys();
+    m_includedPackageFiles.sort(Qt::CaseInsensitive);
+}
+
+QVariantMap ModPackageService::fomodPreview(const QString& gamePath) const {
+    if (!m_fomod)
+        return {};
+    return serializeFomod(*m_fomod, m_fomodBasePath, m_packageStageRoot, m_fomodSelections,
+                          gamePath);
+}
+
+bool ModPackageService::setFomodPluginSelected(int stepIndex, int groupIndex, int pluginIndex,
+                                               bool selected) {
+    if (!m_fomod || stepIndex < 0 || stepIndex >= m_fomod->steps.size())
+        return false;
+    const FomodInstaller::Step& step = m_fomod->steps.at(stepIndex);
+    if (groupIndex < 0 || groupIndex >= step.groups.size())
+        return false;
+    const FomodInstaller::Group& group = step.groups.at(groupIndex);
+    if (pluginIndex < 0 || pluginIndex >= group.plugins.size())
+        return false;
+    const FomodInstaller::Plugin& plugin = group.plugins.at(pluginIndex);
+    if (!FomodInstaller::isUsable(plugin))
+        return false;
+    if (FomodInstaller::isLocked(group, plugin))
+        selected = true;
+    const QString key = FomodInstaller::pluginKey(stepIndex, groupIndex, pluginIndex);
+    const bool radioGroup =
+        group.type.compare(QStringLiteral("SelectExactlyOne"), Qt::CaseInsensitive) == 0 ||
+        group.type.compare(QStringLiteral("SelectAtMostOne"), Qt::CaseInsensitive) == 0;
+    if (selected && radioGroup) {
+        for (qsizetype index = 0; index < group.plugins.size(); ++index)
+            m_fomodSelections.remove(
+                FomodInstaller::pluginKey(stepIndex, groupIndex, static_cast<int>(index)));
+    }
+    if (selected)
+        m_fomodSelections.insert(key);
+    else
+        m_fomodSelections.remove(key);
+    applyFomodSelections();
+    return true;
+}
+
+bool ModPackageService::clearFomodGroup(int stepIndex, int groupIndex) {
+    if (!m_fomod || stepIndex < 0 || stepIndex >= m_fomod->steps.size())
+        return false;
+    const FomodInstaller::Step& step = m_fomod->steps.at(stepIndex);
+    if (groupIndex < 0 || groupIndex >= step.groups.size())
+        return false;
+    const FomodInstaller::Group& group = step.groups.at(groupIndex);
+    for (qsizetype pluginIndex = 0; pluginIndex < group.plugins.size(); ++pluginIndex) {
+        if (!FomodInstaller::isLocked(group, group.plugins.at(pluginIndex)))
+            m_fomodSelections.remove(
+                FomodInstaller::pluginKey(stepIndex, groupIndex, static_cast<int>(pluginIndex)));
+    }
+    applyFomodSelections();
     return true;
 }
 
@@ -820,7 +1196,17 @@ QVariantMap ModPackageService::inspectFolder(const QString& sourcePath,
 
     m_stagedPackage = selectedStage;
     m_packageFiles = selectedFiles;
+    m_fomod = detectFomod(selectedStage, selectedFiles, &m_fomodBasePath, &m_fomodError);
+    if (!m_fomod)
+        m_fomodBasePath.clear();
     m_includedPackageFiles = defaultIncludedFiles(m_packageFiles);
+    if (m_fomod) {
+        m_fomodSelections = FomodInstaller::defaultSelections(*m_fomod);
+        applyFomodSelections();
+    } else {
+        m_fomodSelections.clear();
+        m_fomodDestinations.clear();
+    }
     bool topAsi = false;
     bool topInstallXml = false;
     for (const QString& file : selectedFiles) {
@@ -835,13 +1221,19 @@ QVariantMap ModPackageService::inspectFolder(const QString& sourcePath,
                                          .fileName()
                                          .compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0;
     const bool lmlEvidence = topInstallXml || lmlRoot || selectedFromLml;
-    const QString suggestion = suggestedPackageTargetInternal(selectedFiles, topAsi, lmlEvidence);
+    QString suggestion = suggestedPackageTargetInternal(selectedFiles, topAsi, lmlEvidence);
+    if (m_fomod)
+        suggestion = QStringLiteral("FOMOD");
     QString name = suggestedPackageNameInternal(selectedFiles);
+    if (m_fomod && !m_fomod->name.isEmpty())
+        name = m_fomod->name;
     if (name.isEmpty())
         name = lmlFolderNameInPathInternal(m_selectedPackageFolder);
     if (name.isEmpty())
         name = m_selectedLmlFolder;
     return {{"error", QString{}},
+            {"fomod", fomodPreview({})},
+            {"fomodError", m_fomodError},
             {"suggestedTarget", suggestion},
             {"suggestedName", name},
             {"candidateFolders", packageFoldersInternal(m_packageRootFiles)},
@@ -858,18 +1250,27 @@ QVariantMap ModPackageService::inspectFolder(const QString& sourcePath,
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QString& target,
                                              const QString& modName) const {
-    if (m_stagedPackage.isEmpty() || (target != "ASI" && target != "LML" && target != "MIXED"))
+    if (m_stagedPackage.isEmpty() ||
+        (target != "ASI" && target != "LML" && target != "MIXED" && target != "FOMOD"))
         return {{"error", QStringLiteral("Select a valid installation target first.")}};
+    if (target == "FOMOD" && !m_fomod)
+        return {{"error", QStringLiteral("This package has no FOMOD configuration.")}};
     const QStringList& includedFiles = m_includedPackageFiles;
     const QString folderName = QFileInfo(modName.trimmed()).fileName();
     if (folderName.isEmpty() || folderName == "." || folderName == "..")
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
+    const QHash<QString, QString> fomodDestinations =
+        target == QStringLiteral("FOMOD") && m_fomod
+            ? resolveFomodFiles(*m_fomod, m_packageFiles, m_fomodBasePath, m_fomodSelections,
+                                computeFomodState(*m_fomod, m_fomodSelections, gamePath), gamePath)
+            : QHash<QString, QString>{};
     QVariantList resultFiles;
     const bool sourceHasLmlRoot = packageHasLmlRootInternal(m_packageFiles);
     const QStringList sourceLmlFolders = packageLmlFoldersInternal(m_packageFiles);
     for (const QString& file : m_packageFiles) {
         const QStringList destinations = packageDestinationsForTargetInternal(
-            file, target, folderName, sourceHasLmlRoot, m_selectedLmlFolder, sourceLmlFolders);
+            file, target, folderName, sourceHasLmlRoot, m_selectedLmlFolder, sourceLmlFolders,
+            fomodDestinations, m_fomodBasePath);
         for (const QString& destination : destinations)
             resultFiles.append(QVariantMap{{"sourcePath", file}, {"path", destination}});
     }
@@ -879,7 +1280,8 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
     QSet<QString> installedLmlFolders;
     for (const QString& file : includedFiles) {
         const QStringList destinations = packageDestinationsForTargetInternal(
-            file, target, folderName, hasLmlRoot, m_selectedLmlFolder, packageLmlFolders);
+            file, target, folderName, hasLmlRoot, m_selectedLmlFolder, packageLmlFolders,
+            fomodDestinations, m_fomodBasePath);
         for (const QString& destination : destinations) {
             if (QFileInfo::exists(QDir(gamePath).filePath(destination)))
                 conflicts.append(destination);
@@ -896,7 +1298,44 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
         if (QFileInfo::exists(QDir(gamePath).filePath("lml/mods.xml")))
             conflicts.append("lml/mods.xml (LML registration)");
     }
-    return {{"error", QString{}},
+    QString previewError;
+    if (target == QStringLiteral("FOMOD") && m_fomod) {
+        const FomodEffectiveState state = computeFomodState(*m_fomod, m_fomodSelections, gamePath);
+        for (qsizetype stepIndex = 0; stepIndex < m_fomod->steps.size() && previewError.isEmpty();
+             ++stepIndex) {
+            if (!state.visibleSteps.contains(stepIndex))
+                continue;
+            for (qsizetype groupIndex = 0; groupIndex < m_fomod->steps.at(stepIndex).groups.size();
+                 ++groupIndex) {
+                const FomodInstaller::Group& group =
+                    m_fomod->steps.at(stepIndex).groups.at(groupIndex);
+                const bool needsSelection = group.type.compare(QStringLiteral("SelectAtLeastOne"),
+                                                               Qt::CaseInsensitive) == 0 ||
+                                            group.type.compare(QStringLiteral("SelectExactlyOne"),
+                                                               Qt::CaseInsensitive) == 0;
+                if (!needsSelection || !state.visibleGroups.contains(
+                                           QStringLiteral("%1.%2").arg(stepIndex).arg(groupIndex)))
+                    continue;
+                bool anySelected = false;
+                for (qsizetype pluginIndex = 0; pluginIndex < group.plugins.size(); ++pluginIndex) {
+                    if (FomodInstaller::isUsable(group.plugins.at(pluginIndex)) &&
+                        m_fomodSelections.contains(FomodInstaller::pluginKey(
+                            static_cast<int>(stepIndex), static_cast<int>(groupIndex),
+                            static_cast<int>(pluginIndex)))) {
+                        anySelected = true;
+                        break;
+                    }
+                }
+                if (!anySelected)
+                    previewError =
+                        QStringLiteral("Select at least one option in “%1”.")
+                            .arg(group.name.isEmpty() ? QStringLiteral("this group") : group.name);
+            }
+        }
+    }
+    return {{"error", previewError},
+            {"fomod", m_fomod ? fomodPreview(gamePath) : QVariantMap{}},
+            {"fomodError", m_fomodError},
             {"suggestedTarget", QString{}},
             {"suggestedName", suggestedPackageNameInternal(m_packageFiles)},
             {"candidateFolders", packageFoldersInternal(m_packageRootFiles)},

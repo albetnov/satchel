@@ -70,6 +70,8 @@ qt_add_executable(mod-controller-tests
     ../src/app/mods/ModDeletionService.h
     ../src/app/mods/ModPackageService.cpp
     ../src/app/mods/ModPackageService.h
+    ../src/app/mods/FomodInstaller.cpp
+    ../src/app/mods/FomodInstaller.h
     ../src/app/mods/ModScanner.cpp
     ../src/app/mods/LmlCatalog.cpp
     ../src/app/mods/LmlCatalog.h

@@ -78,6 +78,8 @@ set(APP_CPP_SOURCES
     src/app/mods/ModDeletionService.h
     src/app/mods/ModPackageService.cpp
     src/app/mods/ModPackageService.h
+    src/app/mods/FomodInstaller.cpp
+    src/app/mods/FomodInstaller.h
     src/app/mods/ModScanner.cpp
     src/app/mods/ModScanner.h
     src/app/mods/LmlCatalog.cpp
