@@ -202,11 +202,33 @@ QString lmlFolderNameInPathInternal(const QString& path) {
 QString suggestedPackageNameInternal(const QStringList& files) {
     for (const QString& file : files) {
         const QString normalized = QDir::fromNativeSeparators(file);
-        if (!normalized.endsWith(QStringLiteral(".asi"), Qt::CaseInsensitive))
-            continue;
-        return QFileInfo(normalized).completeBaseName();
+        if (!normalized.contains(QLatin1Char('/')) &&
+            normalized.endsWith(QStringLiteral(".asi"), Qt::CaseInsensitive))
+            return QFileInfo(normalized).completeBaseName();
+    }
+    for (const QString& file : files) {
+        const QString normalized = QDir::fromNativeSeparators(file);
+        const QStringList parts = normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        if (parts.size() == 3 &&
+            parts.constFirst().compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0 &&
+            parts.constLast().compare(QStringLiteral("install.xml"), Qt::CaseInsensitive) == 0)
+            return parts.at(1);
     }
     return packageLmlFolderInternal(files);
+}
+
+QString singleTopFolderInternal(const QStringList& files) {
+    if (files.isEmpty())
+        return {};
+    const QString first = QDir::fromNativeSeparators(files.constFirst())
+                              .split(QLatin1Char('/'), Qt::SkipEmptyParts)
+                              .constFirst();
+    const bool allUnderFirst = std::all_of(files.cbegin(), files.cend(), [&](const QString& file) {
+        const QStringList parts =
+            QDir::fromNativeSeparators(file).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        return parts.size() > 1 && parts.constFirst().compare(first, Qt::CaseInsensitive) == 0;
+    });
+    return allUnderFirst ? first : QString{};
 }
 
 // File path and target are distinct values supplied by the package preview.
@@ -282,6 +304,11 @@ QStringList installedLmlFolders(const QVariantList& members) {
     for (const QVariant& member : members) {
         const QStringList parts = QDir::fromNativeSeparators(member.toString()).split('/');
         if (parts.size() < 3 || parts.constFirst().compare("lml", Qt::CaseInsensitive) != 0)
+            continue;
+        // lml/replace and lml/stream are LML's built-in folders, not mods:
+        // they load without a mods.xml registration of their own.
+        if (parts.at(1).compare(QStringLiteral("replace"), Qt::CaseInsensitive) == 0 ||
+            parts.at(1).compare(QStringLiteral("stream"), Qt::CaseInsensitive) == 0)
             continue;
         folders.insert(parts.at(1).toCaseFolded(), parts.at(1));
         folderKeys.insert(parts.at(1).toCaseFolded());
@@ -521,13 +548,22 @@ QVariantMap serializeFomod(const FomodInstaller::Module& module, const QString& 
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool findFomodConfig(const QStringList& files, QString* relativePath, QString* basePath) {
-    const QString suffix = QStringLiteral("fomod/moduleconfig.xml");
     QString best;
-    for (const QString& file : files) {
+    bool bestInFomodFolder = false;
+    for (const QString& rawFile : files) {
+        QString file = QDir::fromNativeSeparators(rawFile);
+        while (file.startsWith(QStringLiteral("./")))
+            file.remove(0, 2);
         const QString folded = file.toCaseFolded();
-        if (folded == suffix || folded.endsWith(QLatin1Char('/') + suffix)) {
-            if (best.isEmpty() || file.size() < best.size())
-                best = file;
+        const QString fileName = QFileInfo(folded).fileName();
+        if (fileName != QStringLiteral("moduleconfig.xml"))
+            continue;
+        const QString parent = QFileInfo(folded).path();
+        const bool inFomodFolder = QFileInfo(parent).fileName() == QStringLiteral("fomod");
+        if (best.isEmpty() || (inFomodFolder && !bestInFomodFolder) ||
+            (inFomodFolder == bestInFomodFolder && file.size() < best.size())) {
+            best = file;
+            bestInFomodFolder = inFomodFolder;
         }
     }
     if (best.isEmpty())
@@ -535,8 +571,16 @@ bool findFomodConfig(const QStringList& files, QString* relativePath, QString* b
     if (relativePath != nullptr)
         *relativePath = best;
     if (basePath != nullptr) {
-        const qsizetype index = best.toCaseFolded().lastIndexOf(suffix);
-        *basePath = index > 0 ? best.left(index - 1) : QString{};
+        const QString parent = QFileInfo(best).path();
+        if (parent == QStringLiteral("."))
+            *basePath = QString{};
+        else if (QFileInfo(parent).fileName().compare(QStringLiteral("fomod"),
+                                                      Qt::CaseInsensitive) == 0) {
+            const QString grandParent = QFileInfo(parent).path();
+            *basePath = grandParent == QStringLiteral(".") ? QString{} : grandParent;
+        } else {
+            *basePath = parent;
+        }
     }
     return true;
 }
@@ -608,21 +652,41 @@ ModPackageService::InspectionResult ModPackageService::inspect(const QString& pa
         result.preview = {{"error", QStringLiteral("The selected package contains no files.")}};
         return result;
     }
+    result.rootFiles = result.files;
+    result.stagedPath = stage.absolutePath();
+    QString effectiveStage = stage.absolutePath();
+    // Most Nexus archives wrap everything in one top folder; treat that
+    // folder as the package root automatically (the folder picker remains
+    // available to choose differently). An lml/ wrapper is not unwrapped:
+    // detection on the root view is already correct there.
+    const QString wrapper = singleTopFolderInternal(result.files);
+    if (!wrapper.isEmpty() && wrapper.compare(QStringLiteral("lml"), Qt::CaseInsensitive) != 0) {
+        QStringList stripped;
+        const QString prefix = wrapper + QLatin1Char('/');
+        for (const QString& file : result.files)
+            if (file.startsWith(prefix))
+                stripped.append(file.mid(prefix.size()));
+        if (!stripped.isEmpty()) {
+            result.selectedFolder = wrapper;
+            effectiveStage = stage.filePath(wrapper);
+            result.files = stripped;
+        }
+    }
+    const QStringList& effectiveFiles = result.files;
     bool topAsi = false;
     bool topInstallXml = false;
-    for (const QString& file : result.files) {
+    for (const QString& file : effectiveFiles) {
         if (!file.contains('/')) {
             topAsi |= file.endsWith(".asi", Qt::CaseInsensitive);
             topInstallXml |= file.compare("install.xml", Qt::CaseInsensitive) == 0;
         }
     }
-    const bool lmlRoot = packageHasLmlRootInternal(result.files);
+    const bool lmlRoot = packageHasLmlRootInternal(effectiveFiles);
     const bool lmlEvidence = topInstallXml || lmlRoot;
-    QString suggestion = suggestedPackageTargetInternal(result.files, topAsi, lmlEvidence);
-    result.stagedPath = stage.absolutePath();
+    QString suggestion = suggestedPackageTargetInternal(effectiveFiles, topAsi, lmlEvidence);
     result.fomodModule =
-        detectFomod(stage.absolutePath(), result.files, &result.fomodBasePath, &result.fomodError);
-    QString suggestedName = suggestedPackageNameInternal(result.files);
+        detectFomod(effectiveStage, effectiveFiles, &result.fomodBasePath, &result.fomodError);
+    QString suggestedName = suggestedPackageNameInternal(effectiveFiles);
     if (result.fomodModule) {
         suggestion = QStringLiteral("FOMOD");
         if (!result.fomodModule->name.isEmpty())
@@ -630,22 +694,22 @@ ModPackageService::InspectionResult ModPackageService::inspect(const QString& pa
     }
     result.preview = {
         {"error", QString{}},
-        {"fomod",
-         result.fomodModule
-             ? serializeFomod(*result.fomodModule, result.fomodBasePath, stage.absolutePath(),
-                              FomodInstaller::defaultSelections(*result.fomodModule), {})
-             : QVariantMap{}},
+        {"fomod", result.fomodModule
+                      ? serializeFomod(*result.fomodModule, result.fomodBasePath, effectiveStage,
+                                       FomodInstaller::defaultSelections(*result.fomodModule), {})
+                      : QVariantMap{}},
         {"fomodError", result.fomodError},
+        {"selectedFolder", result.selectedFolder},
         {"suggestedTarget", suggestion},
         {"suggestedName", suggestedName},
-        {"candidateFolders", packageFoldersInternal(result.files)},
-        {"lmlFolders", packageLmlFoldersInternal(result.files)},
-        {"mixedLayout", packageHasMixedLayoutInternal(result.files)},
-        {"files", result.files},
-        {"sourceFiles", result.files},
-        {"includedFiles", defaultIncludedFiles(result.files)},
-        {"includedCount", defaultIncludedFiles(result.files).size()},
-        {"count", result.files.size()}};
+        {"candidateFolders", packageFoldersInternal(result.rootFiles)},
+        {"lmlFolders", packageLmlFoldersInternal(effectiveFiles)},
+        {"mixedLayout", packageHasMixedLayoutInternal(effectiveFiles)},
+        {"files", effectiveFiles},
+        {"sourceFiles", result.rootFiles},
+        {"includedFiles", defaultIncludedFiles(effectiveFiles)},
+        {"includedCount", defaultIncludedFiles(effectiveFiles).size()},
+        {"count", effectiveFiles.size()}};
     return result;
 }
 
@@ -928,6 +992,16 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
         nexusMetadata.remove("isUpdate");
         nexusMetadata.remove("updateModName");
         nexusMetadata.remove("updateTarget");
+        const QString linkedModId = nexusMetadata.value("nexusLinkModId").toString();
+        const QString linkedUrl = nexusMetadata.value("nexusLinkUrl").toString();
+        nexusMetadata.remove("nexusLinkModId");
+        nexusMetadata.remove("nexusLinkUrl");
+        if (!linkedModId.isEmpty() && nexusMetadata.value("modId").toString().isEmpty()) {
+            nexusMetadata.insert("modId", linkedModId);
+            if (!linkedUrl.isEmpty())
+                nexusMetadata.insert("sourceUrl", linkedUrl);
+            nexusMetadata.insert("associationSource", QStringLiteral("manual"));
+        }
         result.mod.insert("nexus", nexusMetadata);
     }
     result.success = true;
@@ -991,10 +1065,12 @@ void ModPackageService::acceptInspection(const InspectionResult& result) {
         clearInspection();
         return;
     }
-    m_stagedPackage = result.stagedPath;
     m_packageStageRoot = result.stagedPath;
-    m_packageRootFiles = result.files;
-    m_selectedPackageFolder.clear();
+    m_stagedPackage = result.selectedFolder.isEmpty()
+                          ? result.stagedPath
+                          : QDir(result.stagedPath).filePath(result.selectedFolder);
+    m_packageRootFiles = result.rootFiles.isEmpty() ? result.files : result.rootFiles;
+    m_selectedPackageFolder = result.selectedFolder;
     m_selectedLmlFolder.clear();
     m_inspectedSourcePath = QDir::cleanPath(QDir::fromNativeSeparators(result.sourcePath));
     m_packageFiles = result.files;
@@ -1026,6 +1102,8 @@ void ModPackageService::clearInspection() {
     m_fomodError.clear();
     m_fomodSelections.clear();
     m_fomodDestinations.clear();
+    m_cachedPreview.clear();
+    m_cachedPreviewKey.clear();
 }
 
 bool ModPackageService::hasInspection() const {
@@ -1259,6 +1337,24 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
     const QString folderName = QFileInfo(modName.trimmed()).fileName();
     if (folderName.isEmpty() || folderName == "." || folderName == "..")
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
+    // The mod name only affects destinations for LML/MIXED targets; for
+    // ASI/FOMOD the whole preview is name-independent, so repeated calls
+    // while typing a name reuse the cached result instead of remapping
+    // every file and restatting every destination per keystroke.
+    const QString nameKey = (target == QStringLiteral("LML") || target == QStringLiteral("MIXED"))
+                                ? folderName
+                                : QString{};
+    QStringList selectionKeys(m_fomodSelections.constBegin(), m_fomodSelections.constEnd());
+    selectionKeys.sort();
+    const QString cacheKey = target + QLatin1Char('|') + nameKey + QLatin1Char('|') + gamePath +
+                             QLatin1Char('|') + m_stagedPackage + QLatin1Char('|') +
+                             m_selectedPackageFolder + QLatin1Char('|') + m_selectedLmlFolder +
+                             QLatin1Char('|') +
+                             QString::number(qHash(includedFiles.join(QLatin1Char('\n')))) +
+                             QLatin1Char('|') + selectionKeys.join(QLatin1Char(',')) +
+                             QLatin1Char('|') + QString::number(m_packageFiles.size());
+    if (!m_cachedPreview.isEmpty() && cacheKey == m_cachedPreviewKey)
+        return m_cachedPreview;
     const QHash<QString, QString> fomodDestinations =
         target == QStringLiteral("FOMOD") && m_fomod
             ? resolveFomodFiles(*m_fomod, m_packageFiles, m_fomodBasePath, m_fomodSelections,
@@ -1333,20 +1429,23 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
             }
         }
     }
-    return {{"error", previewError},
-            {"fomod", m_fomod ? fomodPreview(gamePath) : QVariantMap{}},
-            {"fomodError", m_fomodError},
-            {"suggestedTarget", QString{}},
-            {"suggestedName", suggestedPackageNameInternal(m_packageFiles)},
-            {"candidateFolders", packageFoldersInternal(m_packageRootFiles)},
-            {"lmlFolders", packageLmlFoldersInternal(m_includedPackageFiles)},
-            {"mixedLayout", packageHasMixedLayoutInternal(includedFiles)},
-            {"selectedFolder", m_selectedPackageFolder},
-            {"sourceFiles", m_packageRootFiles},
-            {"includedFiles", includedFiles},
-            {"includedCount", includedFiles.size()},
-            {"resultFiles", resultFiles},
-            {"conflicts", conflicts},
-            {"files", m_packageFiles},
-            {"count", m_packageFiles.size()}};
+    QVariantMap result{{"error", previewError},
+                       {"fomod", m_fomod ? fomodPreview(gamePath) : QVariantMap{}},
+                       {"fomodError", m_fomodError},
+                       {"suggestedTarget", QString{}},
+                       {"suggestedName", suggestedPackageNameInternal(m_packageFiles)},
+                       {"candidateFolders", packageFoldersInternal(m_packageRootFiles)},
+                       {"lmlFolders", packageLmlFoldersInternal(m_includedPackageFiles)},
+                       {"mixedLayout", packageHasMixedLayoutInternal(includedFiles)},
+                       {"selectedFolder", m_selectedPackageFolder},
+                       {"sourceFiles", m_packageRootFiles},
+                       {"includedFiles", includedFiles},
+                       {"includedCount", includedFiles.size()},
+                       {"resultFiles", resultFiles},
+                       {"conflicts", conflicts},
+                       {"files", m_packageFiles},
+                       {"count", m_packageFiles.size()}};
+    m_cachedPreview = result;
+    m_cachedPreviewKey = cacheKey;
+    return result;
 }

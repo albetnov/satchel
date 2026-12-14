@@ -135,7 +135,7 @@ namespace FomodInstaller {
 
 std::optional<Module> parse(const QString& xmlPath, QString* error) {
     const QFileInfo info(xmlPath);
-    if (!info.isFile() || info.size() > 1024LL * 1024) {
+    if (!info.isFile() || info.size() > 16LL * 1024 * 1024) {
         if (error != nullptr)
             *error = QStringLiteral("The FOMOD configuration is missing or too large.");
         return std::nullopt;

@@ -18,6 +18,8 @@ class ModPackageService final {
         QString stagedPath;
         QString sourcePath;
         QStringList files;
+        QStringList rootFiles;
+        QString selectedFolder;
         std::optional<FomodInstaller::Module> fomodModule;
         QString fomodBasePath;
         QString fomodError;
@@ -104,6 +106,8 @@ class ModPackageService final {
     std::optional<FomodInstaller::Module> m_fomod;
     QString m_fomodBasePath;
     QString m_fomodError;
+    mutable QVariantMap m_cachedPreview;
+    mutable QString m_cachedPreviewKey;
     QSet<QString> m_fomodSelections;
     QHash<QString, QString> m_fomodDestinations;
     std::unique_ptr<QTemporaryDir> m_staging;

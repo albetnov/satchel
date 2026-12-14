@@ -200,6 +200,52 @@ class ModControllerTests final : public QObject {
         QVERIFY(hasRoot);
     }
 
+    void wrappedPackageAutoUnwrapsSingleFolder() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString packageRoot = root.filePath("package");
+        const QString wrapper = packageRoot + "/UNDEAD NIGHTMARE II - ORIGINS";
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(wrapper + "/lml/replace/update/x.ytd", "replace"));
+        QVERIFY(writeFile(wrapper + "/lml/Undead Nightmare II/install.xml", "<Install/>"));
+        QVERIFY(writeFile(wrapper + "/lml/Undead Nightmare II/Scripts/UNII.asi", "plugin"));
+        QVERIFY(writeFile(wrapper + "/NA/data.xml", "na"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(packageRoot);
+        QVERIFY(inspected.wait(5000));
+        const QVariantMap preview = inspected.takeFirst().at(0).toMap();
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+        QCOMPARE(preview.value("suggestedTarget").toString(), QStringLiteral("MIXED"));
+        QCOMPARE(preview.value("selectedFolder").toString(),
+                 QStringLiteral("UNDEAD NIGHTMARE II - ORIGINS"));
+        QVERIFY(preview.value("files").toStringList().contains(QStringLiteral("NA/data.xml")));
+        QVERIFY(preview.value("sourceFiles").toStringList().contains(
+            QStringLiteral("UNDEAD NIGHTMARE II - ORIGINS/NA/data.xml")));
+
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(packageRoot, "MIXED", "Undead Nightmare II - Origins");
+        QVERIFY(completed.wait(5000));
+        const auto result = completed.takeFirst();
+        QVERIFY2(result.at(0).toBool(), qPrintable(result.at(1).toString()));
+        QCOMPARE(readFile(game + "/NA/data.xml"), QByteArray("na"));
+        QCOMPARE(readFile(game + "/lml/replace/update/x.ytd"), QByteArray("replace"));
+        QCOMPARE(readFile(game + "/lml/Undead Nightmare II/install.xml"), QByteArray("<Install/>"));
+        QFile xml(game + "/lml/mods.xml");
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        const QDomNodeList entries = document.elementsByTagName("Mod");
+        QCOMPARE(entries.size(), 1);
+        QCOMPARE(entries.at(0).toElement().attribute("folder"),
+                 QStringLiteral("Undead Nightmare II"));
+    }
+
     void fomodGuidedInstallResolvesSelectionsAndConditionals() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -345,6 +391,61 @@ class ModControllerTests final : public QObject {
                  QStringLiteral("SampleMod"));
     }
 
+    void fomodDetectionSupportsWrapperAndRootLayouts() {
+        const QString config = QStringLiteral(
+            "<config><moduleName>Wrapped FOMOD</moduleName>"
+            "<requiredInstallFiles><file source=\"core.asi\"/></requiredInstallFiles></config>");
+
+        {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            const QString source = root.filePath("package");
+            QVERIFY(writeFile(source + "/Wrapper/fomod/moduleconfig.xml", config.toUtf8()));
+            QVERIFY(writeFile(source + "/Wrapper/core.asi", "plugin"));
+            const auto inspection =
+                ModPackageService::inspect(source, root.filePath("stage"));
+            QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                     qPrintable(inspection.preview.value("error").toString()));
+            QCOMPARE(inspection.preview.value("suggestedTarget").toString(),
+                     QStringLiteral("FOMOD"));
+            QCOMPARE(inspection.preview.value("suggestedName").toString(),
+                     QStringLiteral("Wrapped FOMOD"));
+
+            ModPackageService service;
+            QVERIFY(!service.beginInspection().isEmpty());
+            service.acceptInspection(inspection);
+            QVERIFY(service.hasFomod());
+            const QVariantMap preview =
+                service.previewTarget(root.path(), "FOMOD", "Wrapped FOMOD");
+            QVERIFY2(preview.value("error").toString().isEmpty(),
+                     qPrintable(preview.value("error").toString()));
+            QVERIFY(preview.value("includedFiles").toStringList().contains(
+                QStringLiteral("core.asi")));
+            bool foundDestination = false;
+            for (const QVariant& item : preview.value("resultFiles").toList()) {
+                if (item.toMap().value("sourcePath").toString() ==
+                    QStringLiteral("core.asi")) {
+                    foundDestination = true;
+                    QCOMPARE(item.toMap().value("path").toString(),
+                             QStringLiteral("core.asi"));
+                }
+            }
+            QVERIFY(foundDestination);
+        }
+
+        {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            const QString source = root.filePath("package");
+            QVERIFY(writeFile(source + "/moduleconfig.xml", config.toUtf8()));
+            QVERIFY(writeFile(source + "/core.asi", "plugin"));
+            const auto inspection =
+                ModPackageService::inspect(source, root.filePath("stage"));
+            QCOMPARE(inspection.preview.value("suggestedTarget").toString(),
+                     QStringLiteral("FOMOD"));
+        }
+    }
+
     void malformedFomodFallsBackToManualReview() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -424,6 +525,68 @@ class ModControllerTests final : public QObject {
         QVERIFY(std::any_of(destinations.cbegin(), destinations.cend(), [](const QVariant& item) {
             return item.toMap().value("sourcePath").toString() == QStringLiteral("README.md");
         }));
+    }
+
+    void installStoresManualNexusLink() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/sample.asi", "plugin"));
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                 qPrintable(inspection.preview.value("error").toString()));
+
+        const auto result = ModPackageService::install(
+            {game, stage, QStringLiteral("ASI"), QStringLiteral("Sample"), QStringLiteral("sample.zip"),
+             root.filePath("backup"), false, QString{}, {}, QStringList{QStringLiteral("sample.asi")},
+             QVariantMap{{"nexusLinkModId", "555"},
+                         {"nexusLinkUrl", "https://www.nexusmods.com/reddeadredemption2/mods/555"}}});
+        QVERIFY2(result.success, qPrintable(result.error));
+        const QVariantMap nexus = result.mod.value("nexus").toMap();
+        QCOMPARE(nexus.value("modId").toString(), QStringLiteral("555"));
+        QCOMPARE(nexus.value("sourceUrl").toString(),
+                 QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/555"));
+        QVERIFY(!nexus.contains("nexusLinkModId"));
+    }
+
+    void previewTargetCacheTracksInclusionAndName() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/mod.asi", "plugin"));
+        QVERIFY(writeFile(source + "/settings.ini", "[Mod]\n"));
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                 qPrintable(inspection.preview.value("error").toString()));
+
+        ModPackageService service;
+        QVERIFY(!service.beginInspection().isEmpty());
+        service.acceptInspection(inspection);
+        const QVariantMap first = service.previewTarget(root.path(), "ASI", "Example");
+        QCOMPARE(first.value("includedCount").toInt(), 2);
+        // The name does not affect ASI destinations, so the preview is reused.
+        const QVariantMap renamed = service.previewTarget(root.path(), "ASI", "Different Name");
+        QCOMPARE(renamed, first);
+
+        QVERIFY(service.setPackageFileIncluded(QStringLiteral("settings.ini"), false));
+        const QVariantMap toggled = service.previewTarget(root.path(), "ASI", "Different Name");
+        QCOMPARE(toggled.value("includedCount").toInt(), 1);
+
+        // For LML the name is part of the destination, so it must not be cached away.
+        const QVariantMap alpha = service.previewTarget(root.path(), "LML", "Alpha");
+        const QVariantMap beta = service.previewTarget(root.path(), "LML", "Beta");
+        QVERIFY(alpha != beta);
+        bool alphaFound = false;
+        bool betaFound = false;
+        for (const QVariant& item : alpha.value("resultFiles").toList())
+            alphaFound |= item.toMap().value("path").toString().contains(QStringLiteral("lml/Alpha/"));
+        for (const QVariant& item : beta.value("resultFiles").toList())
+            betaFound |= item.toMap().value("path").toString().contains(QStringLiteral("lml/Beta/"));
+        QVERIFY(alphaFound);
+        QVERIFY(betaFound);
     }
 
     void deletionServiceRejectsUnsafeTarget() {
