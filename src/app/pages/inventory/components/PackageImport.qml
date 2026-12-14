@@ -95,6 +95,16 @@ Item {
         flow.refreshPreview();
     }
 
+    function setFomodPlugin(stepIndex, groupIndex, pluginIndex, selected) {
+        if (modController.setFomodPluginSelected(stepIndex, groupIndex, pluginIndex, selected))
+            flow.refreshPreview();
+    }
+
+    function clearFomodGroup(stepIndex, groupIndex) {
+        if (modController.clearFomodGroup(stepIndex, groupIndex))
+            flow.refreshPreview();
+    }
+
     function showSourceOverview() {
         browseModule.openPackageBrowser(flow.packagePreview.sourceFiles || flow.packagePreview.files || [], flow.packagePreview.includedFiles || []);
     }
@@ -197,6 +207,176 @@ Item {
                                 wrapMode: Text.WordWrap
                             }
                             Label {
+                                visible: !!(flow.packagePreview.fomodError || "")
+                                Layout.fillWidth: true
+                                text: "FOMOD configuration could not be read (" + (flow.packagePreview.fomodError || "") + "). Review the package manually below."
+                                color: flow.theme.gold
+                                wrapMode: Text.WordWrap
+                            }
+                            ColumnLayout {
+                                id: fomodSection
+                                visible: flow.packageTarget === "FOMOD" && !!flow.packagePreview.fomod
+                                Layout.fillWidth: true
+                                spacing: 10
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+                                    Image {
+                                        visible: !!(flow.packagePreview.fomod?.moduleImageUrl || "")
+                                        source: flow.packagePreview.fomod?.moduleImageUrl || ""
+                                        Layout.preferredWidth: 64
+                                        Layout.preferredHeight: 64
+                                        fillMode: Image.PreserveAspectFit
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: flow.packagePreview.fomod?.moduleName || "FOMOD module"
+                                            color: flow.theme.text
+                                            font.pixelSize: 15
+                                            font.weight: Font.DemiBold
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        Label {
+                                            visible: !!(flow.packagePreview.fomod?.moduleDependencyText || "")
+                                            Layout.fillWidth: true
+                                            text: flow.packagePreview.fomod?.moduleDependencyText || ""
+                                            color: flow.theme.gold
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+                                }
+                                Repeater {
+                                    model: flow.packagePreview.fomod?.steps || []
+                                    delegate: ColumnLayout {
+                                        id: stepColumn
+                                        required property var modelData
+                                        visible: modelData.visible !== false
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Label {
+                                            text: modelData.name
+                                            color: flow.theme.text
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Repeater {
+                                            model: stepColumn.modelData.groups || []
+                                            delegate: ColumnLayout {
+                                                id: groupColumn
+                                                required property var modelData
+                                                visible: modelData.visible !== false
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Label {
+                                                    visible: !!modelData.name
+                                                    text: modelData.name
+                                                    color: flow.theme.muted
+                                                }
+                                                Repeater {
+                                                    model: groupColumn.modelData.plugins || []
+                                                    delegate: RowLayout {
+                                                        id: pluginRow
+                                                        required property var modelData
+                                                        Layout.fillWidth: true
+                                                        spacing: 8
+                                                        RadioButton {
+                                                            visible: groupColumn.modelData.type === "SelectExactlyOne" || groupColumn.modelData.type === "SelectAtMostOne"
+                                                            checked: pluginRow.modelData.selected
+                                                            enabled: pluginRow.modelData.usable && !pluginRow.modelData.locked
+                                                            onToggled: {
+                                                                if (checked !== pluginRow.modelData.selected)
+                                                                    flow.setFomodPlugin(pluginRow.modelData.stepIndex, pluginRow.modelData.groupIndex, pluginRow.modelData.pluginIndex, checked);
+                                                            }
+                                                            Accessible.name: "FOMOD option " + pluginRow.modelData.name
+                                                        }
+                                                        CheckBox {
+                                                            visible: groupColumn.modelData.type !== "SelectExactlyOne" && groupColumn.modelData.type !== "SelectAtMostOne"
+                                                            checked: pluginRow.modelData.selected
+                                                            enabled: pluginRow.modelData.usable && !pluginRow.modelData.locked
+                                                            onToggled: {
+                                                                if (checked !== pluginRow.modelData.selected)
+                                                                    flow.setFomodPlugin(pluginRow.modelData.stepIndex, pluginRow.modelData.groupIndex, pluginRow.modelData.pluginIndex, checked);
+                                                            }
+                                                            Accessible.name: "FOMOD option " + pluginRow.modelData.name
+                                                        }
+                                                        Image {
+                                                            visible: !!(pluginRow.modelData.imageUrl || "")
+                                                            source: pluginRow.modelData.imageUrl || ""
+                                                            Layout.preferredWidth: 56
+                                                            Layout.preferredHeight: 56
+                                                            fillMode: Image.PreserveAspectFit
+                                                        }
+                                                        ColumnLayout {
+                                                            Layout.fillWidth: true
+                                                            spacing: 2
+                                                            RowLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 8
+                                                                Label {
+                                                                    Layout.fillWidth: true
+                                                                    text: pluginRow.modelData.name
+                                                                    color: pluginRow.modelData.usable ? flow.theme.text : flow.theme.muted
+                                                                    wrapMode: Text.WordWrap
+                                                                }
+                                                                Label {
+                                                                    visible: pluginRow.modelData.locked
+                                                                    text: "Required"
+                                                                    color: flow.theme.gold
+                                                                }
+                                                                Label {
+                                                                    visible: pluginRow.modelData.typeName === "Recommended"
+                                                                    text: "Recommended"
+                                                                    color: flow.theme.muted
+                                                                }
+                                                                Label {
+                                                                    visible: !pluginRow.modelData.usable
+                                                                    text: "Not usable"
+                                                                    color: flow.theme.gold
+                                                                }
+                                                            }
+                                                            Label {
+                                                                visible: !!pluginRow.modelData.description
+                                                                Layout.fillWidth: true
+                                                                text: pluginRow.modelData.description || ""
+                                                                color: flow.theme.muted
+                                                                wrapMode: Text.WordWrap
+                                                            }
+                                                            Label {
+                                                                visible: !!pluginRow.modelData.dependencyText
+                                                                Layout.fillWidth: true
+                                                                text: pluginRow.modelData.dependencyText || ""
+                                                                color: flow.theme.gold
+                                                                wrapMode: Text.WordWrap
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                RowLayout {
+                                                    visible: groupColumn.modelData.type === "SelectAtMostOne"
+                                                    Layout.fillWidth: true
+                                                    spacing: 8
+                                                    RadioButton {
+                                                        checked: !(groupColumn.modelData.plugins || []).some(plugin => plugin.selected)
+                                                        onToggled: {
+                                                            if (checked)
+                                                                flow.clearFomodGroup(groupColumn.modelData.stepIndex, groupColumn.modelData.groupIndex);
+                                                        }
+                                                        Accessible.name: "FOMOD option None in " + (groupColumn.modelData.name || "group")
+                                                    }
+                                                    Label {
+                                                        text: "None"
+                                                        color: flow.theme.text
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Label {
                                 visible: flow.packageFolderSelectionEnabled
                                 Layout.fillWidth: true
                                 text: "Detection was inconclusive. Choose a folder to rerun it, or change the selection before installing."
@@ -238,10 +418,10 @@ Item {
                                 ComboBox {
                                     id: targetChoice
                                     Layout.fillWidth: true
-                                    model: ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
-                                    currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : -1
+                                    model: flow.packagePreview.fomod ? ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package", "FOMOD · guided install"] : ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
+                                    currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : flow.packageTarget === "FOMOD" ? 3 : -1
                                     onActivated: index => {
-                                        flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : "MIXED";
+                                        flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : index === 2 ? "MIXED" : "FOMOD";
                                         flow.refreshPreview();
                                     }
                                     Accessible.name: "Mod installation target"
@@ -249,7 +429,7 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
+                                text: flow.packageTarget === "FOMOD" ? "FOMOD guided install · destinations follow the module configuration; review the tree below before installing." : flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
                             }

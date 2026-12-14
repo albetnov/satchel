@@ -280,8 +280,96 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
                 for (int index = 0; index < 12; ++index)
                     conflicts.append(QStringLiteral("lml/Existing Mod/files/replaced-file-%1.dat")
                                          .arg(index + 1));
+                const QVariantMap fomodSample{
+                    {"moduleName", "Sample FOMOD package"},
+                    {"moduleImageUrl", ""},
+                    {"moduleDependenciesMet", true},
+                    {"moduleDependencyText", ""},
+                    {"steps",
+                     QVariantList{
+                         QVariantMap{{"name", "Coat variant"},
+                                     {"visible", true},
+                                     {"stepIndex", 0},
+                                     {"groups",
+                                      QVariantList{QVariantMap{
+                                          {"name", "Coat variant"},
+                                          {"type", "SelectExactlyOne"},
+                                          {"visible", true},
+                                          {"stepIndex", 0},
+                                          {"groupIndex", 0},
+                                          {"plugins",
+                                           QVariantList{
+                                               QVariantMap{{"name", "Blue coat"},
+                                                           {"description", "Blue roan coat files."},
+                                                           {"imageUrl", ""},
+                                                           {"typeName", "Recommended"},
+                                                           {"selected", true},
+                                                           {"locked", false},
+                                                           {"usable", true},
+                                                           {"dependenciesMet", true},
+                                                           {"dependencyText", ""},
+                                                           {"fileCount", 2},
+                                                           {"stepIndex", 0},
+                                                           {"groupIndex", 0},
+                                                           {"pluginIndex", 0}},
+                                               QVariantMap{{"name", "Red coat"},
+                                                           {"description", "Red roan coat files."},
+                                                           {"imageUrl", ""},
+                                                           {"typeName", "Optional"},
+                                                           {"selected", false},
+                                                           {"locked", false},
+                                                           {"usable", true},
+                                                           {"dependenciesMet", true},
+                                                           {"dependencyText", ""},
+                                                           {"fileCount", 2},
+                                                           {"stepIndex", 0},
+                                                           {"groupIndex", 0},
+                                                           {"pluginIndex", 1}}}}}}}},
+                         QVariantMap{
+                             {"name", "Extras"},
+                             {"visible", true},
+                             {"stepIndex", 1},
+                             {"groups",
+                              QVariantList{QVariantMap{
+                                  {"name", "Extras"},
+                                  {"type", "SelectAny"},
+                                  {"visible", true},
+                                  {"stepIndex", 1},
+                                  {"groupIndex", 0},
+                                  {"plugins",
+                                   QVariantList{
+                                       QVariantMap{{"name", "Large trees"},
+                                                   {"description", "Taller background trees."},
+                                                   {"imageUrl", ""},
+                                                   {"typeName", "Optional"},
+                                                   {"selected", true},
+                                                   {"locked", false},
+                                                   {"usable", true},
+                                                   {"dependenciesMet", true},
+                                                   {"dependencyText", ""},
+                                                   {"fileCount", 1},
+                                                   {"stepIndex", 1},
+                                                   {"groupIndex", 0},
+                                                   {"pluginIndex", 0}},
+                                       QVariantMap{{"name", "Extra sound pack"},
+                                                   {"description", "Needs the base sound pack."},
+                                                   {"imageUrl", ""},
+                                                   {"typeName", "Optional"},
+                                                   {"selected", false},
+                                                   {"locked", false},
+                                                   {"usable", true},
+                                                   {"dependenciesMet", false},
+                                                   {"dependencyText",
+                                                    "Requires audio/base.dat (not found "
+                                                    "in the game folder)"},
+                                                   {"fileCount", 1},
+                                                   {"stepIndex", 1},
+                                                   {"groupIndex", 0},
+                                                   {"pluginIndex", 1}}}}}}}}}}};
                 packageImport->setProperty(
-                    "packagePreview", QVariantMap{{"suggestedTarget", "MIXED"},
+                    "packagePreview", QVariantMap{{"suggestedTarget", "FOMOD"},
+                                                  {"fomod", fomodSample},
+                                                  {"fomodError", ""},
                                                   {"conflicts", conflicts},
                                                   {"lmlFolders", QStringList{"Base", "Extras"}},
                                                   {"mixedLayout", true},
@@ -294,7 +382,7 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
                                                   {"error", QString{}}});
                 packageImport->setProperty("packagePath", QStringLiteral("sample-package.zip"));
                 packageImport->setProperty("packageName", QStringLiteral("Sample package"));
-                packageImport->setProperty("packageTarget", QStringLiteral("MIXED"));
+                packageImport->setProperty("packageTarget", QStringLiteral("FOMOD"));
                 packageImport->setProperty("packageDialogMode", QStringLiteral("preview"));
             }
             QTimer::singleShot(500, &app, [window, directory, &app, saved, files, included] {
