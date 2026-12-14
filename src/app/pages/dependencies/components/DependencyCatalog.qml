@@ -150,7 +150,7 @@ Item {
                 downloadReceived: catalog.downloadReceived
                 downloadTotal: catalog.downloadTotal
                 nexusKeyAvailable: nexusModsController.fileApiKeyAvailable
-                nexusDownloadBusy: nexusModsController.downloadActive
+                nexusDownloadBusy: nexusModsController.dependencyDownloadPending
                 nexusDownloading: nexusModsController.downloadActive && nexusModsController.downloadMetadata.purpose === "dependency"
                 nexusWaitingForNxm: nexusModsController.waitingForNxm && nexusModsController.downloadMetadata.purpose === "dependency"
                 nexusDownloadProgress: nexusModsController.downloadProgress

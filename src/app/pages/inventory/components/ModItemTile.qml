@@ -57,7 +57,7 @@ Button {
             }
         }
         Text {
-            text: tile.mod.type === "Mixed" ? (tile.mod.bundleLabel || "ASI + LML") + " bundle" + (tile.mod.imported ? " · imported" : " · detected") + (tile.mod.state === "mixed" ? " · mixed state" : "") : (tile.mod.type === "ASI" ? "ASI plugin" : tile.mod.type === "ROOT" ? "Game-root folder" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")
+            text: (tile.mod.type === "Mixed" ? (tile.mod.bundleLabel || "ASI + LML") + " bundle" + (tile.mod.imported ? " · imported" : " · detected") + (tile.mod.state === "mixed" ? " · mixed state" : "") : (tile.mod.type === "ASI" ? "ASI plugin" : tile.mod.type === "ROOT" ? "Game-root folder" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")) + (!!nexusModsController.nexusUpdateForMod(tile.mod.key || "").availableVersion ? " · update available" : "")
             color: tile.theme.muted
             opacity: tile.mod.state === "disabled" ? 0.72 : 1
             font.pixelSize: 12

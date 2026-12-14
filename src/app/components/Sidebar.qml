@@ -8,6 +8,7 @@ Rectangle {
     id: sidebar
     required property int currentPage
     required property bool compact
+    readonly property int downloadBadge: nexusModsController.downloadQueue.length > 0 ? nexusModsController.downloadQueue.length : nexusModsController.updateResults.filter(result => !!result.availableVersion).length
     signal navigate(int page)
     Theme {
         id: theme
@@ -45,6 +46,10 @@ Rectangle {
                     page: 5
                 },
                 {
+                    label: "Downloads",
+                    page: 7
+                },
+                {
                     label: "Save Manager",
                     page: 6
                 },
@@ -77,7 +82,7 @@ Rectangle {
                     anchors.rightMargin: 10
                     spacing: 0
                     Text {
-                        text: sidebar.compact && navButton.modelData.page === 3 ? "Conflicts" : sidebar.compact && navButton.modelData.page === 4 ? "Exceptions" : navButton.modelData.label
+                        text: (sidebar.compact && navButton.modelData.page === 3 ? "Conflicts" : sidebar.compact && navButton.modelData.page === 4 ? "Exceptions" : navButton.modelData.label) + (navButton.modelData.page === 7 && sidebar.downloadBadge > 0 ? " (" + sidebar.downloadBadge + ")" : "")
                         color: sidebar.currentPage === navButton.modelData.page ? theme.text : theme.muted
                         font.pixelSize: 14
                         font.weight: sidebar.currentPage === navButton.modelData.page ? Font.DemiBold : Font.Normal

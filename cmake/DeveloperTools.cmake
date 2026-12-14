@@ -11,6 +11,9 @@ add_custom_target(capture
     COMMAND "${CMAKE_COMMAND}" -E env
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
         "$<TARGET_FILE:rdr2-mod-manager>" --capture "${PROJECT_SOURCE_DIR}/.impeccable/review"
+    COMMAND "${CMAKE_COMMAND}" -E env
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+        "$<TARGET_FILE:rdr2-mod-manager>" --capture-downloads "${PROJECT_SOURCE_DIR}/.impeccable/review"
     DEPENDS rdr2-mod-manager
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     USES_TERMINAL

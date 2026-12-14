@@ -804,6 +804,32 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
             });
         });
     }
+    const auto downloadsCaptureIndex = args.indexOf("--capture-downloads");
+    if (downloadsCaptureIndex >= 0 && downloadsCaptureIndex + 1 < args.size()) {
+        const QString directory = args.at(downloadsCaptureIndex + 1);
+        QDir().mkpath(directory);
+        nexusModsController.showVisualReviewDownloadsSample();
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QTimer::singleShot(500, &app, [window, directory, &app] {
+            if (!window) {
+                app.exit(2);
+                return;
+            }
+            window->setProperty("gamePath", QStringLiteral("Sample game folder"));
+            window->setProperty("gameFolderSelected", true);
+            window->setProperty("page", 7);
+            QTimer::singleShot(400, &app, [window, directory, &app] {
+                const bool saved = window->grabWindow().save(directory + "/downloads.png");
+                window->resize(760, 620);
+                QTimer::singleShot(400, &app, [window, directory, &app, saved] {
+                    const bool compactSaved =
+                        window->grabWindow().save(directory + "/downloads-compact.png");
+                    std::printf("Downloads captures saved to %s\n", qPrintable(directory));
+                    app.exit(saved && compactSaved ? 0 : 2);
+                });
+            });
+        });
+    }
     const auto presetCaptureIndex = args.indexOf("--capture-preset-manager");
     if (presetCaptureIndex >= 0 && presetCaptureIndex + 1 < args.size()) {
         const QString directory = args.at(presetCaptureIndex + 1);

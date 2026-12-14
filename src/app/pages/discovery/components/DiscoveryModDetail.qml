@@ -699,7 +699,7 @@ Item {
 
                                             ActionButton {
                                                 visible: versionDelegate.modelData.supportsModManagers && !root.detail.isSample
-                                                enabled: root.controller.fileApiKeyAvailable && !!modController.gamePath && !root.controller.downloadActive
+                                                enabled: root.controller.fileApiKeyAvailable && !!modController.gamePath
                                                 primary: root.isNewerNexusVersion(versionDelegate.modelData)
                                                 quiet: !primary
                                                 text: root.isCurrentNexusVersion(versionDelegate.modelData) ? "Installed" : root.isNewerNexusVersion(versionDelegate.modelData) ? "Review update" : "Install version"

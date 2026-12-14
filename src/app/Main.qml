@@ -391,6 +391,20 @@ ApplicationWindow {
                     Qt.callLater(() => inventoryPage.chooseNexusArchive(sourceMetadata));
                 }
             }
+            DownloadsPage {
+                id: downloadsPage
+                visible: root.page === 7
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                controller: nexusModsController
+                host: root
+                theme: t
+                onMessage: text => root.flash(text)
+                onPackageReady: (stagedPath, sourceMetadata) => {
+                    root.page = 0;
+                    Qt.callLater(() => inventoryPage.reviewNexusArchive(stagedPath, sourceMetadata));
+                }
+            }
             SaveManagerPage {
                 visible: root.page === 6
                 Layout.fillWidth: true

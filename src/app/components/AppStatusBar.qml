@@ -24,7 +24,7 @@ Rectangle {
         anchors.rightMargin: 16
 
         Text {
-            text: statusBar.notice || (statusBar.page === 1 ? "Dependency setup · installs write to the selected game folder" : statusBar.page === 3 ? "Conflict Scanner · reports overlapping game resources" : statusBar.page === 4 ? "Exception Reporter · local artifact review" : statusBar.page === 5 ? "Nexus Mods Discovery · packages install through review" : statusBar.page === 6 ? "Save Manager · local Story Mode save files" : statusBar.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
+            text: statusBar.notice || (statusBar.page === 1 ? "Dependency setup · installs write to the selected game folder" : statusBar.page === 3 ? "Conflict Scanner · reports overlapping game resources" : statusBar.page === 4 ? "Exception Reporter · local artifact review" : statusBar.page === 5 ? "Nexus Mods Discovery · packages install through review" : statusBar.page === 7 ? "Nexus Downloads · queue, library, and update checks" : statusBar.page === 6 ? "Save Manager · local Story Mode save files" : statusBar.page === 2 ? "Satchel · RDR 2 Mod Manager" : "Detected inventory · file links are inferred")
             color: statusBar.notice ? statusBar.theme.text : statusBar.theme.muted
             font.pixelSize: 11
             Layout.fillWidth: true

@@ -138,6 +138,11 @@ ColumnLayout {
                 ink: detail.theme.gold
             }
             Tag {
+                visible: !detail.renameEditing && !!nexusModsController.nexusUpdateForMod(detail.host.selectedMod.key || "").availableVersion
+                text: "Update available · " + (nexusModsController.nexusUpdateForMod(detail.host.selectedMod.key || "").availableVersion || "")
+                ink: detail.theme.gold
+            }
+            Tag {
                 visible: !detail.renameEditing && (detail.host.selectedMod.state === "unlisted" || detail.host.selectedMod.state === "unknown")
                 text: detail.host.selectedMod.state === "unlisted" ? "Unlisted in LML" : "State unknown"
                 ink: detail.theme.gold

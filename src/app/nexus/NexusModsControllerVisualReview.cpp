@@ -1,5 +1,7 @@
 #include "NexusModsController.h"
 
+#include <QDir>
+#include <QFile>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
@@ -219,4 +221,77 @@ void NexusModsController::showVisualReviewDetailSample() {
                     {"versionsError", QString{}},
                     {"versions", QVariantList{}}}};
     emit detailStateChanged();
+}
+
+void NexusModsController::showVisualReviewDownloadsSample() {
+    m_sampleLibraryDir = std::make_unique<QTemporaryDir>();
+    if (m_sampleLibraryDir->isValid()) {
+        qputenv("SATCHEL_DOWNLOAD_LIBRARY_DIR", m_sampleLibraryDir->path().toUtf8());
+        QFile sampleArchive(
+            QDir(m_sampleLibraryDir->path()).filePath(QStringLiteral("SampleMod.zip")));
+        if (sampleArchive.open(QIODevice::WriteOnly))
+            sampleArchive.write(QByteArray(2048, 'x'));
+    }
+    m_libraryEntries = {
+        QVariantMap{{"id", "sample-entry-1"},
+                    {"path", "SampleMod.zip"},
+                    {"fileName", "SampleMod.zip"},
+                    {"version", "1.2"},
+                    {"fileGroupName", "Main Files"},
+                    {"modId", "123"},
+                    {"fileId", "456"},
+                    {"versionId", "789"},
+                    {"purpose", "mod"},
+                    {"state", "downloaded"},
+                    {"error", ""},
+                    {"sizeBytes", 2048},
+                    {"scriptHook", false},
+                    {"downloadedAt", "2026-02-01T10:00:00Z"}},
+        QVariantMap{{"id", "sample-entry-2"},
+                    {"path", ""},
+                    {"fileName", "Sample Broken Mod.zip"},
+                    {"name", "Sample Broken Mod"},
+                    {"version", "2.0"},
+                    {"fileGroupName", "Main Files"},
+                    {"modId", "124"},
+                    {"fileId", "457"},
+                    {"versionId", "790"},
+                    {"purpose", "mod"},
+                    {"state", "failed"},
+                    {"error", "Sample: Nexus Mods is temporarily unavailable. Try again later."},
+                    {"sizeBytes", 0},
+                    {"scriptHook", false},
+                    {"downloadedAt", "2026-02-02T10:00:00Z"}}};
+    m_activeJob = {};
+    m_activeJob.id = QStringLiteral("sample-active");
+    m_activeJob.name = QStringLiteral("Sample Big Mod");
+    m_activeJob.version = {{"version", "2.0"}, {"fileGroupName", "Main Files"}};
+    m_hasActiveJob = true;
+    m_downloadActive = true;
+    m_downloadReceived = 524288;
+    m_downloadTotal = 2097152;
+    DownloadJob queued;
+    queued.id = QStringLiteral("sample-queued");
+    queued.name = QStringLiteral("Sample Smaller Mod");
+    queued.version = {{"version", "1.0"}, {"fileGroupName", "Main Files"}};
+    m_pendingJobs = {queued};
+    m_updateResults = {QVariantMap{{"modKey", "ASI:Sample.asi"},
+                                   {"name", "Sample Ranch Effects"},
+                                   {"modId", "123"},
+                                   {"fileId", "456"},
+                                   {"installedVersion", "1.0"},
+                                   {"availableVersion", "1.1"},
+                                   {"availableVersionId", "791"},
+                                   {"availableUploadedAt", "2026-02-03T09:00:00Z"},
+                                   {"error", ""}},
+                       QVariantMap{{"modKey", "LML:lml/Sample Camp"},
+                                   {"name", "Sample Camp Pack"},
+                                   {"modId", "125"},
+                                   {"availableVersion", ""},
+                                   {"error", "Sample: Nexus could not find this mod or file."}}};
+    m_updatesCheckedAt = QStringLiteral("2026-02-03T10:00:00Z");
+    m_updatesCheckedCount = 3;
+    m_updatesTotalCount = 3;
+    emit downloadStateChanged();
+    emit updatesChanged();
 }
