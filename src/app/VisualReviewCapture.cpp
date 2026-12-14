@@ -820,12 +820,20 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
             window->setProperty("page", 7);
             QTimer::singleShot(400, &app, [window, directory, &app] {
                 const bool saved = window->grabWindow().save(directory + "/downloads.png");
-                window->resize(760, 620);
+                if (QObject* downloadsPage = window->findChild<QObject*>("downloadsPage"))
+                    downloadsPage->setProperty("tabIndex", 1);
                 QTimer::singleShot(400, &app, [window, directory, &app, saved] {
-                    const bool compactSaved =
-                        window->grabWindow().save(directory + "/downloads-compact.png");
-                    std::printf("Downloads captures saved to %s\n", qPrintable(directory));
-                    app.exit(saved && compactSaved ? 0 : 2);
+                    const bool updatesSaved =
+                        window->grabWindow().save(directory + "/downloads-updates.png");
+                    if (QObject* downloadsPage = window->findChild<QObject*>("downloadsPage"))
+                        downloadsPage->setProperty("tabIndex", 0);
+                    window->resize(760, 620);
+                    QTimer::singleShot(400, &app, [window, directory, &app, saved, updatesSaved] {
+                        const bool compactSaved =
+                            window->grabWindow().save(directory + "/downloads-compact.png");
+                        std::printf("Downloads captures saved to %s\n", qPrintable(directory));
+                        app.exit(saved && updatesSaved && compactSaved ? 0 : 2);
+                    });
                 });
             });
         });

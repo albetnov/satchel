@@ -6,9 +6,12 @@ import QtQuick.Layouts
 
 Item {
     id: page
+    objectName: "downloadsPage"
     required property var controller
     required property var host
     required property var theme
+    property int tabIndex: 0
+    property int stateFilter: 0
 
     signal message(string text)
     signal packageReady(string stagedPath, var sourceMetadata)
@@ -107,7 +110,102 @@ Item {
                 }
             }
 
+            TabBar {
+                Layout.fillWidth: true
+                currentIndex: page.tabIndex
+                onCurrentIndexChanged: page.tabIndex = currentIndex
+                background: Rectangle {
+                    color: "transparent"
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 1
+                        color: page.theme.line
+                    }
+                }
+                TabButton {
+                    id: downloadsTab
+                    text: "Downloads"
+                    width: implicitWidth + 24
+                    implicitHeight: 44
+                    contentItem: Text {
+                        text: downloadsTab.text
+                        color: downloadsTab.checked ? page.theme.text : page.theme.muted
+                        font.pixelSize: 13
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        color: downloadsTab.hovered ? page.theme.field : "transparent"
+                        border.width: downloadsTab.visualFocus ? 1 : 0
+                        border.color: page.theme.gold
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 2
+                            color: downloadsTab.checked ? page.theme.redHover : "transparent"
+                        }
+                    }
+                }
+                TabButton {
+                    id: updatesTab
+                    text: "Updates" + (page.availableUpdates.length > 0 ? " (" + page.availableUpdates.length + ")" : "")
+                    width: implicitWidth + 24
+                    implicitHeight: 44
+                    contentItem: Text {
+                        text: updatesTab.text
+                        color: updatesTab.checked ? page.theme.text : page.theme.muted
+                        font.pixelSize: 13
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        color: updatesTab.hovered ? page.theme.field : "transparent"
+                        border.width: updatesTab.visualFocus ? 1 : 0
+                        border.color: page.theme.gold
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 2
+                            color: updatesTab.checked ? page.theme.redHover : "transparent"
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                visible: page.tabIndex === 0
+                Layout.fillWidth: true
+                spacing: 6
+
+                ActionButton {
+                    text: "All"
+                    primary: page.stateFilter === 0
+                    quiet: page.stateFilter !== 0
+                    implicitHeight: 30
+                    onClicked: page.stateFilter = 0
+                    Accessible.name: "Show all downloads"
+                }
+                ActionButton {
+                    text: "Downloading"
+                    primary: page.stateFilter === 1
+                    quiet: page.stateFilter !== 1
+                    implicitHeight: 30
+                    onClicked: page.stateFilter = 1
+                    Accessible.name: "Show only downloading and queued downloads"
+                }
+                ActionButton {
+                    text: "Finished"
+                    primary: page.stateFilter === 2
+                    quiet: page.stateFilter !== 2
+                    implicitHeight: 30
+                    onClicked: page.stateFilter = 2
+                    Accessible.name: "Show only finished downloads"
+                }
+            }
+
             ColumnLayout {
+                visible: page.tabIndex === 0 && (page.stateFilter === 0 || page.stateFilter === 1)
                 Layout.fillWidth: true
                 spacing: 8
 
@@ -207,6 +305,7 @@ Item {
             }
 
             ColumnLayout {
+                visible: page.tabIndex === 0 && (page.stateFilter === 0 || page.stateFilter === 2)
                 Layout.fillWidth: true
                 spacing: 8
 
@@ -324,6 +423,7 @@ Item {
             }
 
             ColumnLayout {
+                visible: page.tabIndex === 1
                 Layout.fillWidth: true
                 Layout.bottomMargin: 18
                 spacing: 8
