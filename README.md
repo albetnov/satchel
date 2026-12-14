@@ -40,8 +40,8 @@ Backups are stored in `~/.local/share/Satchel/backups/` on Linux and
 
 From Inventory, select **Add mod** to browse for a local folder or `.zip`, `.7z`,
 or `.rar` archive. Review the package tree and install target before continuing.
-Files under `lml/` and files ending in `.asi`, `.ini`, or `.log` start included;
-other files start excluded. Toggle inclusion in the destination tree, or use its
+Files start included except `.md` and `.txt` documentation. Toggle inclusion in
+the destination tree, or use its
 Included and Excluded filters to change which entries are visible. Select
 **View source tree** to inspect the full package and read `.md` or `.txt` files.
 Existing destination files are backed up before replacement.
