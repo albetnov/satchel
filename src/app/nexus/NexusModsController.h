@@ -9,6 +9,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <memory>
+#include <utility>
 
 class QJsonObject;
 class QNetworkReply;
@@ -37,6 +38,16 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(double downloadProgress READ downloadProgress NOTIFY downloadStateChanged)
     Q_PROPERTY(QString downloadError READ downloadError NOTIFY downloadStateChanged)
     Q_PROPERTY(QVariantMap downloadMetadata READ downloadMetadata NOTIFY downloadStateChanged)
+    Q_PROPERTY(QVariantList downloadQueue READ downloadQueue NOTIFY downloadStateChanged)
+    Q_PROPERTY(QVariantList downloadLibrary READ downloadLibrary NOTIFY downloadStateChanged)
+    Q_PROPERTY(
+        bool dependencyDownloadPending READ dependencyDownloadPending NOTIFY downloadStateChanged)
+    Q_PROPERTY(bool updatesChecking READ updatesChecking NOTIFY updatesChanged)
+    Q_PROPERTY(QString updatesCheckedAt READ updatesCheckedAt NOTIFY updatesChanged)
+    Q_PROPERTY(QString updatesError READ updatesError NOTIFY updatesChanged)
+    Q_PROPERTY(QVariantList updateResults READ updateResults NOTIFY updatesChanged)
+    Q_PROPERTY(int updatesCheckedCount READ updatesCheckedCount NOTIFY updatesChanged)
+    Q_PROPERTY(int updatesTotalCount READ updatesTotalCount NOTIFY updatesChanged)
 
   public:
     explicit NexusModsController(QString settingsFilePath, QObject* parent = nullptr);
@@ -62,6 +73,15 @@ class NexusModsController final : public QObject {
     double downloadProgress() const;
     QString downloadError() const;
     QVariantMap downloadMetadata() const;
+    QVariantList downloadQueue() const;
+    QVariantList downloadLibrary() const;
+    bool dependencyDownloadPending() const;
+    bool updatesChecking() const;
+    QString updatesCheckedAt() const;
+    QString updatesError() const;
+    QVariantList updateResults() const;
+    int updatesCheckedCount() const;
+    int updatesTotalCount() const;
 
     Q_INVOKABLE void loadTrending();
     Q_INVOKABLE void loadBrowse(const QString& sortField);
@@ -80,8 +100,16 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE void clearApiKey();
     Q_INVOKABLE void downloadScriptHook();
     Q_INVOKABLE void cancelDownload();
+    Q_INVOKABLE void cancelQueuedDownload(const QString& jobId);
+    Q_INVOKABLE void retryLibraryDownload(const QString& entryId);
+    Q_INVOKABLE bool deleteLibraryDownload(const QString& entryId);
+    Q_INVOKABLE void reviewLibraryDownload(const QString& entryId);
+    Q_INVOKABLE void checkForUpdates(const QVariantList& installedMods);
+    Q_INVOKABLE void cancelUpdateCheck();
+    Q_INVOKABLE QVariantMap nexusUpdateForMod(const QString& modKey) const;
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
+    void showVisualReviewDownloadsSample();
     void showVisualReviewSearchSample();
     void showVisualReviewErrorSample();
     void showVisualReviewDetailSample();
@@ -95,6 +123,7 @@ class NexusModsController final : public QObject {
     void packageReady(const QString& stagedPath, const QVariantMap& metadata);
     void dependencyArchiveDownloaded(const QString& stagedPath, const QVariantMap& metadata);
     void apiKeyStateChanged();
+    void updatesChanged();
 
   private:
     void sendTrendingRequest();
@@ -124,8 +153,36 @@ class NexusModsController final : public QObject {
     void finishDownloadLinkRequest(QNetworkReply* reply, int downloadRequestId);
     void finishArchiveDownload(QNetworkReply* reply, int downloadRequestId);
     void setDownloadError(const QString& message);
+    void failActiveJob(const QString& message);
     void writeDownloadData();
     void finishApiKeyValidation(QNetworkReply* reply);
+
+    struct DownloadJob {
+        QString id;
+        QString modId;
+        QString versionId;
+        QString fileId;
+        QString sourceUrl;
+        QVariantMap version;
+        bool forDependency = false;
+        bool scriptHook = false;
+        QString name;
+    };
+    void enqueueDownload(const DownloadJob& job);
+    void startNextDownload();
+    void startJob(const DownloadJob& job);
+    void startScriptHookResolution();
+    QVariantMap jobEntry(const DownloadJob& job, const QString& state) const;
+    QString downloadLibraryDir() const;
+    void loadDownloadLibrary();
+    void saveDownloadLibrary() const;
+    std::pair<QString, QString> moveDownloadToLibrary(const QString& stagedPath,
+                                                      const QVariantMap& metadata);
+    void recordFailedLibraryEntry(const QString& message);
+    QVariantMap libraryMetadata(const QVariantMap& entry) const;
+    void advanceUpdateCheck();
+    void finishUpdateStepError(const QString& message);
+    void finishUpdateVersions(const QVariantList& versions);
 
     QNetworkAccessManager m_network;
     QString m_settingsFilePath;
@@ -178,4 +235,21 @@ class NexusModsController final : public QObject {
     bool m_filesLoading = false;
     bool m_downloadActive = false;
     bool m_expandFileGroupsForUpdateCheck = false;
+    QList<DownloadJob> m_pendingJobs;
+    DownloadJob m_activeJob;
+    bool m_hasActiveJob = false;
+    QVariantList m_libraryEntries;
+    bool m_updatesChecking = false;
+    QString m_updatesCheckedAt;
+    QString m_updatesError;
+    QVariantList m_updateResults;
+    QVariantList m_updatePendingMods;
+    QVariantMap m_updateCurrent;
+    int m_updatesCheckedCount = 0;
+    int m_updatesTotalCount = 0;
+    int m_updateRequestId = 0;
+    QPointer<QNetworkReply> m_updateDetailReply;
+    QPointer<QNetworkReply> m_updateFilesReply;
+    QPointer<QNetworkReply> m_updateVersionsReply;
+    std::unique_ptr<QTemporaryDir> m_sampleLibraryDir;
 };

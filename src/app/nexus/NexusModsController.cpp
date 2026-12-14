@@ -77,7 +77,9 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
 
 NexusModsController::NexusModsController(QString settingsFilePath, QObject* parent)
     : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)),
-      m_apiKey(AppSettings(m_settingsFilePath).nexusApiKey()) {}
+      m_apiKey(AppSettings(m_settingsFilePath).nexusApiKey()) {
+    loadDownloadLibrary();
+}
 
 QVariantList NexusModsController::mods() const { return m_mods; }
 bool NexusModsController::loading() const { return m_loading; }
@@ -293,8 +295,6 @@ void NexusModsController::showModDetails(int index) {
     if (index < 0 || index >= m_mods.size())
         return;
 
-    if (m_downloadActive)
-        cancelDownload();
     ++m_detailRequestId;
     cancelDetailRequests();
     const QVariantMap listing = m_mods.at(index).toMap();
@@ -312,9 +312,11 @@ void NexusModsController::showModDetails(int index) {
     m_fileGroups.clear();
     m_detailError.clear();
     m_filesError.clear();
-    m_downloadError.clear();
-    m_downloadMetadata.clear();
-    emit downloadStateChanged();
+    if (!m_downloadActive) {
+        m_downloadError.clear();
+        m_downloadMetadata.clear();
+        emit downloadStateChanged();
+    }
     m_detailActive = true;
     m_detailLoading = true;
     m_filesLoading = false;
@@ -333,8 +335,6 @@ bool NexusModsController::showModDetailsById(const QString& gameScopedId, const 
     static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
     if (!numericId.match(gameScopedId).hasMatch())
         return false;
-    if (m_downloadActive)
-        cancelDownload();
     ++m_detailRequestId;
     cancelDetailRequests();
     m_detailGameScopedId = gameScopedId;
@@ -345,9 +345,11 @@ bool NexusModsController::showModDetailsById(const QString& gameScopedId, const 
     m_fileGroups.clear();
     m_detailError.clear();
     m_filesError.clear();
-    m_downloadError.clear();
-    m_downloadMetadata.clear();
-    emit downloadStateChanged();
+    if (!m_downloadActive) {
+        m_downloadError.clear();
+        m_downloadMetadata.clear();
+        emit downloadStateChanged();
+    }
     m_detailActive = true;
     m_detailLoading = true;
     m_filesLoading = false;
@@ -358,8 +360,6 @@ bool NexusModsController::showModDetailsById(const QString& gameScopedId, const 
 }
 
 void NexusModsController::closeModDetails() {
-    if (m_downloadActive)
-        cancelDownload();
     m_detailActive = false;
     emit detailStateChanged();
 }

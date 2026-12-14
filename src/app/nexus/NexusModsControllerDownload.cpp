@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -12,6 +13,8 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QUuid>
@@ -70,16 +73,17 @@ QString archiveSuffix(const QString& path) {
 } // namespace
 
 void NexusModsController::downloadFileVersion(const QVariantMap& version) {
-    if (m_downloadActive)
-        return;
+    const auto plainError = [this](const QString& message) {
+        m_downloadError = message;
+        emit downloadStateChanged();
+    };
     if (m_apiKey.isEmpty()) {
-        setDownloadError(
+        plainError(
             QStringLiteral("Add your Nexus API key at the top of Discovery before downloading."));
         return;
     }
     if (!m_detailActive || !m_downloadStaging.isValid()) {
-        setDownloadError(
-            QStringLiteral("Select a Nexus mod and a game folder before downloading."));
+        plainError(QStringLiteral("Select a Nexus mod and a game folder before downloading."));
         return;
     }
 
@@ -87,11 +91,23 @@ void NexusModsController::downloadFileVersion(const QVariantMap& version) {
     const QString fileId = version.value("fileId").toString();
     static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
     if (!numericId.match(versionId).hasMatch() || !numericId.match(fileId).hasMatch()) {
-        setDownloadError(QStringLiteral("Nexus did not provide a valid file version ID."));
+        plainError(QStringLiteral("Nexus did not provide a valid file version ID."));
         return;
     }
 
-    beginDownload(m_detailGameScopedId, versionId, fileId, version, m_selectedPageUrl, false);
+    DownloadJob job;
+    job.modId = m_detailGameScopedId;
+    job.versionId = versionId;
+    job.fileId = fileId;
+    job.sourceUrl = m_selectedPageUrl;
+    job.version = version;
+    job.forDependency = false;
+    job.name = version.value("name").toString().trimmed();
+    if (job.name.isEmpty())
+        job.name = version.value("fileName").toString().trimmed();
+    if (job.name.isEmpty())
+        job.name = QStringLiteral("Nexus version %1").arg(versionId);
+    enqueueDownload(job);
 }
 
 void NexusModsController::beginDownload(const QString& modId, const QString& versionId,
@@ -138,18 +154,26 @@ void NexusModsController::beginDownload(const QString& modId, const QString& ver
 }
 
 void NexusModsController::downloadScriptHook() {
-    if (m_downloadActive)
-        return;
     if (m_apiKey.isEmpty()) {
-        setDownloadError(
-            QStringLiteral("Add your Nexus API key at the top of Discovery before downloading."));
+        m_downloadError =
+            QStringLiteral("Add your Nexus API key at the top of Discovery before downloading.");
+        emit downloadStateChanged();
         return;
     }
     if (!m_downloadStaging.isValid()) {
-        setDownloadError(QStringLiteral("Could not prepare temporary storage for this package."));
+        m_downloadError = QStringLiteral("Could not prepare temporary storage for this package.");
+        emit downloadStateChanged();
         return;
     }
 
+    DownloadJob job;
+    job.forDependency = true;
+    job.scriptHook = true;
+    job.name = QStringLiteral("ScriptHook RDR2");
+    enqueueDownload(job);
+}
+
+void NexusModsController::startScriptHookResolution() {
     ++m_downloadRequestId;
     m_downloadRetryCount = 0;
     m_downloadReceived = 0;
@@ -428,13 +452,7 @@ void NexusModsController::cancelDownload() {
         m_downloadFile->cancelWriting();
         m_downloadFile.reset();
     }
-    m_downloadActive = false;
-    m_downloadForDependency = false;
-    m_waitingForNxm = false;
-    m_downloadPath.clear();
-    m_downloadReceived = 0;
-    m_downloadTotal = 0;
-    emit downloadStateChanged();
+    failActiveJob(QStringLiteral("Download cancelled."));
 }
 
 void NexusModsController::requestDownloadLink(const QString& key, const QString& expires) {
@@ -626,16 +644,26 @@ void NexusModsController::finishArchiveDownload(QNetworkReply* reply, int downlo
     }
     const QVariantMap metadata = m_downloadMetadata;
     const bool forDependency = m_downloadForDependency;
+    const auto [libraryPath, libraryEntryId] = moveDownloadToLibrary(stagedPath, metadata);
+    const bool movedToLibrary = !libraryPath.isEmpty();
+    QVariantMap finalMetadata = metadata;
+    if (movedToLibrary)
+        finalMetadata.insert(QStringLiteral("libraryId"), libraryEntryId);
     m_downloadActive = false;
     m_downloadForDependency = false;
     m_downloadError.clear();
     m_downloadPath.clear();
     m_downloadWriteError.clear();
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    m_hasActiveJob = false;
+    m_activeJob = {};
     emit downloadStateChanged();
     if (forDependency)
-        emit dependencyArchiveDownloaded(stagedPath, metadata);
+        emit dependencyArchiveDownloaded(movedToLibrary ? libraryPath : stagedPath, finalMetadata);
     else
-        emit packageReady(stagedPath, metadata);
+        emit packageReady(movedToLibrary ? libraryPath : stagedPath, finalMetadata);
+    startNextDownload();
 }
 
 void NexusModsController::setDownloadError(const QString& message) {
@@ -643,10 +671,526 @@ void NexusModsController::setDownloadError(const QString& message) {
         m_downloadFile->cancelWriting();
         m_downloadFile.reset();
     }
+    failActiveJob(message);
+}
+
+void NexusModsController::failActiveJob(const QString& message) {
+    if (m_hasActiveJob)
+        recordFailedLibraryEntry(message);
     m_downloadActive = false;
     m_downloadForDependency = false;
     m_waitingForNxm = false;
     m_downloadError = message;
     m_downloadPath.clear();
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    m_hasActiveJob = false;
+    m_activeJob = {};
     emit downloadStateChanged();
+    startNextDownload();
+}
+
+void NexusModsController::enqueueDownload(const DownloadJob& job) {
+    DownloadJob queued = job;
+    queued.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (!m_downloadActive && m_pendingJobs.isEmpty())
+        startJob(queued);
+    else
+        m_pendingJobs.append(queued);
+    emit downloadStateChanged();
+}
+
+void NexusModsController::startNextDownload() {
+    if (m_downloadActive || m_pendingJobs.isEmpty())
+        return;
+    DownloadJob next = m_pendingJobs.takeFirst();
+    startJob(next);
+}
+
+void NexusModsController::startJob(const DownloadJob& job) {
+    m_activeJob = job;
+    m_hasActiveJob = true;
+    m_downloadError.clear();
+    if (job.scriptHook) {
+        startScriptHookResolution();
+        return;
+    }
+    beginDownload(job.modId, job.versionId, job.fileId, job.version, job.sourceUrl,
+                  job.forDependency);
+}
+
+QVariantMap NexusModsController::jobEntry(const DownloadJob& job, const QString& state) const {
+    const bool active = m_hasActiveJob && job.id == m_activeJob.id;
+    return {{"id", job.id},
+            {"name", job.name.isEmpty() ? job.version.value("name").toString() : job.name},
+            {"version", job.version.value("version")},
+            {"fileGroupName", job.version.value("fileGroupName")},
+            {"purpose", job.forDependency ? QStringLiteral("dependency") : QStringLiteral("mod")},
+            {"state", state},
+            {"progress", active ? downloadProgress() : 0.0},
+            {"receivedBytes", active ? m_downloadReceived : 0},
+            {"totalBytes", active ? m_downloadTotal : 0},
+            {"error", active ? m_downloadError : QString{}}};
+}
+
+QVariantList NexusModsController::downloadQueue() const {
+    QVariantList result;
+    if (m_hasActiveJob) {
+        const QString state = m_waitingForNxm ? QStringLiteral("waiting")
+                              : (m_downloadReply || m_downloadLinkReply)
+                                  ? QStringLiteral("downloading")
+                                  : QStringLiteral("preparing");
+        result.append(jobEntry(m_activeJob, state));
+    }
+    for (const DownloadJob& job : std::as_const(m_pendingJobs))
+        result.append(jobEntry(job, QStringLiteral("queued")));
+    return result;
+}
+
+bool NexusModsController::dependencyDownloadPending() const {
+    if (m_hasActiveJob && m_activeJob.forDependency)
+        return true;
+    return std::any_of(m_pendingJobs.cbegin(), m_pendingJobs.cend(),
+                       [](const DownloadJob& job) { return job.forDependency; });
+}
+
+void NexusModsController::cancelQueuedDownload(const QString& jobId) {
+    const qsizetype before = m_pendingJobs.size();
+    m_pendingJobs.removeIf([&jobId](const DownloadJob& job) { return job.id == jobId; });
+    if (m_pendingJobs.size() != before)
+        emit downloadStateChanged();
+}
+
+QString NexusModsController::downloadLibraryDir() const {
+    QString override = qEnvironmentVariable("SATCHEL_DOWNLOAD_LIBRARY_DIR");
+    if (!override.isEmpty())
+        return std::move(override);
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath(QStringLiteral("downloads"));
+}
+
+void NexusModsController::loadDownloadLibrary() {
+    QDir().mkpath(downloadLibraryDir());
+    const QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    const QJsonDocument document = QJsonDocument::fromJson(
+        settings.value(QStringLiteral("Downloads/library")).toString().toUtf8());
+    m_libraryEntries = document.array().toVariantList();
+}
+
+void NexusModsController::saveDownloadLibrary() const {
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.setValue(
+        QStringLiteral("Downloads/library"),
+        QString::fromUtf8(
+            QJsonDocument::fromVariant(m_libraryEntries).toJson(QJsonDocument::Compact)));
+    settings.sync();
+}
+
+std::pair<QString, QString>
+NexusModsController::moveDownloadToLibrary(const QString& stagedPath, const QVariantMap& metadata) {
+    const QString suffix = QFileInfo(stagedPath).suffix();
+    if (suffix.isEmpty())
+        return {};
+    const QDir dir(downloadLibraryDir());
+    if (!dir.mkpath(dir.absolutePath()))
+        return {};
+    QString base = metadata.value(QStringLiteral("fileName")).toString().trimmed();
+    if (base.isEmpty())
+        base = m_activeJob.name;
+    if (base.endsWith(QLatin1Char('.') + suffix, Qt::CaseInsensitive))
+        base.chop(suffix.size() + 1);
+    for (QChar& character : base) {
+        if (QStringLiteral("\\/:*?\"<>|").contains(character))
+            character = QLatin1Char('_');
+    }
+    base = base.trimmed();
+    while (base.endsWith(QLatin1Char('.')))
+        base.chop(1);
+    if (base.isEmpty())
+        base = QStringLiteral("nexus-package");
+    QString finalName = base + QLatin1Char('.') + suffix;
+    int counter = 2;
+    while (QFileInfo::exists(dir.filePath(finalName))) {
+        finalName = QStringLiteral("%1 (%2).%3").arg(base).arg(counter++).arg(suffix);
+    }
+    const QString destination = dir.filePath(finalName);
+    if (!QFile::rename(stagedPath, destination)) {
+        if (!QFile::copy(stagedPath, destination))
+            return {};
+        QFile::remove(stagedPath);
+    }
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_libraryEntries.append(
+        QVariantMap{{"id", id},
+                    {"path", finalName},
+                    {"fileName", metadata.value(QStringLiteral("fileName")).toString()},
+                    {"version", metadata.value("version")},
+                    {"fileGroupName", metadata.value("fileGroupName")},
+                    {"modId", metadata.value("modId")},
+                    {"fileId", metadata.value("fileId")},
+                    {"versionId", metadata.value("versionId")},
+                    {"uploadedAt", metadata.value("uploadedAt")},
+                    {"sourceUrl", metadata.value("sourceUrl")},
+                    {"purpose", metadata.value("purpose")},
+                    {"isUpdate", metadata.value("isUpdate")},
+                    {"updateModName", metadata.value("updateModName")},
+                    {"updateTarget", metadata.value("updateTarget")},
+                    {"scriptHook", m_activeJob.scriptHook},
+                    {"state", QStringLiteral("downloaded")},
+                    {"error", QString{}},
+                    {"sizeBytes", QFileInfo(destination).size()},
+                    {"downloadedAt", QDateTime::currentDateTime().toString(Qt::ISODate)}});
+    saveDownloadLibrary();
+    return {destination, id};
+}
+
+void NexusModsController::recordFailedLibraryEntry(const QString& message) {
+    const QVariantMap& metadata = m_downloadMetadata;
+    m_libraryEntries.append(QVariantMap{
+        {"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {"path", QString{}},
+        {"fileName", metadata.value(QStringLiteral("fileName")).toString()},
+        {"version", metadata.value("version")},
+        {"fileGroupName", metadata.value("fileGroupName")},
+        {"modId", metadata.value("modId").toString().isEmpty() ? m_activeJob.modId
+                                                               : metadata.value("modId")},
+        {"fileId", metadata.value("fileId").toString().isEmpty() ? m_activeJob.fileId
+                                                                 : metadata.value("fileId")},
+        {"versionId", metadata.value("versionId").toString().isEmpty()
+                          ? m_activeJob.versionId
+                          : metadata.value("versionId")},
+        {"uploadedAt", metadata.value("uploadedAt")},
+        {"sourceUrl", metadata.value("sourceUrl").toString().isEmpty()
+                          ? m_activeJob.sourceUrl
+                          : metadata.value("sourceUrl")},
+        {"purpose",
+         m_activeJob.forDependency ? QStringLiteral("dependency") : QStringLiteral("mod")},
+        {"isUpdate", metadata.value("isUpdate")},
+        {"updateModName", metadata.value("updateModName")},
+        {"updateTarget", metadata.value("updateTarget")},
+        {"scriptHook", m_activeJob.scriptHook},
+        {"state", QStringLiteral("failed")},
+        {"error", message},
+        {"name", m_activeJob.name},
+        {"sizeBytes", 0},
+        {"downloadedAt", QDateTime::currentDateTime().toString(Qt::ISODate)}});
+    saveDownloadLibrary();
+}
+
+QVariantMap NexusModsController::libraryMetadata(const QVariantMap& entry) const {
+    return {{"id", entry.value("id")},
+            {"libraryId", entry.value("id")},
+            {"modId", entry.value("modId")},
+            {"fileId", entry.value("fileId")},
+            {"versionId", entry.value("versionId")},
+            {"version", entry.value("version")},
+            {"fileName", entry.value("fileName")},
+            {"fileGroupName", entry.value("fileGroupName")},
+            {"uploadedAt", entry.value("uploadedAt")},
+            {"isUpdate", entry.value("isUpdate")},
+            {"updateModName", entry.value("updateModName")},
+            {"updateTarget", entry.value("updateTarget")},
+            {"sourceUrl", entry.value("sourceUrl")},
+            {"purpose", entry.value("purpose")},
+            {"name", entry.value("fileName").toString().isEmpty() ? entry.value("name")
+                                                                  : entry.value("fileName")}};
+}
+
+QVariantList NexusModsController::downloadLibrary() const {
+    QVariantList result;
+    for (const QVariant& value : std::as_const(m_libraryEntries)) {
+        QVariantMap entry = value.toMap();
+        const QString path = entry.value("path").toString();
+        const bool exists = entry.value("state").toString() == QStringLiteral("downloaded") &&
+                            !path.isEmpty() &&
+                            QFileInfo::exists(QDir(downloadLibraryDir()).filePath(path));
+        entry.insert("exists", exists);
+        if (exists)
+            entry.insert("sizeBytes", QFileInfo(QDir(downloadLibraryDir()).filePath(path)).size());
+        result.append(entry);
+    }
+    return result;
+}
+
+bool NexusModsController::deleteLibraryDownload(const QString& entryId) {
+    for (qsizetype index = 0; index < m_libraryEntries.size(); ++index) {
+        const QVariantMap entry = m_libraryEntries.at(index).toMap();
+        if (entry.value("id").toString() != entryId)
+            continue;
+        const QString path = entry.value("path").toString();
+        if (!path.isEmpty())
+            QFile::remove(QDir(downloadLibraryDir()).filePath(path));
+        m_libraryEntries.removeAt(index);
+        saveDownloadLibrary();
+        emit downloadStateChanged();
+        return true;
+    }
+    return false;
+}
+
+void NexusModsController::retryLibraryDownload(const QString& entryId) {
+    for (qsizetype index = 0; index < m_libraryEntries.size(); ++index) {
+        const QVariantMap entry = m_libraryEntries.at(index).toMap();
+        if (entry.value("id").toString() != entryId)
+            continue;
+        const bool wasFailed = entry.value("state").toString() == QStringLiteral("failed");
+        if (wasFailed) {
+            m_libraryEntries.removeAt(index);
+            saveDownloadLibrary();
+        }
+        DownloadJob job;
+        job.scriptHook = entry.value("scriptHook").toBool();
+        job.forDependency = entry.value("purpose").toString() == QStringLiteral("dependency");
+        job.modId = entry.value("modId").toString();
+        job.versionId = entry.value("versionId").toString();
+        job.fileId = entry.value("fileId").toString();
+        job.sourceUrl = entry.value("sourceUrl").toString();
+        job.version = libraryMetadata(entry);
+        job.name = entry.value("fileName").toString();
+        if (job.name.isEmpty())
+            job.name = entry.value("name").toString();
+        if (job.name.isEmpty() && job.scriptHook)
+            job.name = QStringLiteral("ScriptHook RDR2");
+        enqueueDownload(job);
+        return;
+    }
+}
+
+void NexusModsController::reviewLibraryDownload(const QString& entryId) {
+    for (const QVariant& value : std::as_const(m_libraryEntries)) {
+        const QVariantMap entry = value.toMap();
+        if (entry.value("id").toString() != entryId ||
+            entry.value("state").toString() != QStringLiteral("downloaded"))
+            continue;
+        const QString path = entry.value("path").toString();
+        if (path.isEmpty())
+            return;
+        const QString fullPath = QDir(downloadLibraryDir()).filePath(path);
+        if (!QFileInfo::exists(fullPath))
+            return;
+        const QVariantMap metadata = libraryMetadata(entry);
+        if (entry.value("purpose").toString() == QStringLiteral("dependency"))
+            emit dependencyArchiveDownloaded(fullPath, metadata);
+        else
+            emit packageReady(fullPath, metadata);
+        return;
+    }
+}
+
+bool NexusModsController::updatesChecking() const { return m_updatesChecking; }
+QString NexusModsController::updatesCheckedAt() const { return m_updatesCheckedAt; }
+QString NexusModsController::updatesError() const { return m_updatesError; }
+QVariantList NexusModsController::updateResults() const { return m_updateResults; }
+int NexusModsController::updatesCheckedCount() const { return m_updatesCheckedCount; }
+int NexusModsController::updatesTotalCount() const { return m_updatesTotalCount; }
+
+QVariantMap NexusModsController::nexusUpdateForMod(const QString& modKey) const {
+    for (const QVariant& value : std::as_const(m_updateResults)) {
+        const QVariantMap result = value.toMap();
+        if (result.value("modKey").toString() == modKey &&
+            !result.value("availableVersion").toString().isEmpty()) {
+            QVariantMap copy = result;
+            copy.insert("available", true);
+            return copy;
+        }
+    }
+    return {};
+}
+
+void NexusModsController::checkForUpdates(const QVariantList& installedMods) {
+    if (m_updatesChecking)
+        return;
+    ++m_updateRequestId;
+    m_updateResults.clear();
+    m_updatesError.clear();
+    m_updatePendingMods.clear();
+    static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
+    for (const QVariant& value : installedMods) {
+        const QVariantMap mod = value.toMap();
+        const QVariantMap nexus = mod.value("nexus").toMap();
+        const QString modId = nexus.value("modId").toString();
+        const QString fileId = nexus.value("fileId").toString();
+        if (!numericId.match(modId).hasMatch() || !numericId.match(fileId).hasMatch())
+            continue;
+        m_updatePendingMods.append(QVariantMap{{"key", mod.value("key")},
+                                               {"name", mod.value("name")},
+                                               {"modId", modId},
+                                               {"fileId", fileId},
+                                               {"versionId", nexus.value("versionId")},
+                                               {"version", nexus.value("version")},
+                                               {"uploadedAt", nexus.value("uploadedAt")}});
+    }
+    m_updatesTotalCount = static_cast<int>(m_updatePendingMods.size());
+    m_updatesCheckedCount = 0;
+    m_updatesChecking = true;
+    emit updatesChanged();
+    advanceUpdateCheck();
+}
+
+void NexusModsController::cancelUpdateCheck() {
+    ++m_updateRequestId;
+    if (m_updateDetailReply) {
+        m_updateDetailReply->abort();
+        m_updateDetailReply->deleteLater();
+        m_updateDetailReply = nullptr;
+    }
+    if (m_updateFilesReply) {
+        m_updateFilesReply->abort();
+        m_updateFilesReply->deleteLater();
+        m_updateFilesReply = nullptr;
+    }
+    if (m_updateVersionsReply) {
+        m_updateVersionsReply->abort();
+        m_updateVersionsReply->deleteLater();
+        m_updateVersionsReply = nullptr;
+    }
+    m_updatePendingMods.clear();
+    m_updatesChecking = false;
+    emit updatesChanged();
+}
+
+void NexusModsController::advanceUpdateCheck() {
+    if (!m_updatesChecking)
+        return;
+    if (m_updatePendingMods.isEmpty()) {
+        m_updatesChecking = false;
+        m_updatesCheckedAt = QDateTime::currentDateTime().toString(Qt::ISODate);
+        emit updatesChanged();
+        return;
+    }
+    m_updateCurrent = m_updatePendingMods.takeFirst().toMap();
+    const int requestId = m_updateRequestId;
+    QNetworkReply* reply = m_network.get(apiRequest(
+        QStringLiteral("/games/%1/mods/%2")
+            .arg(QString::fromLatin1(kGameDomain), m_updateCurrent.value("modId").toString())));
+    m_updateDetailReply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId] {
+        const QByteArray payload = reply->readAll();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString networkMessage = reply->errorString();
+        const auto networkError = reply->error();
+        reply->deleteLater();
+        m_updateDetailReply = nullptr;
+        if (requestId != m_updateRequestId || !m_updatesChecking)
+            return;
+        if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+            finishUpdateStepError(displayError(statusCode, networkMessage, !m_apiKey.isEmpty()));
+            return;
+        }
+        const QJsonDocument document = QJsonDocument::fromJson(payload);
+        const QString globalModId =
+            document.object().value("data").toObject().value("id").toString();
+        if (globalModId.isEmpty()) {
+            finishUpdateStepError(QStringLiteral("Nexus did not provide mod details."));
+            return;
+        }
+        QNetworkReply* filesReply = m_network.get(
+            apiRequest(QStringLiteral("/mods/%1/files").arg(globalModId), m_apiKey.toUtf8()));
+        m_updateFilesReply = filesReply;
+        connect(filesReply, &QNetworkReply::finished, this, [this, filesReply, requestId] {
+            const QByteArray filesPayload = filesReply->readAll();
+            const int filesStatus =
+                filesReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QString filesMessage = filesReply->errorString();
+            const auto filesError = filesReply->error();
+            filesReply->deleteLater();
+            m_updateFilesReply = nullptr;
+            if (requestId != m_updateRequestId || !m_updatesChecking)
+                return;
+            if (filesError != QNetworkReply::NoError || filesStatus >= 400) {
+                finishUpdateStepError(displayError(filesStatus, filesMessage, !m_apiKey.isEmpty()));
+                return;
+            }
+            const QJsonDocument filesDocument = QJsonDocument::fromJson(filesPayload);
+            const QJsonArray groups =
+                filesDocument.object().value("data").toObject().value("mod_files").toArray();
+            QString groupId;
+            for (const auto& groupValue : groups) {
+                const QVariantMap group = parseFileGroup(groupValue.toObject());
+                if (group.value("id").toString() == m_updateCurrent.value("fileId").toString()) {
+                    groupId = group.value("id").toString();
+                    break;
+                }
+            }
+            if (groupId.isEmpty()) {
+                finishUpdateStepError(
+                    QStringLiteral("The installed file group is no longer listed on Nexus."));
+                return;
+            }
+            QNetworkReply* versionsReply = m_network.get(apiRequest(
+                QStringLiteral("/mod-files/%1/versions").arg(groupId), m_apiKey.toUtf8()));
+            m_updateVersionsReply = versionsReply;
+            connect(
+                versionsReply, &QNetworkReply::finished, this, [this, versionsReply, requestId] {
+                    const QByteArray versionsPayload = versionsReply->readAll();
+                    const int versionsStatus =
+                        versionsReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                    const QString versionsMessage = versionsReply->errorString();
+                    const auto versionsError = versionsReply->error();
+                    versionsReply->deleteLater();
+                    m_updateVersionsReply = nullptr;
+                    if (requestId != m_updateRequestId || !m_updatesChecking)
+                        return;
+                    if (versionsError != QNetworkReply::NoError || versionsStatus >= 400) {
+                        finishUpdateStepError(
+                            displayError(versionsStatus, versionsMessage, !m_apiKey.isEmpty()));
+                        return;
+                    }
+                    const QJsonDocument versionsDocument = QJsonDocument::fromJson(versionsPayload);
+                    QVariantList versions;
+                    for (const auto& versionValue : versionsDocument.object()
+                                                        .value("data")
+                                                        .toObject()
+                                                        .value("versions")
+                                                        .toArray())
+                        versions.append(parseFileVersion(versionValue.toObject()));
+                    finishUpdateVersions(versions);
+                });
+        });
+    });
+}
+
+void NexusModsController::finishUpdateStepError(const QString& message) {
+    ++m_updatesCheckedCount;
+    m_updateResults.append(QVariantMap{{"modKey", m_updateCurrent.value("key")},
+                                       {"name", m_updateCurrent.value("name")},
+                                       {"modId", m_updateCurrent.value("modId")},
+                                       {"availableVersion", QString{}},
+                                       {"error", message}});
+    emit updatesChanged();
+    advanceUpdateCheck();
+}
+
+void NexusModsController::finishUpdateVersions(const QVariantList& versions) {
+    ++m_updatesCheckedCount;
+    const QDateTime installedAt =
+        QDateTime::fromString(m_updateCurrent.value("uploadedAt").toString(), Qt::ISODate);
+    QVariantMap newest;
+    QDateTime newestAt;
+    for (const QVariant& value : versions) {
+        const QVariantMap version = value.toMap();
+        if (version.value("fileId").toString() != m_updateCurrent.value("fileId").toString())
+            continue;
+        const QDateTime candidate =
+            QDateTime::fromString(version.value("uploadedAt").toString(), Qt::ISODate);
+        if (candidate.isValid() && (!installedAt.isValid() || candidate > installedAt) &&
+            (!newestAt.isValid() || candidate > newestAt)) {
+            newest = version;
+            newestAt = candidate;
+        }
+    }
+    if (!newest.isEmpty() &&
+        newest.value("gameScopedId").toString() != m_updateCurrent.value("versionId").toString()) {
+        m_updateResults.append(QVariantMap{{"modKey", m_updateCurrent.value("key")},
+                                           {"name", m_updateCurrent.value("name")},
+                                           {"modId", m_updateCurrent.value("modId")},
+                                           {"fileId", m_updateCurrent.value("fileId")},
+                                           {"installedVersion", m_updateCurrent.value("version")},
+                                           {"availableVersion", newest.value("version")},
+                                           {"availableVersionId", newest.value("gameScopedId")},
+                                           {"availableUploadedAt", newest.value("uploadedAt")},
+                                           {"error", QString{}}});
+    }
+    emit updatesChanged();
+    advanceUpdateCheck();
 }

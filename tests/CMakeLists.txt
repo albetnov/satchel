@@ -60,6 +60,19 @@ qt_add_executable(app-settings-tests
 target_link_libraries(app-settings-tests PRIVATE Qt6::Test)
 add_test(NAME app-settings-tests COMMAND app-settings-tests)
 
+qt_add_executable(nexus-download-manager-tests
+    NexusDownloadManagerTests.cpp
+    ../src/app/nexus/NexusModsController.cpp
+    ../src/app/nexus/NexusModsController.h
+    ../src/app/nexus/NexusModsControllerDownload.cpp
+    ../src/app/nexus/NexusModsControllerParsing.cpp
+    ../src/app/nexus/NexusModsControllerVisualReview.cpp
+    ../src/app/game/AppSettings.cpp
+    ../src/app/game/AppSettings.h
+)
+target_link_libraries(nexus-download-manager-tests PRIVATE Qt6::Test Qt6::Network Qt6::Gui)
+add_test(NAME nexus-download-manager-tests COMMAND nexus-download-manager-tests)
+
 qt_add_executable(mod-controller-tests
     ModControllerTests.cpp
     ../src/app/mods/ModController.cpp
