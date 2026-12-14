@@ -14,10 +14,12 @@ Item {
     property string packageTarget: ""
     property string packageFolderSelection: ""
     property bool packageFolderSelectionEnabled: false
+    property string nexusLinkText: ""
     property string packageErrorTitle: ""
     property string packageError: ""
     property string packageBackupPath: ""
     property var packagePreview: ({})
+    readonly property bool hasFomod: !!(packagePreview.fomod && packagePreview.fomod.steps)
     property var packageSourceMetadata: ({})
     property string packageDialogMode: ""
     property bool showIncludedFiles: true
@@ -39,6 +41,10 @@ Item {
         flow.packageBackupPath = "";
         flow.packagePath = path;
         flow.packageSourceMetadata = sourceMetadata || ({});
+        const existingLink = flow.packageSourceMetadata.sourceUrl || (flow.packageSourceMetadata.modId ? "https://www.nexusmods.com/reddeadredemption2/mods/" + flow.packageSourceMetadata.modId : "");
+        flow.nexusLinkText = existingLink;
+        nexusModsController.fetchNexusLinkInfo(existingLink);
+        nexusModsController.fetchNexusLinkSuggestions("");
         flow.host.flash("Reading mod package…");
         const pieces = path.split(/[\\/]/);
         let name = pieces[pieces.length - 1] || "Imported Mod";
@@ -69,7 +75,7 @@ Item {
         flow.packageFolderSelection = folder;
         flow.packagePreview = preview;
         const updateTarget = flow.packageSourceMetadata.isUpdate ? flow.packageSourceMetadata.updateTarget : "";
-        flow.packageTarget = updateTarget || preview.suggestedTarget || "";
+        flow.packageTarget = preview.suggestedTarget === "FOMOD" ? "FOMOD" : updateTarget || preview.suggestedTarget || "";
         if (preview.suggestedName)
             flow.packageName = flow.packageSourceMetadata.isUpdate && flow.packageSourceMetadata.updateModName ? flow.packageSourceMetadata.updateModName : preview.suggestedName;
         else if (folder) {
@@ -195,7 +201,7 @@ Item {
                             width: previewScroll.availableWidth
                             spacing: 12
                             Label {
-                                visible: flow.packageFolderSelectionEnabled
+                                visible: flow.packageFolderSelectionEnabled || !!flow.packagePreview.selectedFolder
                                 text: "Package folder"
                                 color: flow.theme.muted
                             }
@@ -215,7 +221,7 @@ Item {
                             }
                             ColumnLayout {
                                 id: fomodSection
-                                visible: flow.packageTarget === "FOMOD" && !!flow.packagePreview.fomod
+                                visible: flow.packageTarget === "FOMOD" && flow.hasFomod
                                 Layout.fillWidth: true
                                 spacing: 10
                                 RowLayout {
@@ -383,8 +389,15 @@ Item {
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
                             }
+                            Label {
+                                visible: !!flow.packagePreview.selectedFolder && !flow.packageFolderSelectionEnabled
+                                Layout.fillWidth: true
+                                text: "Package folder auto-detected from the archive structure."
+                                color: flow.theme.muted
+                                wrapMode: Text.WordWrap
+                            }
                             ActionButton {
-                                visible: flow.packageFolderSelectionEnabled && (flow.packagePreview.candidateFolders || []).length > 0
+                                visible: (flow.packageFolderSelectionEnabled || !!flow.packagePreview.selectedFolder) && (flow.packagePreview.candidateFolders || []).length > 0
                                 text: flow.packageFolderSelection ? "Change package folder…" : "Choose package folder…"
                                 quiet: true
                                 onClicked: browseModule.openPackageBrowser(flow.packagePreview.sourceFiles || flow.packagePreview.files || [], flow.packagePreview.includedFiles || [], true, flow.packageFolderSelection)
@@ -407,9 +420,18 @@ Item {
                                     text: flow.packageName
                                     onTextEdited: {
                                         flow.packageName = text;
+                                        nameEditTimer.restart();
+                                    }
+                                    onEditingFinished: {
+                                        nameEditTimer.stop();
                                         flow.refreshPreview();
                                     }
                                     Accessible.name: "Imported mod name"
+                                }
+                                Timer {
+                                    id: nameEditTimer
+                                    interval: 300
+                                    onTriggered: flow.refreshPreview()
                                 }
                                 Label {
                                     text: "Install as"
@@ -418,7 +440,7 @@ Item {
                                 ComboBox {
                                     id: targetChoice
                                     Layout.fillWidth: true
-                                    model: flow.packagePreview.fomod ? ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package", "FOMOD · guided install"] : ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
+                                    model: flow.hasFomod ? ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package", "FOMOD · guided install"] : ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
                                     currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : flow.packageTarget === "FOMOD" ? 3 : -1
                                     onActivated: index => {
                                         flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : index === 2 ? "MIXED" : "FOMOD";
@@ -432,6 +454,139 @@ Item {
                                 text: flow.packageTarget === "FOMOD" ? "FOMOD guided install · destinations follow the module configuration; review the tree below before installing." : flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+                                    Label {
+                                        text: "Nexus link (optional)"
+                                        color: flow.theme.muted
+                                    }
+                                    Field {
+                                        Layout.fillWidth: true
+                                        text: flow.nexusLinkText
+                                        placeholderText: "https://www.nexusmods.com/reddeadredemption2/mods/…"
+                                        onTextEdited: flow.nexusLinkText = text
+                                        onEditingFinished: nexusModsController.fetchNexusLinkInfo(flow.nexusLinkText)
+                                        Accessible.name: "Optional Nexus mod page link"
+                                    }
+                                    ActionButton {
+                                        text: "Find on Nexus"
+                                        quiet: true
+                                        implicitHeight: 30
+                                        enabled: flow.packageName.trim().length > 0 && !nexusModsController.nexusLinkSuggestionsLoading
+                                        onClicked: nexusModsController.fetchNexusLinkSuggestions(flow.packageName)
+                                        Accessible.name: "Search Nexus by the mod name for a matching mod page"
+                                    }
+                                }
+                                Label {
+                                    visible: nexusModsController.nexusLinkSuggestionsLoading
+                                    text: "Searching Nexus for “" + flow.packageName + "”…"
+                                    color: flow.theme.muted
+                                    font.pixelSize: 11
+                                }
+                                Label {
+                                    visible: !!nexusModsController.nexusLinkSuggestionsError
+                                    Layout.fillWidth: true
+                                    text: nexusModsController.nexusLinkSuggestionsError || ""
+                                    color: flow.theme.gold
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    visible: nexusModsController.nexusLinkSuggestionsSearched && !nexusModsController.nexusLinkSuggestionsLoading && (nexusModsController.nexusLinkSuggestions || []).length === 0 && !nexusModsController.nexusLinkSuggestionsError
+                                    Layout.fillWidth: true
+                                    text: "No Nexus mods found for “" + flow.packageName + "”."
+                                    color: flow.theme.muted
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                                Repeater {
+                                    model: nexusModsController.nexusLinkSuggestions || []
+                                    delegate: RowLayout {
+                                        id: suggestionRow
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Image {
+                                            visible: !!(suggestionRow.modelData.thumbnailUrl || "")
+                                            source: suggestionRow.modelData.thumbnailUrl || ""
+                                            Layout.preferredWidth: 40
+                                            Layout.preferredHeight: 40
+                                            fillMode: Image.PreserveAspectFit
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: suggestionRow.modelData.name || ""
+                                                color: flow.theme.text
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: [suggestionRow.modelData.author || "", suggestionRow.modelData.version ? "version " + suggestionRow.modelData.version : "", suggestionRow.modelData.summary || ""].filter(Boolean).join(" · ")
+                                                color: flow.theme.muted
+                                                font.pixelSize: 11
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                        ActionButton {
+                                            text: "Associate"
+                                            quiet: true
+                                            implicitHeight: 30
+                                            onClicked: {
+                                                flow.nexusLinkText = suggestionRow.modelData.pageUrl || "";
+                                                nexusModsController.fetchNexusLinkInfo(flow.nexusLinkText);
+                                            }
+                                            Accessible.name: "Associate this package with Nexus mod " + (suggestionRow.modelData.name || "")
+                                        }
+                                    }
+                                }
+                                Label {
+                                    visible: nexusModsController.nexusLinkLoading
+                                    text: "Looking up Nexus mod…"
+                                    color: flow.theme.muted
+                                    font.pixelSize: 11
+                                }
+                                Label {
+                                    visible: !!nexusModsController.nexusLinkError
+                                    Layout.fillWidth: true
+                                    text: nexusModsController.nexusLinkError || ""
+                                    color: flow.theme.gold
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                                RowLayout {
+                                    visible: !!(nexusModsController.nexusLinkInfo.name || "")
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: "Nexus mod · " + (nexusModsController.nexusLinkInfo.name || "") + (nexusModsController.nexusLinkInfo.version ? " · version " + nexusModsController.nexusLinkInfo.version : "")
+                                        color: flow.theme.muted
+                                        font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    ActionButton {
+                                        visible: !!nexusModsController.nexusLinkInfo.name && nexusModsController.nexusLinkInfo.name !== flow.packageName
+                                        text: "Use as mod name"
+                                        quiet: true
+                                        implicitHeight: 30
+                                        onClicked: {
+                                            flow.packageName = nexusModsController.nexusLinkInfo.name;
+                                            flow.refreshPreview();
+                                        }
+                                        Accessible.name: "Use the Nexus mod name as the mod name"
+                                    }
+                                }
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -494,8 +649,9 @@ Item {
                                 ScrollView {
                                     id: conflictFilesScroll
                                     Layout.fillWidth: true
-                                    Layout.minimumHeight: 88
-                                    Layout.preferredHeight: Math.min(conflictFiles.implicitHeight, 104)
+                                    Layout.minimumHeight: 104
+                                    Layout.preferredHeight: 104
+                                    Layout.maximumHeight: 104
                                     clip: true
                                     ScrollBar.vertical.policy: ScrollBar.AsNeeded
                                     Label {
@@ -570,7 +726,13 @@ Item {
                                 flow.packageError = "";
                                 flow.packageErrorTitle = "";
                                 flow.packageBackupPath = "";
-                                modController.importPackage(flow.packagePath, flow.packageTarget, flow.packageName, flow.packageSourceMetadata);
+                                const metadata = Object.assign({}, flow.packageSourceMetadata);
+                                const linkMatch = flow.nexusLinkText.trim().match(/nexusmods\.com\/reddeadredemption2\/mods\/(\d+)/i);
+                                if (linkMatch) {
+                                    metadata.nexusLinkModId = linkMatch[1];
+                                    metadata.nexusLinkUrl = flow.nexusLinkText.trim();
+                                }
+                                modController.importPackage(flow.packagePath, flow.packageTarget, flow.packageName, metadata);
                             }
                         }
                     }
@@ -622,9 +784,9 @@ Item {
             }
             if (preview.suggestedName)
                 flow.packageName = flow.packageSourceMetadata.isUpdate && flow.packageSourceMetadata.updateModName ? flow.packageSourceMetadata.updateModName : preview.suggestedName;
-            flow.packageFolderSelection = "";
+            flow.packageFolderSelection = preview.selectedFolder || "";
             const updateTarget = flow.packageSourceMetadata.isUpdate ? flow.packageSourceMetadata.updateTarget : "";
-            const packageTarget = updateTarget || preview.suggestedTarget || "";
+            const packageTarget = preview.suggestedTarget === "FOMOD" ? "FOMOD" : updateTarget || preview.suggestedTarget || "";
             flow.packageFolderSelectionEnabled = !packageTarget && !preview.mixedLayout;
             if (packageTarget) {
                 flow.packageTarget = packageTarget;
