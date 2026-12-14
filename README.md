@@ -62,7 +62,14 @@ download the archive in your browser, then choose it from the Discovery
 detail view. Packages remain subject to the
 same file review, destination selection, and backup behavior as local imports.
 Mods installed from Discovery retain their Nexus source and file version; use
-**Check for updates** in Inventory to review newer files.
+**Check for updates** on the Downloads page to scan every linked mod for a
+newer file version, or the **Update** button in Inventory to review one mod.
+
+The **Downloads** page shows the sequential download queue (one download at a
+time, the rest waiting), every archive downloaded through Satchel kept on this
+device under the app-data `downloads` folder — review or delete them there
+without downloading again — failed downloads with Retry, and the results of
+the last update check.
 
 ## Install OptiScaler
 
