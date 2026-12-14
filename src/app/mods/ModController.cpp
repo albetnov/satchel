@@ -6,8 +6,8 @@
 #include "ModPackageService.h"
 #include "ModScanner.h"
 
-#include <QDir>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QDomDocument>
 #include <QDomElement>
 #include <QFile>
@@ -281,8 +281,8 @@ void ModController::setGamePath(const QString& path) {
     m_importedMods.clear();
     m_safeModeSnapshot.clear();
     QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    const QJsonDocument savedPresets = QJsonDocument::fromJson(
-        settings.value(presetSettingsKey(normalized)).toByteArray());
+    const QJsonDocument savedPresets =
+        QJsonDocument::fromJson(settings.value(presetSettingsKey(normalized)).toByteArray());
     if (savedPresets.isArray())
         m_presets = savedPresets.array().toVariantList();
     if (settings.value("Mods/safeModeGamePath").toString() == normalized) {
@@ -934,7 +934,7 @@ QVariantMap ModController::inspectPackage(const QString& sourcePath, const QStri
                     installedLmlFolders.insert(parts.at(1));
             }
         }
-        if (target == "LML" || target == "MIXED") {
+        if (!installedLmlFolders.isEmpty()) {
             for (const QString& folder : std::as_const(installedLmlFolders)) {
                 if (QFileInfo(QDir(m_gamePath).filePath("lml/" + folder)).exists())
                     conflicts.append("lml/" + folder + "/ (folder already exists)");
@@ -1016,9 +1016,7 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     if (m_importing || m_deleting || !m_packageService.hasInspection() ||
         !m_packageService.matchesSource(sourcePath) ||
         m_packageService.includedPackageFiles().isEmpty() ||
-        (target != "ASI" && target != "LML" && target != "MIXED") ||
-        (target == "MIXED" &&
-         !ModPackageService::hasMixedLayout(m_packageService.includedPackageFiles()))) {
+        (target != "ASI" && target != "LML" && target != "MIXED")) {
         const QString message =
             m_packageService.includedPackageFiles().isEmpty()
                 ? QStringLiteral("Include at least one package file before installing.")

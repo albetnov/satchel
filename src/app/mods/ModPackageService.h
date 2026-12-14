@@ -48,8 +48,6 @@ class ModPackageService final {
     static QString suggestedName(const QStringList& files);
     static QString pathForTarget(const QString& file, const QString& target, bool hasLmlRoot,
                                  const QString& lmlFolder);
-    static QString pathForMixedTarget(const QString& file, const QString& modName,
-                                      const QString& lmlFolder);
     static QStringList destinationsForTarget(const QString& file, const QString& target,
                                              const QString& modName, bool hasLmlRoot,
                                              const QString& lmlFolder,

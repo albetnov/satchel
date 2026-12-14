@@ -249,7 +249,7 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: flow.packageTarget === "MIXED" ? "ASI files go to the game root; LML folders install and register together." : flow.packageTarget === "ASI" ? "ASI files install in the game root under this mod name." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
+                                text: flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
                             }

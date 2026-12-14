@@ -131,6 +131,101 @@ class ModControllerTests final : public QObject {
                  QStringList{QStringLiteral("Wrapper")});
     }
 
+    void packageServicePreservesGameRootLayout() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString source = root.filePath("package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(source + "/lml/1907/install.xml", "<Install/>"));
+        QVERIFY(writeFile(source + "/lml/1907/stream/zombie.ydr", "asset"));
+        QVERIFY(writeFile(source + "/NA/map.ydr", "map"));
+        QVERIFY(writeFile(source + "/NA/data.meta", "meta"));
+        QVERIFY(writeFile(source + "/README.md", "instructions"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(source);
+        QVERIFY(inspected.wait(5000));
+        const QVariantMap preview = inspected.takeFirst().at(0).toMap();
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+        QCOMPARE(preview.value("suggestedTarget").toString(), QStringLiteral("MIXED"));
+        const QStringList included = preview.value("includedFiles").toStringList();
+        QVERIFY(included.contains(QStringLiteral("NA/map.ydr")));
+        QVERIFY(included.contains(QStringLiteral("NA/data.meta")));
+        QVERIFY(!included.contains(QStringLiteral("README.md")));
+
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(source, "MIXED", "Undead Nightmare II");
+        QVERIFY(completed.wait(5000));
+        const auto result = completed.takeFirst();
+        QVERIFY2(result.at(0).toBool(), qPrintable(result.at(1).toString()));
+        QCOMPARE(readFile(game + "/lml/1907/install.xml"), QByteArray("<Install/>"));
+        QCOMPARE(readFile(game + "/lml/1907/stream/zombie.ydr"), QByteArray("asset"));
+        QCOMPARE(readFile(game + "/NA/map.ydr"), QByteArray("map"));
+        QCOMPARE(readFile(game + "/NA/data.meta"), QByteArray("meta"));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Undead Nightmare II"));
+        QFile xml(game + "/lml/mods.xml");
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        const QDomElement entry = document.elementsByTagName("Mod").at(0).toElement();
+        QCOMPARE(entry.attribute("folder"), QStringLiteral("1907"));
+
+        QCOMPARE(controller.mods().size(), 1);
+        const QVariantMap installed = controller.mods().constFirst().toMap();
+        QCOMPARE(installed.value("type").toString(), QStringLiteral("Mixed"));
+        QCOMPARE(installed.value("bundleLabel").toString(),
+                 QStringLiteral("1 LML · 1 root folder"));
+        const QVariantList components = installed.value("components").toList();
+        QCOMPARE(components.size(), 2);
+        bool hasLml = false;
+        bool hasRoot = false;
+        for (const QVariant& componentValue : components) {
+            const QVariantMap component = componentValue.toMap();
+            if (component.value("type").toString() == "LML") {
+                hasLml = true;
+                QCOMPARE(component.value("path").toString(), QStringLiteral("lml/1907"));
+            } else if (component.value("type").toString() == "ROOT") {
+                hasRoot = true;
+                QCOMPARE(component.value("path").toString(), QStringLiteral("NA"));
+                QCOMPARE(component.value("key").toString(), QStringLiteral("ROOT:na"));
+                QVERIFY(!component.value("canToggle").toBool());
+            }
+        }
+        QVERIFY(hasLml);
+        QVERIFY(hasRoot);
+    }
+
+    void packageServiceAllowsManualMixedWithoutAsiOrLml() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString source = root.filePath("package");
+        const QString stage = root.filePath("stage");
+        QVERIFY(writeFile(source + "/sample.asi", "plugin"));
+        const auto inspection = ModPackageService::inspect(source, stage);
+        QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
+                 qPrintable(inspection.preview.value("error").toString()));
+
+        ModPackageService service;
+        QVERIFY(!service.beginInspection().isEmpty());
+        service.acceptInspection(inspection);
+        const QVariantMap preview = service.previewTarget(game, "MIXED", "Manual Mixed");
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+
+        const auto result = ModPackageService::install(
+            {game, stage, QStringLiteral("MIXED"), QStringLiteral("Manual Mixed"),
+             QStringLiteral("sample.zip"), root.filePath("backup"), false, QString{}, {},
+             QStringList{QStringLiteral("sample.asi")}, {}});
+        QVERIFY2(result.success, qPrintable(result.error));
+        QCOMPARE(readFile(game + "/sample.asi"), QByteArray("plugin"));
+    }
+
     void packageServiceDefaultsAndEditsIncludedFiles() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -309,6 +404,8 @@ class ModControllerTests final : public QObject {
         QCOMPARE(controller.mods().size(), 1);
         const QVariantMap imported = controller.mods().constFirst().toMap();
         QCOMPARE(imported.value("name").toString(), QStringLiteral("Cool Mod"));
+        QCOMPARE(imported.value("type").toString(), QStringLiteral("ASI"));
+        QCOMPARE(imported.value("components").toList().size(), 1);
         QCOMPARE(imported.value("iniPath").toString(), QStringLiteral("config/settings.ini"));
         QVERIFY(imported.value("imported").toBool());
         QCOMPARE(imported.value("iniSource").toString(), QStringLiteral("package"));
@@ -358,6 +455,40 @@ class ModControllerTests final : public QObject {
         QCOMPARE(entry.firstChildElement("Enabled").text(), QStringLiteral("true"));
         QCOMPARE(controller.mods().size(), 1);
         QVERIFY(controller.mods().constFirst().toMap().value("canToggle").toBool());
+    }
+
+    void deletionServiceRemovesRootFolderComponent() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(writeFile(root.filePath("sample.asi"), "plugin"));
+        QVERIFY(writeFile(root.filePath("lml/MyMod/content.ydr"), "asset"));
+        QVERIFY(writeFile(root.filePath("NA/map.ydr"), "map"));
+        QVERIFY(writeFile(root.filePath("NA/data.meta"), "meta"));
+        QVERIFY(writeFile(root.filePath("lml/mods.xml"),
+                          "<Mods><Mod folder=\"MyMod\"><Enabled>true</Enabled></Mod></Mods>"));
+        const QVariantList components{
+            QVariantMap{{"key", "ASI:sample.asi"}, {"type", "ASI"}, {"path", "sample.asi"}},
+            QVariantMap{{"key", "LML:lml/mymod"}, {"type", "LML"}, {"path", "lml/MyMod"}},
+            QVariantMap{{"key", "ROOT:na"}, {"type", "ROOT"}, {"path", "NA"}}};
+        const QVariantMap mod{{"key", "MIXED:sample"},
+                              {"components", components}};
+
+        const auto result = ModDeletionService::remove(root.path(), QStringLiteral("Mixed"),
+                                                       QStringLiteral("sample.asi"), {}, mod,
+                                                       QStringLiteral("MIXED:sample"));
+        QVERIFY2(result.success, qPrintable(result.error));
+        QVERIFY(result.targetRemoved);
+        QVERIFY(!QFileInfo::exists(root.filePath("sample.asi")));
+        QVERIFY(!QFileInfo::exists(root.filePath("lml/MyMod")));
+        QVERIFY(!QFileInfo::exists(root.filePath("NA/map.ydr")));
+        QVERIFY(!QFileInfo::exists(root.filePath("NA/data.meta")));
+        QVERIFY(!QFileInfo::exists(root.filePath("NA")));
+        QVERIFY(result.removedFolders.contains(QStringLiteral("NA")));
+        QFile xml(root.filePath("lml/mods.xml"));
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Mod").size(), 0);
     }
 };
 

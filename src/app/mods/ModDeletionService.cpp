@@ -80,14 +80,16 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
         QStringList targetPaths;
         QStringList optionalPaths;
         QStringList lmlFolders;
+        QStringList rootFolders;
         int asiCount = 0;
         int lmlCount = 0;
+        int rootCount = 0;
         for (const QVariant& item : components) {
             const QVariantMap component = item.toMap();
             const QString componentType = component.value("type").toString();
             const QString path = QDir::fromNativeSeparators(component.value("path").toString());
-            if ((componentType != "ASI" && componentType != "LML") || !isSafeRelativePath(path) ||
-                targetPaths.contains(path)) {
+            if ((componentType != "ASI" && componentType != "LML" && componentType != "ROOT") ||
+                !isSafeRelativePath(path) || targetPaths.contains(path)) {
                 result.error = QStringLiteral("A mixed mod component has an invalid target path.");
                 return result;
             }
@@ -116,25 +118,41 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                 lmlFolders.append(folder);
                 ++lmlCount;
             }
+            if (componentType == "ROOT") {
+                if (path.contains('/') ||
+                    path.compare(QStringLiteral("lml"), Qt::CaseInsensitive) == 0) {
+                    result.error =
+                        QStringLiteral("The ROOT component is not an immediate game-root folder.");
+                    return result;
+                }
+                if (rootFolders.contains(path, Qt::CaseInsensitive)) {
+                    result.error =
+                        QStringLiteral("A mod bundle contains the same root folder twice.");
+                    return result;
+                }
+                rootFolders.append(path);
+                ++rootCount;
+            }
             if (containsSymlink(root, path)) {
                 result.error = QStringLiteral("A mod component contains a symbolic link.");
                 return result;
             }
             const QFileInfo info(root.filePath(path));
             if (!info.exists() || info.isSymLink() || (componentType == "ASI" && !info.isFile()) ||
-                (componentType == "LML" && !info.isDir())) {
+                ((componentType == "LML" || componentType == "ROOT") && !info.isDir())) {
                 result.error =
                     QStringLiteral("A mod component is missing or has the wrong file type.");
                 return result;
             }
-            if (componentType == "LML" && containsSymlinkInTree(info.absoluteFilePath())) {
+            if ((componentType == "LML" || componentType == "ROOT") &&
+                containsSymlinkInTree(info.absoluteFilePath())) {
                 result.error =
                     QStringLiteral("The LML component contains a link or unsupported file.");
                 return result;
             }
             targetPaths.append(path);
         }
-        if (asiCount + lmlCount < 2) {
+        if (asiCount + lmlCount + rootCount < 2) {
             result.error = QStringLiteral("A mod bundle must include at least two components.");
             return result;
         }
@@ -226,6 +244,13 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             result.changed = true;
         }
 
+        const auto renameInParent = [&root](const QString& componentType, const QString& fromName,
+                                            const QString& toName) {
+            QDir parent(componentType == "LML" ? root.filePath("lml") : root.path());
+            return componentType == "ASI"
+                       ? QFile::rename(parent.filePath(fromName), parent.filePath(toName))
+                       : parent.rename(fromName, toName);
+        };
         QList<StagedTarget> stagedTargets;
         for (const QVariant& item : components) {
             const QVariantMap component = item.toMap();
@@ -236,18 +261,12 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                                       QUuid::createUuid().toString(QUuid::WithoutBraces);
             const QString stagePath = componentType == "LML" ? root.filePath("lml/" + stageName)
                                                              : root.filePath(stageName);
-            const bool staged = componentType == "LML"
-                                    ? QDir(root.filePath("lml")).rename(info.fileName(), stageName)
-                                    : QFile::rename(info.absoluteFilePath(), stagePath);
+            const bool staged = renameInParent(componentType, info.fileName(), stageName);
             if (!staged) {
                 for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it) {
                     const QFileInfo stagedInfo(root.filePath(it->stagedPath));
-                    if (it->type == "LML")
-                        QDir(root.filePath("lml"))
-                            .rename(stagedInfo.fileName(), QFileInfo(it->originalPath).fileName());
-                    else
-                        QFile::rename(stagedInfo.absoluteFilePath(),
-                                      root.filePath(it->originalPath));
+                    renameInParent(it->type, stagedInfo.fileName(),
+                                   QFileInfo(it->originalPath).fileName());
                 }
                 result.error = QStringLiteral("Could not stage a mod component for deletion.");
                 return result;
@@ -264,13 +283,8 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                 bool restored = true;
                 for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it) {
                     const QFileInfo stagedInfo(root.filePath(it->stagedPath));
-                    if (it->type == "LML")
-                        restored &= QDir(root.filePath("lml"))
-                                        .rename(stagedInfo.fileName(),
-                                                QFileInfo(it->originalPath).fileName());
-                    else
-                        restored &= QFile::rename(stagedInfo.absoluteFilePath(),
-                                                  root.filePath(it->originalPath));
+                    restored &= renameInParent(it->type, stagedInfo.fileName(),
+                                               QFileInfo(it->originalPath).fileName());
                 }
                 result.error =
                     restored
@@ -286,8 +300,9 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
 
         for (const StagedTarget& staged : std::as_const(stagedTargets)) {
             const QString stagedAbsolute = root.filePath(staged.stagedPath);
-            const bool removed = staged.type == "LML" ? QDir(stagedAbsolute).removeRecursively()
-                                                      : QFile::remove(stagedAbsolute);
+            const bool removed = (staged.type == "LML" || staged.type == "ROOT")
+                                     ? QDir(stagedAbsolute).removeRecursively()
+                                     : QFile::remove(stagedAbsolute);
             if (!removed) {
                 result.error =
                     QStringLiteral("Deletion was partial. A staged component remains at %1.")
@@ -296,7 +311,7 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                 result.targetRemoved = true;
                 break;
             }
-            if (staged.type == "LML")
+            if (staged.type == "LML" || staged.type == "ROOT")
                 result.removedFolders.append(staged.originalPath);
             else
                 result.removedFiles.append(staged.originalPath);
