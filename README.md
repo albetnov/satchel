@@ -46,6 +46,12 @@ Included and Excluded filters to change which entries are visible. Select
 **View source tree** to inspect the full package and read `.md` or `.txt` files.
 Existing destination files are backed up before replacement.
 
+Packages with a FOMOD installer (`fomod/moduleconfig.xml`) are detected
+automatically: choose their options in the review dialog and the configured
+files install to their configured destinations. Options whose dependencies
+are missing from the game folder show a warning but can still be selected. A
+malformed FOMOD configuration falls back to the manual review above.
+
 From **Discovery**, open a listing and choose a supported file version to stage
 it for the same package review. In-app downloads require your own Nexus Mods
 API key: paste it into the field at the top of Discovery (with a link there to

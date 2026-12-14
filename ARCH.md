@@ -50,6 +50,7 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 
 - `ModController` is the QML-facing facade and coordinates scan state, inventory edits, and operation results. Keep its QML properties, invokables, and signals stable when changing internal collaborators.
 - `ModPackageService` owns package staging, layout analysis, previews, destination mapping, and install operations. `ModDeletionService` owns deletion validation and filesystem transactions. `ModCatalogStore` owns scan-cache persistence and imported metadata/override merging.
+- `FomodInstaller` is a focused, QML-free parser/evaluator for `fomod/moduleconfig.xml` (steps, groups, plugins, flags, dependencies, conditional files); `ModPackageService` owns staged-package detection, selection state, and resolving FOMOD entries to destinations.
 - Keep asynchronous UI state and catalog updates in the facade; pass explicit inputs and value results to the package and deletion services.
 
 ## Cross-feature rules
