@@ -30,6 +30,22 @@ QString categoryName(const QJsonValue& value) {
     return value.isObject() ? value.toObject().value("name").toString() : value.toString();
 }
 
+QString nexusModIdFromUrl(const QString& rawUrl) {
+    const QUrl url(rawUrl.trimmed());
+    const QString host = url.host().toLower();
+    if (url.scheme() != QStringLiteral("https") ||
+        (host != QStringLiteral("www.nexusmods.com") && host != QStringLiteral("nexusmods.com")))
+        return {};
+    const QStringList parts = url.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (parts.size() < 3 ||
+        parts.at(0).compare(QStringLiteral("reddeadredemption2"), Qt::CaseInsensitive) != 0 ||
+        parts.at(1).compare(QStringLiteral("mods"), Qt::CaseInsensitive) != 0)
+        return {};
+    bool numeric = false;
+    parts.at(2).toLongLong(&numeric);
+    return numeric ? parts.at(2) : QString{};
+}
+
 QString safeNexusPage(const QString& rawUrl) {
     const QUrl url(rawUrl);
     const QString host = url.host().toLower();
@@ -182,6 +198,157 @@ double NexusModsController::downloadProgress() const {
 }
 QString NexusModsController::downloadError() const { return m_downloadError; }
 QVariantMap NexusModsController::downloadMetadata() const { return m_downloadMetadata; }
+bool NexusModsController::nexusLinkLoading() const { return m_linkInfoLoading; }
+QVariantMap NexusModsController::nexusLinkInfo() const { return m_linkInfo; }
+QString NexusModsController::nexusLinkError() const { return m_linkInfoError; }
+
+void NexusModsController::fetchNexusLinkInfo(const QString& url) {
+    ++m_linkInfoRequestId;
+    if (m_linkInfoReply) {
+        m_linkInfoReply->abort();
+        m_linkInfoReply->deleteLater();
+        m_linkInfoReply = nullptr;
+    }
+    m_linkInfo.clear();
+    m_linkInfoError.clear();
+    m_linkInfoLoading = false;
+    if (url.trimmed().isEmpty()) {
+        emit nexusLinkChanged();
+        return;
+    }
+    const QString modId = nexusModIdFromUrl(url);
+    if (modId.isEmpty()) {
+        m_linkInfoError = QStringLiteral("That doesn't look like an RDR2 Nexus mod page link.");
+        emit nexusLinkChanged();
+        return;
+    }
+    m_linkInfoLoading = true;
+    emit nexusLinkChanged();
+    const int requestId = m_linkInfoRequestId;
+    QNetworkReply* reply = m_network.get(apiRequest(
+        QStringLiteral("/games/%1/mods/%2").arg(QString::fromLatin1(kGameDomain), modId)));
+    m_linkInfoReply = reply;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId, modId] { finishNexusLinkInfo(reply, requestId, modId); });
+}
+
+void NexusModsController::finishNexusLinkInfo(QNetworkReply* reply, int requestId,
+                                              const QString& modId) {
+    const QByteArray payload = reply->readAll();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QString networkMessage = reply->errorString();
+    const auto networkError = reply->error();
+    reply->deleteLater();
+    m_linkInfoReply = nullptr;
+    if (requestId != m_linkInfoRequestId)
+        return;
+    m_linkInfoLoading = false;
+    if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        m_linkInfoError = displayError(statusCode, networkMessage, !m_apiKey.isEmpty());
+        emit nexusLinkChanged();
+        return;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(payload);
+    const QJsonObject data = document.object().value("data").toObject();
+    if (data.isEmpty()) {
+        m_linkInfoError = QStringLiteral("Nexus did not provide details for that mod.");
+        emit nexusLinkChanged();
+        return;
+    }
+    const QVariantMap parsed = parseModDetail(data);
+    m_linkInfo = {{"modId", parsed.value("gameScopedId").toString().isEmpty()
+                                ? modId
+                                : parsed.value("gameScopedId")},
+                  {"name", parsed.value("name")},
+                  {"version", parsed.value("version")},
+                  {"sourceUrl", parsed.value("pageUrl")}};
+    emit nexusLinkChanged();
+}
+
+QVariantList NexusModsController::nexusLinkSuggestions() const { return m_linkSuggestions; }
+bool NexusModsController::nexusLinkSuggestionsLoading() const { return m_linkSuggestionsLoading; }
+bool NexusModsController::nexusLinkSuggestionsSearched() const { return m_linkSuggestionsSearched; }
+QString NexusModsController::nexusLinkSuggestionsError() const { return m_linkSuggestionsError; }
+
+void NexusModsController::fetchNexusLinkSuggestions(const QString& query) {
+    ++m_linkSuggestionsRequestId;
+    if (m_linkSuggestionsReply) {
+        m_linkSuggestionsReply->abort();
+        m_linkSuggestionsReply->deleteLater();
+        m_linkSuggestionsReply = nullptr;
+    }
+    m_linkSuggestions.clear();
+    m_linkSuggestionsError.clear();
+    m_linkSuggestionsSearched = false;
+    m_linkSuggestionsLoading = false;
+    const QString trimmed = query.trimmed();
+    if (trimmed.isEmpty()) {
+        emit nexusLinkChanged();
+        return;
+    }
+    m_linkSuggestionsLoading = true;
+    emit nexusLinkChanged();
+    const QJsonObject body{
+        {"filters", QJsonObject{{"games", QJsonArray{QString::fromLatin1(kGameDomain)}}}},
+        {"query", trimmed},
+        {"sort", QJsonObject{{"field", "endorsements"}, {"direction", "desc"}}},
+        {"pagination", QJsonObject{{"type", "cursor"}, {"page_size", 5}}}};
+    QNetworkRequest request = apiRequest(QStringLiteral("/mods/search"));
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Satchel/%1 (RDR2 mod manager)")
+                          .arg(QCoreApplication::applicationVersion()));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    if (!m_apiKey.isEmpty())
+        request.setRawHeader("apikey", m_apiKey.toUtf8());
+    const int requestId = m_linkSuggestionsRequestId;
+    QNetworkReply* reply =
+        m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    m_linkSuggestionsReply = reply;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId] { finishNexusLinkSuggestions(reply, requestId); });
+}
+
+void NexusModsController::finishNexusLinkSuggestions(QNetworkReply* reply, int requestId) {
+    const QByteArray payload = reply->readAll();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QString networkMessage = reply->errorString();
+    const auto networkError = reply->error();
+    reply->deleteLater();
+    m_linkSuggestionsReply = nullptr;
+    if (requestId != m_linkSuggestionsRequestId)
+        return;
+    m_linkSuggestionsLoading = false;
+    m_linkSuggestionsSearched = true;
+    if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        m_linkSuggestionsError = displayError(statusCode, networkMessage, !m_apiKey.isEmpty());
+        emit nexusLinkChanged();
+        return;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(payload);
+    if (!document.isObject()) {
+        m_linkSuggestionsError =
+            QStringLiteral("Nexus Mods returned an unreadable response. Try again.");
+        emit nexusLinkChanged();
+        return;
+    }
+    for (const auto& value : document.object().value("data").toObject().value("mods").toArray()) {
+        if (!value.isObject())
+            continue;
+        const QVariantMap parsed = searchMod(value.toObject());
+        if (parsed.value("gameScopedId").toString().isEmpty())
+            continue;
+        m_linkSuggestions.append(QVariantMap{{"modId", parsed.value("gameScopedId")},
+                                             {"name", parsed.value("name")},
+                                             {"author", parsed.value("author")},
+                                             {"version", parsed.value("version")},
+                                             {"summary", parsed.value("summary")},
+                                             {"thumbnailUrl", parsed.value("thumbnailUrl")},
+                                             {"pageUrl", parsed.value("pageUrl")}});
+        if (m_linkSuggestions.size() >= 5)
+            break;
+    }
+    emit nexusLinkChanged();
+}
 
 void NexusModsController::loadTrending() {
     if (m_loading && m_reply)

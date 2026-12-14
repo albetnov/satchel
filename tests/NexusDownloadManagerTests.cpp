@@ -150,6 +150,27 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(foundCancelled);
     }
 
+    void nexusLinkInfoRejectsInvalidLinksWithoutNetwork() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        controller.fetchNexusLinkInfo(QStringLiteral("https://example.com/reddeadredemption2/mods/12"));
+        QVERIFY(!controller.nexusLinkError().isEmpty());
+        QVERIFY(!controller.nexusLinkLoading());
+        QVERIFY(controller.nexusLinkInfo().isEmpty());
+        controller.fetchNexusLinkInfo(QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/abc"));
+        QVERIFY(!controller.nexusLinkError().isEmpty());
+        controller.fetchNexusLinkInfo(QStringLiteral(""));
+        QVERIFY(controller.nexusLinkError().isEmpty());
+        QVERIFY(controller.nexusLinkInfo().isEmpty());
+
+        controller.fetchNexusLinkSuggestions(QStringLiteral("   "));
+        QVERIFY(!controller.nexusLinkSuggestionsLoading());
+        QVERIFY(!controller.nexusLinkSuggestionsSearched());
+        QVERIFY(controller.nexusLinkSuggestions().isEmpty());
+        QVERIFY(controller.nexusLinkSuggestionsError().isEmpty());
+    }
+
     void updateCheckWithNoLinkedModsCompletes() {
         Fixture fixture;
         QVERIFY(fixture.create());

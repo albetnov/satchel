@@ -42,6 +42,16 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(QVariantList downloadLibrary READ downloadLibrary NOTIFY downloadStateChanged)
     Q_PROPERTY(
         bool dependencyDownloadPending READ dependencyDownloadPending NOTIFY downloadStateChanged)
+    Q_PROPERTY(QVariantList nexusLinkSuggestions READ nexusLinkSuggestions NOTIFY nexusLinkChanged)
+    Q_PROPERTY(
+        bool nexusLinkSuggestionsLoading READ nexusLinkSuggestionsLoading NOTIFY nexusLinkChanged)
+    Q_PROPERTY(
+        bool nexusLinkSuggestionsSearched READ nexusLinkSuggestionsSearched NOTIFY nexusLinkChanged)
+    Q_PROPERTY(
+        QString nexusLinkSuggestionsError READ nexusLinkSuggestionsError NOTIFY nexusLinkChanged)
+    Q_PROPERTY(bool nexusLinkLoading READ nexusLinkLoading NOTIFY nexusLinkChanged)
+    Q_PROPERTY(QVariantMap nexusLinkInfo READ nexusLinkInfo NOTIFY nexusLinkChanged)
+    Q_PROPERTY(QString nexusLinkError READ nexusLinkError NOTIFY nexusLinkChanged)
     Q_PROPERTY(bool updatesChecking READ updatesChecking NOTIFY updatesChanged)
     Q_PROPERTY(QString updatesCheckedAt READ updatesCheckedAt NOTIFY updatesChanged)
     Q_PROPERTY(QString updatesError READ updatesError NOTIFY updatesChanged)
@@ -76,6 +86,13 @@ class NexusModsController final : public QObject {
     QVariantList downloadQueue() const;
     QVariantList downloadLibrary() const;
     bool dependencyDownloadPending() const;
+    QVariantList nexusLinkSuggestions() const;
+    bool nexusLinkSuggestionsLoading() const;
+    bool nexusLinkSuggestionsSearched() const;
+    QString nexusLinkSuggestionsError() const;
+    bool nexusLinkLoading() const;
+    QVariantMap nexusLinkInfo() const;
+    QString nexusLinkError() const;
     bool updatesChecking() const;
     QString updatesCheckedAt() const;
     QString updatesError() const;
@@ -107,6 +124,8 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE void checkForUpdates(const QVariantList& installedMods);
     Q_INVOKABLE void cancelUpdateCheck();
     Q_INVOKABLE QVariantMap nexusUpdateForMod(const QString& modKey) const;
+    Q_INVOKABLE void fetchNexusLinkInfo(const QString& url);
+    Q_INVOKABLE void fetchNexusLinkSuggestions(const QString& query);
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
     void showVisualReviewDownloadsSample();
@@ -124,6 +143,7 @@ class NexusModsController final : public QObject {
     void dependencyArchiveDownloaded(const QString& stagedPath, const QVariantMap& metadata);
     void apiKeyStateChanged();
     void updatesChanged();
+    void nexusLinkChanged();
 
   private:
     void sendTrendingRequest();
@@ -156,6 +176,8 @@ class NexusModsController final : public QObject {
     void failActiveJob(const QString& message);
     void writeDownloadData();
     void finishApiKeyValidation(QNetworkReply* reply);
+    void finishNexusLinkInfo(QNetworkReply* reply, int requestId, const QString& modId);
+    void finishNexusLinkSuggestions(QNetworkReply* reply, int requestId);
 
     struct DownloadJob {
         QString id;
@@ -251,5 +273,16 @@ class NexusModsController final : public QObject {
     QPointer<QNetworkReply> m_updateDetailReply;
     QPointer<QNetworkReply> m_updateFilesReply;
     QPointer<QNetworkReply> m_updateVersionsReply;
+    QPointer<QNetworkReply> m_linkInfoReply;
+    QPointer<QNetworkReply> m_linkSuggestionsReply;
+    int m_linkSuggestionsRequestId = 0;
+    QVariantList m_linkSuggestions;
+    bool m_linkSuggestionsLoading = false;
+    bool m_linkSuggestionsSearched = false;
+    QString m_linkSuggestionsError;
+    int m_linkInfoRequestId = 0;
+    bool m_linkInfoLoading = false;
+    QVariantMap m_linkInfo;
+    QString m_linkInfoError;
     std::unique_ptr<QTemporaryDir> m_sampleLibraryDir;
 };
