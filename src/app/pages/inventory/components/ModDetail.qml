@@ -14,13 +14,33 @@ ColumnLayout {
     property string renameDraft: ""
     property string renameError: ""
     property string renameKey: ""
+    property bool componentsExpanded: false
+    readonly property int collapsedComponentLimit: 6
     readonly property string selectedModKey: detail.host.selectedMod?.key || ""
 
     signal backRequested
 
     spacing: 0
 
+    // A bundle can carry dozens of components (e.g. 22 ASI plugins). Show a
+    // short preview first, reveal the rest with Show more, and cap the
+    // revealed list in a scroll region so the tab bar and workspace stay
+    // reachable instead of being pushed off-screen.
+    function componentCount() {
+        return (detail.host.selectedMod.components || []).length;
+    }
+
+    function visibleComponents() {
+        const all = detail.host.selectedMod.components || [];
+        return detail.componentsExpanded ? all : all.slice(0, detail.collapsedComponentLimit);
+    }
+
+    function componentListMaxHeight() {
+        return Math.max(120, Math.min(320, detail.height * 0.35));
+    }
+
     onSelectedModKeyChanged: {
+        detail.componentsExpanded = false;
         if (detail.renameEditing && detail.renameKey !== detail.selectedModKey)
             detail.cancelRename();
     }
@@ -191,50 +211,88 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 2
             Layout.rightMargin: 2
-            spacing: 4
-            Repeater {
-                model: detail.host.selectedMod.components || []
-                delegate: ColumnLayout {
-                    id: componentRow
-                    required property var modelData
-                    required property int index
+            spacing: 6
+            RowLayout {
+                visible: detail.componentCount() > detail.collapsedComponentLimit
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    text: detail.componentCount() + (detail.componentCount() === 1 ? " component" : " components")
+                    color: detail.theme.muted
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Item {
                     Layout.fillWidth: true
+                }
+                ActionButton {
+                    objectName: "toggleComponentsButton"
+                    text: detail.componentsExpanded ? "Show fewer" : "Show more (" + (detail.componentCount() - detail.collapsedComponentLimit) + " more)"
+                    quiet: true
+                    Accessible.name: detail.componentsExpanded ? "Show fewer components of " + detail.host.selectedMod.name : "Show all " + detail.componentCount() + " components of " + detail.host.selectedMod.name
+                    onClicked: detail.componentsExpanded = !detail.componentsExpanded
+                }
+            }
+            ScrollView {
+                id: componentScroll
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(componentList.implicitHeight, detail.componentListMaxHeight())
+                Layout.maximumHeight: detail.componentListMaxHeight()
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                Accessible.name: "Components of " + detail.host.selectedMod.name
+
+                ColumnLayout {
+                    id: componentList
+                    width: componentScroll.availableWidth
                     spacing: 4
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Tag {
-                            text: componentRow.modelData.type
-                        }
-                        Caption {
+                    Repeater {
+                        id: componentRepeater
+                        model: detail.visibleComponents()
+                        delegate: ColumnLayout {
+                            id: componentRow
+                            required property var modelData
+                            required property int index
                             Layout.fillWidth: true
-                            text: componentRow.modelData.path
-                            font.family: detail.theme.mono
-                            elide: Text.ElideMiddle
+                            spacing: 4
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                Tag {
+                                    text: componentRow.modelData.type
+                                }
+                                Caption {
+                                    Layout.fillWidth: true
+                                    text: componentRow.modelData.path
+                                    font.family: detail.theme.mono
+                                    elide: Text.ElideMiddle
+                                }
+                                Tag {
+                                    text: componentRow.modelData.state === "enabled" ? "Enabled" : componentRow.modelData.state === "disabled" ? "Disabled" : componentRow.modelData.state === "unlisted" ? "Unlisted" : "Unknown"
+                                    ink: componentRow.modelData.state === "enabled" ? detail.theme.green : componentRow.modelData.state === "disabled" ? detail.theme.muted : detail.theme.gold
+                                }
+                                ActionButton {
+                                    visible: componentRow.modelData.canToggle
+                                    enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
+                                    text: componentRow.modelData.enabled ? "Disable" : "Enable"
+                                    primary: !componentRow.modelData.enabled
+                                    quiet: componentRow.modelData.enabled
+                                    onClicked: detail.toggleComponent(componentRow.modelData)
+                                    Accessible.name: (componentRow.modelData.enabled ? "Disable " : "Enable ") + componentRow.modelData.type + " component of " + detail.host.selectedMod.name
+                                }
+                            }
+                            Caption {
+                                visible: componentRow.modelData.type === "LML" && !componentRow.modelData.canToggle
+                                Layout.fillWidth: true
+                                text: componentRow.modelData.toggleHint || "This LML component needs a readable entry in lml/mods.xml before it can be toggled."
+                                color: detail.theme.gold
+                            }
+                            Rule {
+                                Layout.fillWidth: true
+                                visible: componentRow.index < componentRepeater.count - 1
+                            }
                         }
-                        Tag {
-                            text: componentRow.modelData.state === "enabled" ? "Enabled" : componentRow.modelData.state === "disabled" ? "Disabled" : componentRow.modelData.state === "unlisted" ? "Unlisted" : "Unknown"
-                            ink: componentRow.modelData.state === "enabled" ? detail.theme.green : componentRow.modelData.state === "disabled" ? detail.theme.muted : detail.theme.gold
-                        }
-                        ActionButton {
-                            visible: componentRow.modelData.canToggle
-                            enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
-                            text: componentRow.modelData.enabled ? "Disable" : "Enable"
-                            primary: !componentRow.modelData.enabled
-                            quiet: componentRow.modelData.enabled
-                            onClicked: detail.toggleComponent(componentRow.modelData)
-                            Accessible.name: (componentRow.modelData.enabled ? "Disable " : "Enable ") + componentRow.modelData.type + " component of " + detail.host.selectedMod.name
-                        }
-                    }
-                    Caption {
-                        visible: componentRow.modelData.type === "LML" && !componentRow.modelData.canToggle
-                        Layout.fillWidth: true
-                        text: componentRow.modelData.toggleHint || "This LML component needs a readable entry in lml/mods.xml before it can be toggled."
-                        color: detail.theme.gold
-                    }
-                    Rule {
-                        Layout.fillWidth: true
-                        visible: componentRow.index < (detail.host.selectedMod.components || []).length - 1
                     }
                 }
             }
