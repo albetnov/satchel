@@ -253,16 +253,16 @@ Item {
         z: 2
         onDropped: drop => {
             if (!drop.hasUrls || drop.urls.length !== 1) {
-                resultLabel.text = "Drop one RDR 2 save file at a time."
-                return
+                resultLabel.text = "Drop one RDR 2 save file at a time.";
+                return;
             }
-            const source = gameSetup.localFilePath(drop.urls[0])
+            const source = gameSetup.localFilePath(drop.urls[0]);
             if (!source.split("/").pop().startsWith("SRDR3")) {
-                resultLabel.text = "That file doesn’t look like an RDR 2 Story Mode save. Choose an SRDR3… file."
-                return
+                resultLabel.text = "That file doesn’t look like an RDR 2 Story Mode save. Choose an SRDR3… file.";
+                return;
             }
-            drop.acceptProposedAction()
-            page.requestInstall(source)
+            drop.acceptProposedAction();
+            page.requestInstall(source);
         }
         Rectangle {
             anchors.fill: parent
