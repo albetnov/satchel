@@ -6,7 +6,7 @@ In Operate mode, RDR 2 mod users inspect static overlaps and incomplete scan cov
 
 ## Interaction and scope
 
-The sidebar opens a read-only scanner workspace. The user starts a scan and selects a finding to inspect its resource, sources, and evidence. Warnings remain visible separately; unresolved mappings and static overlaps do not establish runtime incompatibility. Results are session-only. No mod changes, exports, runtime diagnostics, or inventory links are included.
+The sidebar opens a scanner workspace that is read-only except for claiming-source quick actions. The user starts a scan and selects a finding to inspect its resource, sources, and evidence. Each claiming source that resolves to an Inventory mod or component (matched by structured source id, never display name) offers Enable/Disable under the same gates as the Inventory detail pane, plus a Go to mod overview action that opens that mod's Inventory Overview tab. Sources that are synthetic, missing, unlisted/unknown, or unresolved show their state and a hint with no actions. Toggling stays in the scanner, applies on next game launch, and marks the displayed result stale until the next rescan. Warnings remain visible separately; unresolved mappings and static overlaps do not establish runtime incompatibility. Results are session-only. No exports or runtime diagnostics are included.
 
 Use a findings list and detail pane on desktop; show detail as a separate view with Back in compact windows. Preserve selection and filters. Handle initial, scanning, empty, filtered-empty, warning, partial, and error states; support long paths, keyboard navigation, text selection, and visible focus.
 
