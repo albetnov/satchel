@@ -20,8 +20,14 @@ Item {
     property string categoryFilter: "All categories"
     property var filteredFindings: []
     property bool warningsOpen: false
+    property var mods: []
+    property bool sourceActionsEnabled: false
+    property var currentClaimingSources: []
+    property bool resultsStale: false
 
     signal backRequested
+    signal openModRequested(int modIndex)
+    signal sourceToggleRequested(var source)
 
     Theme {
         id: theme
@@ -57,6 +63,134 @@ Item {
         });
     }
 
+    function stateLabelFor(state) {
+        if (!state)
+            return "Unknown";
+        return state.charAt(0).toUpperCase() + state.substring(1);
+    }
+
+    // Scanner source ids (asi:<file>, lml:<folder>) map deterministically onto
+    // Inventory component keys (ASI:<file without .disabled>, LML:lml/<folder>).
+    // Display names are never used for matching: they collide across kinds and
+    // ignore user renames.
+    function componentKeyForSourceId(id) {
+        if (!id)
+            return "";
+        const lower = String(id).toLowerCase();
+        if (lower.startsWith("asi:")) {
+            let rest = lower.substring(4);
+            if (rest.endsWith(".disabled"))
+                rest = rest.substring(0, rest.length - 9);
+            return "ASI:" + rest;
+        }
+        if (lower.startsWith("lml:"))
+            return "LML:lml/" + lower.substring(4);
+        return "";
+    }
+
+    function displaySourceName(source) {
+        let name = source.name || source.id || "";
+        const lower = name.toLowerCase();
+        if (lower.startsWith("asi:") || lower.startsWith("lml:"))
+            name = name.substring(4);
+        return name;
+    }
+
+    function resolveClaimingSource(source) {
+        const enriched = {
+            id: source.id || "",
+            name: displaySourceName(source),
+            activation: source.activation || "unknown",
+            kind: source.kind || "",
+            synthetic: !!source.synthetic,
+            path: source.path || "",
+            resolved: false,
+            actionable: false,
+            modIndex: -1,
+            modKey: "",
+            componentKey: "",
+            modName: "",
+            type: "",
+            enabled: false,
+            state: source.activation || "unknown",
+            stateLabel: stateLabelFor(source.activation || "unknown"),
+            hint: ""
+        };
+        const targetKey = componentKeyForSourceId(enriched.id);
+        const matches = [];
+        if (targetKey.length > 0) {
+            for (let modIndex = 0; modIndex < page.mods.length; modIndex++) {
+                const mod = page.mods[modIndex];
+                const components = mod.components && mod.components.length > 0 ? mod.components : [mod];
+                for (const component of components) {
+                    if (component.key && component.key.toLowerCase() === targetKey.toLowerCase())
+                        matches.push({
+                            modIndex: modIndex,
+                            mod: mod,
+                            component: component
+                        });
+                }
+            }
+        }
+        if (matches.length === 1) {
+            const match = matches[0];
+            const component = match.component;
+            enriched.resolved = true;
+            enriched.modIndex = match.modIndex;
+            enriched.modKey = match.mod.key || "";
+            enriched.componentKey = component.key || "";
+            enriched.modName = match.mod.name || enriched.name;
+            enriched.type = component.type || "";
+            enriched.state = component.state || (component.enabled ? "enabled" : "disabled");
+            enriched.enabled = enriched.state === "enabled";
+            enriched.stateLabel = stateLabelFor(enriched.state);
+            if (component.canToggle) {
+                enriched.actionable = true;
+            } else {
+                enriched.hint = component.toggleHint || "This mod's enabled state cannot be changed from here.";
+            }
+        } else if (matches.length > 1) {
+            enriched.hint = "Multiple Inventory mods match this source.";
+        } else if (enriched.synthetic) {
+            enriched.hint = "LML system folder — not an Inventory mod.";
+        } else if (enriched.state === "missing") {
+            enriched.hint = "Registered in LML, but this mod folder is missing.";
+        } else if (enriched.state === "unlisted") {
+            enriched.hint = "No matching entry exists in lml/mods.xml.";
+        } else if (enriched.state === "unknown") {
+            enriched.hint = targetKey.length > 0 ? "Not found in Inventory for this game folder." : "This source's enabled state could not be read.";
+        } else {
+            enriched.hint = "Not found in Inventory for this game folder.";
+        }
+        return enriched;
+    }
+
+    function claimingSourcesFor(finding) {
+        if (!finding)
+            return [];
+        const structured = finding.sources || [];
+        if (structured.length > 0)
+            return structured.map(source => resolveClaimingSource(source));
+        return (finding.sourceModIds || []).map(name => resolveClaimingSource({
+                id: "",
+                name: name,
+                activation: "unknown",
+                kind: "",
+                synthetic: false,
+                path: ""
+            }));
+    }
+
+    function selectedFinding() {
+        if (filteredFindings.length === 0)
+            return ({});
+        return filteredFindings[Math.max(0, Math.min(selectedIndex, filteredFindings.length - 1))];
+    }
+
+    function refreshClaimingSources() {
+        currentClaimingSources = claimingSourcesFor(selectedFinding());
+    }
+
     function warnings() {
         return controller && controller.result && controller.result.warnings ? controller.result.warnings : [];
     }
@@ -84,6 +218,7 @@ Item {
         suppressListSelection = true;
         selectedIndex = nextIndex >= 0 ? nextIndex : filteredFindings.length > 0 ? 0 : -1;
         Qt.callLater(() => page.suppressListSelection = false);
+        refreshClaimingSources();
     }
 
     function categoryOptions() {
@@ -107,6 +242,8 @@ Item {
 
     onQueryChanged: rebuildFilteredFindings()
     onCategoryFilterChanged: rebuildFilteredFindings()
+    onModsChanged: refreshClaimingSources()
+    onSelectedIndexChanged: refreshClaimingSources()
     onCompactChanged: if (!compact)
         compactDetail = false
     Component.onCompleted: rebuildFilteredFindings()
@@ -114,13 +251,17 @@ Item {
     Connections {
         target: page.controller
         function onResultChanged() {
+            page.resultsStale = false;
             page.rebuildFilteredFindings();
             if (!page.controller || !page.controller.hasResult)
                 page.warningsOpen = false;
         }
     }
 
-    onGamePathChanged: warningsOpen = false
+    onGamePathChanged: {
+        warningsOpen = false;
+        resultsStale = false;
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -399,8 +540,13 @@ Item {
                         SplitView.fillHeight: true
                         visible: !page.compact || page.compactDetail
                         finding: page.filteredFindings.length > 0 ? page.filteredFindings[Math.max(0, Math.min(page.selectedIndex, page.filteredFindings.length - 1))] : ({})
+                        claimingSources: page.currentClaimingSources
+                        sourceActionsEnabled: page.sourceActionsEnabled
+                        stale: page.resultsStale
                         sourceCount: page.controller && page.controller.result ? page.controller.result.sourceCount || 0 : 0
                         claimCount: page.controller && page.controller.result ? page.controller.result.claimCount || 0 : 0
+                        onToggleSourceRequested: source => page.sourceToggleRequested(source)
+                        onOpenSourceRequested: source => page.openModRequested(source.modIndex)
                     }
                 }
             }

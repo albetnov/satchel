@@ -176,6 +176,9 @@ set_source_files_properties(
 set_source_files_properties(
     ../src/app/components/Rule.qml PROPERTIES QT_RESOURCE_ALIAS Rule.qml
 )
+set_source_files_properties(
+    ../src/app/components/Tag.qml PROPERTIES QT_RESOURCE_ALIAS Tag.qml
+)
 qt_add_qml_module(conflict-scanner-page-quick-tests
     URI Rdr2ModManager
     VERSION 1.0
@@ -185,6 +188,7 @@ qt_add_qml_module(conflict-scanner-page-quick-tests
         ../src/app/components/ActionButton.qml
         ../src/app/components/Caption.qml
         ../src/app/components/Rule.qml
+        ../src/app/components/Tag.qml
         ../src/app/pages/ConflictScannerPage.qml
         ../src/app/pages/conflicts/components/ConflictFindingRow.qml
         ../src/app/pages/conflicts/components/ConflictFindingDetail.qml

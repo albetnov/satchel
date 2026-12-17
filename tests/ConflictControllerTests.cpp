@@ -66,6 +66,20 @@ class ConflictControllerTests final : public QObject {
         QCOMPARE(finding.value("sourceModIds").toStringList(),
                  QStringList({QStringLiteral("Example Mod"), QStringLiteral("asi:sample.asi")}));
         QCOMPARE(finding.value("expectedWinner").toString(), QStringLiteral("Example Mod"));
+        const QVariantList sources = finding.value("sources").toList();
+        QCOMPARE(sources.size(), 2);
+        const QVariantMap knownSource = sources.at(0).toMap();
+        QCOMPARE(knownSource.value("id").toString(), QStringLiteral("lml:example"));
+        QCOMPARE(knownSource.value("name").toString(), QStringLiteral("Example Mod"));
+        QCOMPARE(knownSource.value("activation").toString(), QStringLiteral("enabled"));
+        QCOMPARE(knownSource.value("kind").toString(), QStringLiteral("LML"));
+        QCOMPARE(knownSource.value("path").toString(), QStringLiteral("/mods/Example Mod"));
+        QCOMPARE(knownSource.value("synthetic").toBool(), false);
+        const QVariantMap unknownSource = sources.at(1).toMap();
+        QCOMPARE(unknownSource.value("id").toString(), QStringLiteral("asi:sample.asi"));
+        QCOMPARE(unknownSource.value("activation").toString(), QStringLiteral("unknown"));
+        QCOMPARE(unknownSource.value("kind").toString(), QStringLiteral("ASI"));
+        QCOMPARE(unknownSource.value("synthetic").toBool(), false);
         QCOMPARE(finding.value("evidencePaths").toStringList(),
                  QStringList({QStringLiteral("/mods/Example Mod/install.xml")}));
         const QVariantList warnings = result.value("warnings").toList();

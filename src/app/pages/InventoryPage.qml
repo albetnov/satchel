@@ -14,6 +14,10 @@ Item {
         modDetail.resetConfigurationMode();
     }
 
+    function showModOverview() {
+        modDetail.activeTab = 0;
+    }
+
     function loadSelectedFiles() {
         modDetail.loadSelectedFiles();
     }

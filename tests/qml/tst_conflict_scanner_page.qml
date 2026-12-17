@@ -20,7 +20,13 @@ TestCase {
             sourceCount: 3,
             claimCount: 3,
             findings: [
-                { category: "RESOURCE_OVERWRITE", description: "First replacement", resourceId: "resource-1", sourceModIds: ["Mod A"], evidencePaths: ["mods/a/install.xml"], expectedWinner: "Mod A" },
+                { category: "RESOURCE_OVERWRITE", description: "First replacement", resourceId: "resource-1", sourceModIds: ["pluggy.asi", "Bundle Mod", "LML stream folder", "Unlisted Mod", "bundle.asi.disabled"], sources: [
+                    { id: "asi:pluggy.asi", name: "pluggy.asi", activation: "enabled", kind: "ASI", path: "/game/pluggy.asi", synthetic: false },
+                    { id: "lml:bundle mod", name: "Bundle Mod", activation: "enabled", kind: "LML", path: "/game/lml/Bundle Mod", synthetic: false },
+                    { id: "legacy:stream", name: "LML stream folder", activation: "enabled", kind: "LEGACY", path: "/game/lml/stream", synthetic: true },
+                    { id: "lml:unlisted mod", name: "Unlisted Mod", activation: "unlisted", kind: "LML", path: "/game/lml/Unlisted Mod", synthetic: false },
+                    { id: "asi:bundle.asi.disabled", name: "bundle.asi.disabled", activation: "disabled", kind: "ASI", path: "/game/bundle.asi.disabled", synthetic: false }
+                ], evidencePaths: ["mods/a/install.xml"], expectedWinner: "Mod A" },
                 { category: "IDENTICAL_DUPLICATE", description: "Second replacement", resourceId: "resource-2", sourceModIds: ["Mod B"], evidencePaths: ["mods/b/install.xml"], expectedWinner: "" },
                 { category: "RESOURCE_OVERWRITE", description: "Third replacement", resourceId: "resource-3", sourceModIds: ["Mod C"], evidencePaths: ["mods/c/install.xml"], expectedWinner: "" }
             ],
@@ -40,6 +46,28 @@ TestCase {
             gamePath: "/game"
             compact: false
             controller: mockController
+            sourceActionsEnabled: true
+            mods: [
+                { key: "ASI:pluggy.asi", name: "Pluggy", type: "ASI", components: [{ key: "ASI:pluggy.asi", type: "ASI", path: "pluggy.asi", enabled: true, state: "enabled", canToggle: true, toggleHint: "" }] },
+                { key: "MIXED:ASI:bundle.asi|LML:lml/bundle mod", name: "Bundle", type: "Mixed", components: [
+                    { key: "ASI:bundle.asi", type: "ASI", path: "bundle.asi.disabled", enabled: false, state: "disabled", canToggle: true, toggleHint: "" },
+                    { key: "LML:lml/bundle mod", type: "LML", path: "lml/Bundle Mod", enabled: true, state: "enabled", canToggle: true, toggleHint: "" }
+                ] },
+                { key: "LML:lml/unlisted mod", name: "Unlisted", type: "LML", components: [{ key: "LML:lml/unlisted mod", type: "LML", path: "lml/Unlisted Mod", enabled: false, state: "unlisted", canToggle: false, toggleHint: "No matching entry exists in lml/mods.xml." }] }
+            ]
+        }
+    }
+
+    property var toggleCapture: null
+    property int openCapture: -99
+
+    Connections {
+        target: testCase.page
+        function onSourceToggleRequested(source) {
+            testCase.toggleCapture = source;
+        }
+        function onOpenModRequested(modIndex) {
+            testCase.openCapture = modIndex;
         }
     }
 
@@ -59,6 +87,65 @@ TestCase {
         if (page)
             page.destroy()
         page = null
+    }
+
+    function test_claimingSourceResolution() {
+        compare(page.componentKeyForSourceId("ASI:Pluggy.ASI"), "ASI:pluggy.asi")
+        compare(page.componentKeyForSourceId("asi:bundle.asi.disabled"), "ASI:bundle.asi")
+        compare(page.componentKeyForSourceId("lml:Bundle Mod"), "LML:lml/bundle mod")
+        compare(page.componentKeyForSourceId("legacy:stream"), "")
+
+        var sources = page.claimingSourcesFor(page.findings()[0])
+        compare(sources.length, 5)
+        verify(sources[0].resolved && sources[0].actionable)
+        compare(sources[0].modIndex, 0)
+        compare(sources[0].componentKey, "ASI:pluggy.asi")
+        verify(sources[0].enabled)
+
+        verify(sources[1].resolved && sources[1].actionable)
+        compare(sources[1].modIndex, 1)
+        compare(sources[1].componentKey, "LML:lml/bundle mod")
+
+        verify(!sources[2].resolved && !sources[2].actionable)
+        verify(sources[2].hint.indexOf("system folder") >= 0)
+
+        verify(sources[3].resolved && !sources[3].actionable)
+        compare(sources[3].state, "unlisted")
+        compare(sources[3].stateLabel, "Unlisted")
+        verify(sources[3].hint.indexOf("mods.xml") >= 0)
+
+        verify(sources[4].resolved && sources[4].actionable)
+        compare(sources[4].modIndex, 1)
+        compare(sources[4].componentKey, "ASI:bundle.asi")
+        verify(!sources[4].enabled)
+    }
+
+    function test_claimingSourceActionsEmitSignals() {
+        toggleCapture = null
+        openCapture = -99
+        var toggle = findChild(page, "conflictSourceToggle_0")
+        var open = findChild(page, "conflictSourceOpen_0")
+        verify(toggle !== null)
+        verify(open !== null)
+        compare(toggle.text, "Disable")
+        verify(toggle.enabled && open.enabled)
+
+        var legacyToggle = findChild(page, "conflictSourceToggle_2")
+        verify(legacyToggle === null || !legacyToggle.visible)
+        var unlistedToggle = findChild(page, "conflictSourceToggle_3")
+        verify(unlistedToggle === null || !unlistedToggle.visible)
+        var bundleToggle = findChild(page, "conflictSourceToggle_4")
+        verify(bundleToggle !== null)
+        compare(bundleToggle.text, "Enable")
+
+        toggle.clicked()
+        verify(toggleCapture !== null)
+        compare(toggleCapture.modKey, "ASI:pluggy.asi")
+        compare(toggleCapture.componentKey, "ASI:pluggy.asi")
+        compare(toggleCapture.modIndex, 0)
+
+        open.clicked()
+        compare(openCapture, 0)
     }
 
     function test_keyboardNavigationUpdatesSelectedFinding() {

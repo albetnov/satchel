@@ -18,6 +18,29 @@ bool isPresentationWarningCategory(const QString& category) {
            category == QLatin1String("UNSUPPORTED_MAPPING");
 }
 
+QString activationName(conflicts::Activation activation) {
+    switch (activation) {
+    case conflicts::Activation::Enabled:
+        return QStringLiteral("enabled");
+    case conflicts::Activation::Disabled:
+        return QStringLiteral("disabled");
+    case conflicts::Activation::Unlisted:
+        return QStringLiteral("unlisted");
+    case conflicts::Activation::Missing:
+        return QStringLiteral("missing");
+    case conflicts::Activation::Unknown:
+        return QStringLiteral("unknown");
+    }
+    return QStringLiteral("unknown");
+}
+
+QString sourceKind(const QString& sourceId) {
+    const qsizetype separator = sourceId.indexOf(QLatin1Char(':'));
+    if (separator <= 0)
+        return {};
+    return sourceId.left(separator).toUpper();
+}
+
 QString sourceName(const conflicts::Source& source) {
     if (source.synthetic) {
         if (source.id == QLatin1String("legacy:stream"))
@@ -183,14 +206,41 @@ QVariantMap ConflictController::toVariantMap(const conflicts::ScanResult& scanRe
     QHash<QString, qsizetype> warningIndices;
     QHash<QString, QList<qsizetype>> diagnosticEvidenceIndices;
     QHash<QString, QString> names;
-    for (const conflicts::Source& source : scanResult.sources)
+    QHash<QString, conflicts::Source> sourcesById;
+    for (const conflicts::Source& source : scanResult.sources) {
         names.insert(source.id, sourceName(source));
+        sourcesById.insert(source.id, source);
+    }
 
     for (const conflicts::Finding& finding : scanResult.findings) {
         QStringList sourceNames;
+        QVariantList sources;
         sourceNames.reserve(finding.sourceModIds.size());
-        for (const QString& id : finding.sourceModIds)
+        sources.reserve(finding.sourceModIds.size());
+        for (const QString& id : finding.sourceModIds) {
             sourceNames.append(names.value(id, id));
+            const auto sourceIt = sourcesById.constFind(id);
+            if (sourceIt == sourcesById.constEnd()) {
+                sources.append(QVariantMap{
+                    {QStringLiteral("id"), id},
+                    {QStringLiteral("name"), names.value(id, id)},
+                    {QStringLiteral("activation"), QStringLiteral("unknown")},
+                    {QStringLiteral("kind"), sourceKind(id)},
+                    {QStringLiteral("path"), QString{}},
+                    {QStringLiteral("synthetic"), false},
+                });
+            } else {
+                const conflicts::Source& source = sourceIt.value();
+                sources.append(QVariantMap{
+                    {QStringLiteral("id"), source.id},
+                    {QStringLiteral("name"), sourceName(source)},
+                    {QStringLiteral("activation"), activationName(source.activation)},
+                    {QStringLiteral("kind"), sourceKind(source.id)},
+                    {QStringLiteral("path"), source.path},
+                    {QStringLiteral("synthetic"), source.synthetic},
+                });
+            }
+        }
         if (isPresentationWarningCategory(finding.category)) {
             const QString path =
                 finding.evidencePaths.isEmpty() ? QString{} : finding.evidencePaths.constLast();
@@ -209,6 +259,7 @@ QVariantMap ConflictController::toVariantMap(const conflicts::ScanResult& scanRe
             {QStringLiteral("description"), finding.description},
             {QStringLiteral("resourceId"), finding.resourceId},
             {QStringLiteral("sourceModIds"), sourceNames},
+            {QStringLiteral("sources"), sources},
             {QStringLiteral("evidencePaths"), finding.evidencePaths},
             {QStringLiteral("expectedWinner"),
              names.value(finding.expectedWinner, finding.expectedWinner)},
