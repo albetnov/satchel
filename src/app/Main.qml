@@ -35,6 +35,13 @@ ApplicationWindow {
     property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
+    // Distinctly named aliases for passing context controllers into
+    // same-named required properties of child components. A same-name
+    // binding such as `gameLaunchController: gameLaunchController`
+    // resolves its right-hand side to the target's own still-undefined
+    // property, leaving the child with undefined instead of the controller.
+    property var gameLaunchControllerRef: gameLaunchController
+    property var modControllerRef: modController
     onGamePathChanged: {
         conflictController.gamePath = gamePath;
         gameLaunchController.setConfiguredGamePath(gamePath);
@@ -127,6 +134,34 @@ ApplicationWindow {
         inventoryPage.resetConfigurationMode();
         inventoryPage.loadSelectedFiles();
     }
+    function openModOverview(modIndex) {
+        if (modIndex < 0 || modIndex >= mods.length) {
+            flash("This mod is no longer in the inventory. Rescan and try again.");
+            return;
+        }
+        navigateToPage(0);
+        if (page !== 0)
+            return;
+        selectMod(modIndex);
+        if (page !== 0)
+            return;
+        inventoryPage.showModOverview();
+    }
+
+    function toggleConflictSource(source) {
+        if (!source || !source.componentKey) {
+            flash("This source cannot be changed from here.");
+            return;
+        }
+        const enabled = !source.enabled;
+        if (modController.setModComponentEnabled(source.modKey, source.componentKey, enabled)) {
+            conflictScanner.resultsStale = true;
+            flash(source.name + (enabled ? " enabled" : " disabled") + " · applies next launch — rescan to refresh findings");
+        } else {
+            flash(modController.error || "Could not change this mod's state.");
+        }
+    }
+
     function finishPendingSelection(saveChanges) {
         if (saveChanges && !modFileController.saveIni())
             return;
@@ -418,12 +453,17 @@ ApplicationWindow {
                 Layout.fillHeight: true
             }
             ConflictScannerPage {
+                id: conflictScanner
                 visible: root.page === 3
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 controller: conflictController
                 gamePath: root.gamePath
                 compact: root.compact
+                mods: root.mods
+                sourceActionsEnabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
+                onOpenModRequested: modIndex => root.openModOverview(modIndex)
+                onSourceToggleRequested: source => root.toggleConflictSource(source)
             }
             ExceptionReporterPage {
                 visible: root.page === 4
@@ -440,7 +480,7 @@ ApplicationWindow {
                 page: root.page
                 notice: root.notice
                 compact: root.compact
-                gameLaunchController: gameLaunchController
+                gameLaunchController: root.gameLaunchControllerRef
                 onDismissRequested: root.notice = ""
                 onProtonLogReviewRequested: {
                     exceptionReporterController.gamePath = root.gamePath;
@@ -464,8 +504,8 @@ ApplicationWindow {
         id: gameSessionDialogs
         anchors.fill: parent
         theme: t
-        gameLaunchController: gameLaunchController
-        modController: modController
+        gameLaunchController: root.gameLaunchControllerRef
+        modController: root.modControllerRef
         window: root
         gamePath: root.gamePath
         runAvailable: root.runAvailable()
