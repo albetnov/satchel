@@ -19,9 +19,9 @@ Rectangle {
 
     function matches(mod) {
         const components = mod.components || [];
-        const searchable = [mod.name, mod.stem, mod.path].concat(components.map(component => component.path)).join(" ");
+        const searchable = [mod.name, mod.stem, mod.path].concat(components.map(component => component.path)).concat(mod.members || []).join(" ");
         const textMatches = searchable.toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
-        const typeMatches = typeFilter === 0 || components.some(component => typeFilter === 1 ? component.type === "ASI" : (component.type === "LML" || component.type === "REPLACE" || component.type === "STREAM"));
+        const typeMatches = typeFilter === 0 || (typeFilter === 3 ? mod.type === "Plugin" : components.some(component => typeFilter === 1 ? component.type === "ASI" : (component.type === "LML" || component.type === "REPLACE" || component.type === "STREAM")));
         const stateMatches = stateFilter === 0 || (stateFilter === 1 && components.some(component => component.state === "enabled")) || (stateFilter === 2 && components.some(component => component.state === "disabled"));
         return textMatches && typeMatches && stateMatches;
     }
@@ -79,7 +79,7 @@ Rectangle {
             RowLayout {
                 spacing: 6
                 Repeater {
-                    model: ["All", "ASI", "LML"]
+                    model: ["All", "ASI", "LML", "Plugin"]
                     ActionButton {
                         required property int index
                         required property string modelData
@@ -89,6 +89,7 @@ Rectangle {
                         rightPadding: 14
                         primary: pane.typeFilter === index
                         onClicked: pane.typeFilter = index
+                        Accessible.name: "Show " + (index === 0 ? "all mod types" : modelData + " mods")
                     }
                 }
             }

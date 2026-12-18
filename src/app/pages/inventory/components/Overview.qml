@@ -165,6 +165,68 @@ Item {
                 implicitHeight: 8
             }
             Heading {
+                visible: (page.host.selectedMod.modifiedByPlugins || []).length > 0
+                text: "Modified by plugins"
+                font.pixelSize: 23
+                Layout.leftMargin: 32
+            }
+            ColumnLayout {
+                visible: (page.host.selectedMod.modifiedByPlugins || []).length > 0
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+                spacing: 8
+                Caption {
+                    text: "Plugins applied to this mod. Open a plugin to review mappings, re-apply, or revert its changes."
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: page.host.selectedMod.modifiedByPlugins || []
+                    delegate: RowLayout {
+                        id: pluginRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                Layout.fillWidth: true
+                                text: pluginRow.modelData.name
+                                color: page.theme.text
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            Caption {
+                                text: pluginRow.modelData.status === "outdated" ? "Applied · mappings changed since last apply" : "Applied"
+                                color: pluginRow.modelData.status === "outdated" ? page.theme.gold : page.theme.muted
+                            }
+                        }
+                        Tag {
+                            text: pluginRow.modelData.status === "outdated" ? "Out of date" : "Applied"
+                            ink: pluginRow.modelData.status === "outdated" ? page.theme.gold : page.theme.green
+                        }
+                        ActionButton {
+                            text: "Open plugin"
+                            quiet: true
+                            onClicked: {
+                                const modIndex = (page.host.mods || []).findIndex(mod => mod.key === pluginRow.modelData.key);
+                                if (modIndex >= 0)
+                                    page.host.openModOverview(modIndex);
+                            }
+                            Accessible.name: "Open plugin " + pluginRow.modelData.name
+                        }
+                    }
+                }
+            }
+            Rule {
+                visible: (page.host.selectedMod.modifiedByPlugins || []).length > 0
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.topMargin: 8
+            }
+            Heading {
                 text: "Nexus source"
                 font.pixelSize: 23
                 Layout.leftMargin: 32

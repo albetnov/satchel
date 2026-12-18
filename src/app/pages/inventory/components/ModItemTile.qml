@@ -41,6 +41,7 @@ Button {
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 7
             Text {
                 text: tile.mod.name
                 color: tile.mod.state === "disabled" ? tile.theme.muted : tile.theme.text
@@ -49,7 +50,13 @@ Button {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
             }
+            Tag {
+                visible: tile.mod.type === "Plugin" || (tile.mod.modifiedByPlugins || []).length > 0
+                text: "PLUGIN"
+                ink: tile.mod.type === "Plugin" ? tile.theme.gold : (tile.selected ? "#eea39a" : tile.theme.muted)
+            }
             Text {
+                visible: tile.mod.type !== "Plugin"
                 text: tile.mod.type === "Mixed" ? tile.mod.bundleLabel || "ASI + LML" : tile.mod.type
                 color: tile.selected ? "#eea39a" : tile.theme.muted
                 font.pixelSize: 10
@@ -57,7 +64,8 @@ Button {
             }
         }
         Text {
-            text: (tile.mod.type === "Mixed" ? (tile.mod.bundleLabel || "ASI + LML") + " bundle" + (tile.mod.imported ? " · imported" : " · detected") + (tile.mod.state === "mixed" ? " · mixed state" : "") : (tile.mod.type === "ASI" ? "ASI plugin" : tile.mod.type === "ROOT" ? "Game-root folder" : (tile.mod.type === "REPLACE" || tile.mod.type === "STREAM") ? "Direct LML file" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")) + (!!nexusModsController.nexusUpdateForMod(tile.mod.key || "").availableVersion ? " · update available" : "")
+            readonly property int pluginAppliedCount: Object.keys(tile.mod.pluginApplied || {}).length
+            text: tile.mod.type === "Plugin" ? "Plugin · " + (pluginAppliedCount > 0 ? "applied to " + pluginAppliedCount + (pluginAppliedCount === 1 ? " mod" : " mods") : ((tile.mod.members || []).length + " source files")) : (tile.mod.type === "Mixed" ? (tile.mod.bundleLabel || "ASI + LML") + " bundle" + (tile.mod.imported ? " · imported" : " · detected") + (tile.mod.state === "mixed" ? " · mixed state" : "") : (tile.mod.type === "ASI" ? "ASI plugin" : tile.mod.type === "ROOT" ? "Game-root folder" : (tile.mod.type === "REPLACE" || tile.mod.type === "STREAM") ? "Direct LML file" : "LML folder") + (tile.mod.imported ? " · imported" : " · inferred")) + (!!nexusModsController.nexusUpdateForMod(tile.mod.key || "").availableVersion ? " · update available" : "")
             color: tile.theme.muted
             opacity: tile.mod.state === "disabled" ? 0.72 : 1
             font.pixelSize: 12
@@ -66,5 +74,5 @@ Button {
         }
     }
 
-    Accessible.name: tile.mod.name + ", " + (tile.mod.type === "Mixed" ? tile.mod.bundleLabel || "ASI and LML mod" : tile.mod.type) + (tile.mod.state === "mixed" ? ", Mixed enabled state" : tile.mod.state === "disabled" ? ", Disabled" : "")
+    Accessible.name: tile.mod.name + ", " + (tile.mod.type === "Mixed" ? tile.mod.bundleLabel || "ASI and LML mod" : tile.mod.type === "Plugin" ? "Plugin, " + (tile.mod.members || []).length + " source files" : tile.mod.type) + (tile.mod.state === "mixed" ? ", Mixed enabled state" : tile.mod.state === "disabled" ? ", Disabled" : "")
 }

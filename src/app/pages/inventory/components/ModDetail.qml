@@ -165,8 +165,14 @@ ColumnLayout {
             }
             Tag {
                 visible: !detail.renameEditing
-                text: detail.host.selectedMod.type === "Mixed" ? detail.host.selectedMod.bundleLabel || "ASI + LML" : detail.host.selectedMod.type
+                text: detail.host.selectedMod.type === "Mixed" ? detail.host.selectedMod.bundleLabel || "ASI + LML" : detail.host.selectedMod.type === "Plugin" ? "PLUGIN" : detail.host.selectedMod.type
                 ink: detail.theme.text
+            }
+            Tag {
+                visible: !detail.renameEditing && detail.host.selectedMod.type !== "Plugin" && (detail.host.selectedMod.modifiedByPlugins || []).length > 0
+                text: "PLUGIN"
+                ink: detail.theme.gold
+                tooltipText: "Files changed by an applied plugin."
             }
             Tag {
                 visible: !detail.renameEditing && detail.host.selectedMod.state === "disabled"
@@ -343,6 +349,12 @@ ColumnLayout {
             Layout.fillWidth: true
             font.pixelSize: 13
         }
+        Caption {
+            visible: detail.host.selectedMod.type === "Plugin"
+            text: detail.host.selectedMod.members ? detail.host.selectedMod.members.length + " source files in Satchel's plugin library · not installed in the game folder" : ""
+            color: detail.theme.muted
+            Layout.fillWidth: true
+        }
         RowLayout {
             visible: detail.host.selectedMod.imported === true
             spacing: 6
@@ -378,6 +390,7 @@ ColumnLayout {
     }
     TabBar {
         id: workspaceTabs
+        visible: detail.host.selectedMod.type !== "Plugin"
         Layout.fillWidth: true
         Layout.leftMargin: detail.host.compact ? 24 : 32
         Layout.rightMargin: detail.host.compact ? 24 : 32
@@ -423,6 +436,7 @@ ColumnLayout {
         }
     }
     StackLayout {
+        visible: detail.host.selectedMod.type !== "Plugin"
         currentIndex: detail.activeTab
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -439,5 +453,12 @@ ColumnLayout {
             host: detail.host
             theme: detail.theme
         }
+    }
+    PluginWorkspace {
+        visible: detail.host.selectedMod.type === "Plugin"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        host: detail.host
+        theme: detail.theme
     }
 }

@@ -62,6 +62,8 @@ Item {
     }
 
     function confirmationItems() {
+        if (dialog.modType === "Plugin")
+            return ["Plugin library · " + dialog.modName + " source files"];
         const items = dialog.modComponents.length > 0 ? dialog.modComponents.map(component => component.type + " · " + component.path) : [dialog.modType + " · " + dialog.modPath];
         if (dialog.modComponents.some(component => component.type === "LML" && component.state !== "unlisted") || (dialog.modType === "LML" && dialog.modState !== "unlisted"))
             items.push("LML registration · lml/mods.xml");
@@ -143,17 +145,18 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Delete “" + dialog.modName + "” from the selected game folder?"
+                    text: dialog.modType === "Plugin" ? "Delete “" + dialog.modName + "” from Satchel's plugin library?" : "Delete “" + dialog.modName + "” from the selected game folder?"
                     color: dialog.theme.text
                     wrapMode: Text.WordWrap
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: dialog.modType === "Mixed" ? "Selected components are removed. Any matching LML registration is removed too." : dialog.modType === "ASI" ? "Mod target selected · ASI file: " + dialog.modPath : "Mod target selected · LML folder: " + dialog.modPath + (dialog.modState === "unlisted" ? " (no registration entry)" : " + matching registration in lml/mods.xml")
+                    text: dialog.modType === "Plugin" ? "Plugin source files are removed from Satchel's library. Applied changes in target mods must be reverted before deleting the plugin." : dialog.modType === "Mixed" ? "Selected components are removed. Any matching LML registration is removed too." : dialog.modType === "ASI" ? "Mod target selected · ASI file: " + dialog.modPath : "Mod target selected · LML folder: " + dialog.modPath + (dialog.modState === "unlisted" ? " (no registration entry)" : " + matching registration in lml/mods.xml")
                     color: dialog.theme.muted
                     wrapMode: Text.WrapAnywhere
                 }
                 Label {
+                    visible: dialog.modType !== "Plugin"
                     Layout.fillWidth: true
                     text: "Also delete associated files"
                     color: dialog.theme.text
@@ -179,7 +182,7 @@ Item {
                     }
                 }
                 Label {
-                    visible: dialog.associatedOptions.length === 0
+                    visible: dialog.modType !== "Plugin" && dialog.associatedOptions.length === 0
                     Layout.fillWidth: true
                     text: "No associated INI or log files are available to include."
                     color: dialog.theme.muted
