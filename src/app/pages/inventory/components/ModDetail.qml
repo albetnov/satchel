@@ -93,13 +93,33 @@ ColumnLayout {
         }
     }
 
+    function bundleComponents() {
+        const mod = detail.host.selectedMod;
+        if (!mod || mod.type !== "Mixed")
+            return [];
+        return (mod.components || []).filter(component => component.canToggle && (component.type === "ASI" || component.type === "LML" || component.type === "REPLACE" || component.type === "STREAM"));
+    }
+
+    function canToggleSelectedMod() {
+        const mod = detail.host.selectedMod;
+        return mod.type === "Mixed" ? detail.bundleComponents().length > 0 : !!mod.canToggle;
+    }
+
+    function selectedModEnabled() {
+        const mod = detail.host.selectedMod;
+        if (mod.type === "Mixed")
+            return detail.bundleComponents().some(component => component.enabled);
+        return !!mod.enabled;
+    }
+
     function toggleSelectedMod() {
         const mod = detail.host.selectedMod;
         if (!mod.key)
             return;
-        const enabled = !mod.enabled;
+        const bundle = mod.type === "Mixed";
+        const enabled = !detail.selectedModEnabled();
         if (modController.setModEnabled(mod.key, enabled))
-            detail.host.flash(mod.name + (enabled ? " enabled" : " disabled") + " · applies next launch");
+            detail.host.flash(mod.name + (enabled ? " enabled" : " disabled") + (bundle ? " · all components" : "") + " · applies next launch");
         else
             detail.host.flash(modController.error || "Could not change this mod's state.");
     }
@@ -198,13 +218,18 @@ ColumnLayout {
                 onClicked: detail.cancelRename()
             }
             ActionButton {
-                visible: !detail.renameEditing && detail.host.selectedMod.canToggle && detail.host.selectedMod.type !== "Mixed"
+                visible: !detail.renameEditing && detail.canToggleSelectedMod()
                 enabled: !modController.scanning && !dependencyController.scanning && !modFileController.iniDirty
-                text: detail.host.selectedMod.enabled ? "Disable mod" : "Enable mod"
-                primary: !detail.host.selectedMod.enabled
-                quiet: detail.host.selectedMod.enabled
+                text: detail.host.selectedMod.type === "Mixed" ? (detail.selectedModEnabled() ? "Disable all" : "Enable all") : detail.selectedModEnabled() ? "Disable mod" : "Enable mod"
+                primary: !detail.selectedModEnabled()
+                quiet: detail.selectedModEnabled()
                 onClicked: detail.toggleSelectedMod()
-                Accessible.name: (detail.host.selectedMod.enabled ? "Disable " : "Enable ") + detail.host.selectedMod.name
+                Accessible.name: {
+                    const mod = detail.host.selectedMod;
+                    if (mod.type === "Mixed")
+                        return (detail.selectedModEnabled() ? "Disable all components of " : "Enable all components of ") + mod.name;
+                    return (detail.selectedModEnabled() ? "Disable " : "Enable ") + mod.name;
+                }
             }
         }
         ColumnLayout {

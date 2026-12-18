@@ -21,7 +21,7 @@ Rectangle {
         const components = mod.components || [];
         const searchable = [mod.name, mod.stem, mod.path].concat(components.map(component => component.path)).join(" ");
         const textMatches = searchable.toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
-        const typeMatches = typeFilter === 0 || components.some(component => component.type === (typeFilter === 1 ? "ASI" : "LML"));
+        const typeMatches = typeFilter === 0 || components.some(component => typeFilter === 1 ? component.type === "ASI" : (component.type === "LML" || component.type === "REPLACE" || component.type === "STREAM"));
         const stateMatches = stateFilter === 0 || (stateFilter === 1 && components.some(component => component.state === "enabled")) || (stateFilter === 2 && components.some(component => component.state === "disabled"));
         return textMatches && typeMatches && stateMatches;
     }

@@ -93,12 +93,12 @@ Item {
         const components = mod.components || [];
         const rows = components.length > 0 ? components.map(component => ({
                     label: component.path,
-                    detail: (component.type === "ASI" ? "ASI plugin" : component.type === "ROOT" ? "Game-root folder" : "LML folder") + (mod.imported ? " · imported" : " · detected"),
+                    detail: (component.type === "ASI" ? "ASI plugin" : component.type === "ROOT" ? "Game-root folder" : component.type === "REPLACE" ? "Direct LML replace file" : component.type === "STREAM" ? "Direct LML stream file" : "LML folder") + (mod.imported ? " · imported" : " · detected"),
                     kind: "entry"
                 })) : [
             {
                 label: mod.path,
-                detail: (mod.type === "ASI" ? "ASI plugin" : mod.type === "ROOT" ? "Game-root folder" : "LML folder") + (mod.imported ? " · imported" : " · inferred"),
+                detail: (mod.type === "ASI" ? "ASI plugin" : mod.type === "ROOT" ? "Game-root folder" : (mod.type === "REPLACE" || mod.type === "STREAM") ? "Direct LML file" : "LML folder") + (mod.imported ? " · imported" : " · inferred"),
                 kind: "entry"
             }
         ];
