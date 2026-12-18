@@ -262,6 +262,46 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(controller.downloadQueue().isEmpty());
     }
 
+    void archiveCleanupModePersistsAndValidates() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        {
+            NexusModsController controller(fixture.settingsPath);
+            QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("confirm"));
+            controller.setArchiveCleanupMode(QStringLiteral("bogus"));
+            QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("confirm"));
+            controller.setArchiveCleanupMode(QStringLiteral("always"));
+            QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("always"));
+        }
+        NexusModsController restored(fixture.settingsPath);
+        QCOMPARE(restored.archiveCleanupMode(), QStringLiteral("always"));
+    }
+
+    void markInstalledAndCleanupInstalledArchives() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+
+        const QVariantMap noCleanup = controller.cleanupInstalledArchives();
+        QCOMPARE(noCleanup.value("count").toInt(), 0);
+        QCOMPARE(noCleanup.value("bytes").toLongLong(), 0);
+        QCOMPARE(controller.downloadLibrary().size(), 2);
+
+        QVERIFY(!controller.markLibraryArchiveInstalled(QStringLiteral("entry-2")));
+        QVERIFY(!controller.markLibraryArchiveInstalled(QStringLiteral("missing")));
+        QVERIFY(controller.markLibraryArchiveInstalled(QStringLiteral("entry-1")));
+        QVERIFY(controller.downloadLibrary().constFirst().toMap().value("installed").toBool());
+
+        const qint64 archiveBytes = QFileInfo(fixture.libraryDir + "/SampleMod.zip").size();
+        const QVariantMap result = controller.cleanupInstalledArchives();
+        QCOMPARE(result.value("count").toInt(), 1);
+        QCOMPARE(result.value("bytes").toLongLong(), archiveBytes);
+        QVERIFY(!QFileInfo::exists(fixture.libraryDir + "/SampleMod.zip"));
+        QCOMPARE(controller.downloadLibrary().size(), 1);
+        QCOMPARE(controller.downloadLibrary().constFirst().toMap().value("id").toString(),
+                 QStringLiteral("entry-2"));
+    }
+
     void updateCheckWithNoLinkedModsCompletes() {
         Fixture fixture;
         QVERIFY(fixture.create());
