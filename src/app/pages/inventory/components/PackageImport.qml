@@ -20,12 +20,128 @@ Item {
     property string packageBackupPath: ""
     property var packagePreview: ({})
     readonly property bool hasFomod: !!(packagePreview.fomod && packagePreview.fomod.steps)
+    readonly property var targetChoices: {
+        const choices = [
+            {
+                key: "ASI",
+                label: "ASI · game root"
+            },
+            {
+                key: "LML",
+                label: "LML · lml folder"
+            },
+            {
+                key: "MIXED",
+                label: "ASI + LML · mixed package"
+            }
+        ];
+        if (flow.hasFomod)
+            choices.push({
+                key: "FOMOD",
+                label: "FOMOD · guided install"
+            });
+        choices.push({
+            key: "PLUGIN",
+            label: "Plugin · map into other mods"
+        });
+        return choices;
+    }
     property var packageSourceMetadata: ({})
     property var pendingCleanup: ({})
     property bool cleanupDontAskAgain: false
     property string packageDialogMode: ""
     property bool showIncludedFiles: true
     property bool showExcludedFiles: true
+    property var pluginTargets: []
+    property var pluginMappings: []
+    property var pluginTargetFileCache: ({})
+    readonly property bool pluginUpdate: packageTarget === "PLUGIN" && packageSourceMetadata.isUpdate === true && packageSourceMetadata.updateTarget === "PLUGIN"
+    readonly property var availablePluginTargets: (host.mods || []).filter(mod => mod.type !== "Plugin" && !!mod.pluginTargetRoot)
+
+    function refreshPluginTargetFileCache() {
+        if (flow.packageTarget !== "PLUGIN")
+            return;
+        const cache = {};
+        for (const key of flow.pluginTargets)
+            cache[key] = modController.pluginTargetFiles(key);
+        flow.pluginTargetFileCache = cache;
+    }
+
+    function selectedPluginTargetFileSets() {
+        return flow.pluginTargets.map(key => {
+            const mod = flow.availablePluginTargets.find(candidate => candidate.key === key);
+            return {
+                key: key,
+                name: mod ? mod.name : key,
+                files: flow.pluginTargetFileCache[key] || []
+            };
+        });
+    }
+
+    function selectedPluginTargetFiles() {
+        const seen = [];
+        const result = [];
+        for (const key of flow.pluginTargets) {
+            for (const file of flow.pluginTargetFileCache[key] || []) {
+                if (seen.indexOf(file) < 0) {
+                    seen.push(file);
+                    result.push(file);
+                }
+            }
+        }
+        return result;
+    }
+
+    function togglePluginTarget(key, checked) {
+        const next = flow.pluginTargets.slice();
+        const index = next.indexOf(key);
+        if (checked && index < 0)
+            next.push(key);
+        else if (!checked && index >= 0)
+            next.splice(index, 1);
+        flow.pluginTargets = next;
+        flow.refreshPluginTargetFileCache();
+    }
+
+    function addPluginMappingLocal(source, destination) {
+        const folder = source.endsWith("/");
+        const cleanSource = folder ? source.slice(0, -1) : source;
+        const kind = folder ? "folder" : "file";
+        if (flow.pluginMappings.some(mapping => mapping.source === cleanSource && mapping.kind === kind && mapping.destination === destination))
+            return;
+        flow.pluginMappings = flow.pluginMappings.concat([
+            {
+                source: cleanSource,
+                kind: kind,
+                destination: destination
+            }
+        ]);
+    }
+
+    function updatePluginMappingLocal(index, destination) {
+        if (index < 0 || index >= flow.pluginMappings.length)
+            return;
+        const next = flow.pluginMappings.slice();
+        const mapping = Object.assign({}, next[index]);
+        mapping.destination = destination;
+        next[index] = mapping;
+        flow.pluginMappings = next;
+    }
+
+    function removePluginMappingLocal(index) {
+        if (index < 0 || index >= flow.pluginMappings.length)
+            return;
+        const next = flow.pluginMappings.slice();
+        next.splice(index, 1);
+        flow.pluginMappings = next;
+    }
+
+    function pluginMappingsForInstall() {
+        return flow.pluginMappings.map(mapping => ({
+                    source: mapping.kind === "folder" ? mapping.source + "/" : mapping.source,
+                    destination: mapping.destination
+                }));
+    }
 
     function formatArchiveSize(bytes) {
         const value = Number(bytes || 0);
@@ -91,6 +207,9 @@ Item {
         flow.packageFolderSelection = "";
         flow.packageFolderSelectionEnabled = false;
         flow.packagePreview = ({});
+        flow.pluginTargets = [];
+        flow.pluginMappings = [];
+        flow.pluginTargetFileCache = ({});
         modController.inspectPackageAsync(path);
     }
 
@@ -476,20 +595,88 @@ Item {
                                 ComboBox {
                                     id: targetChoice
                                     Layout.fillWidth: true
-                                    model: flow.hasFomod ? ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package", "FOMOD · guided install"] : ["ASI · game root", "LML · lml folder", "ASI + LML · mixed package"]
-                                    currentIndex: flow.packageTarget === "ASI" ? 0 : flow.packageTarget === "LML" ? 1 : flow.packageTarget === "MIXED" ? 2 : flow.packageTarget === "FOMOD" ? 3 : -1
+                                    model: flow.targetChoices
+                                    textRole: "label"
+                                    currentIndex: flow.targetChoices.findIndex(choice => choice.key === flow.packageTarget)
                                     onActivated: index => {
-                                        flow.packageTarget = index === 0 ? "ASI" : index === 1 ? "LML" : index === 2 ? "MIXED" : "FOMOD";
+                                        flow.packageTarget = flow.targetChoices[index].key;
                                         flow.refreshPreview();
+                                        if (flow.packageTarget === "PLUGIN")
+                                            flow.refreshPluginTargetFileCache();
                                     }
                                     Accessible.name: "Mod installation target"
                                 }
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: flow.packageTarget === "FOMOD" ? "FOMOD guided install · destinations follow the module configuration; review the tree below before installing." : flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
+                                text: flow.packageTarget === "PLUGIN" ? "Save as a Plugin and map it into one or more target mods now. Its files stay in Satchel's plugin library and are written into the target mods when you add the plugin." : flow.packageTarget === "FOMOD" ? "FOMOD guided install · destinations follow the module configuration; review the tree below before installing." : flow.packageTarget === "MIXED" ? "Package paths are preserved in the game folder; any lml/ folders are registered with LML." : flow.packageTarget === "ASI" ? "Package paths are preserved in the game folder." : flow.packageTarget === "LML" ? "LML folders install under this mod name and are registered." : "This package is ambiguous. Choose an installation target to continue."
                                 color: flow.theme.muted
                                 wrapMode: Text.WordWrap
+                            }
+                            ColumnLayout {
+                                visible: flow.packageTarget === "PLUGIN"
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Label {
+                                    visible: flow.pluginUpdate
+                                    Layout.fillWidth: true
+                                    text: "Updating this Plugin keeps its existing target mods and mappings, preserves backups, and re-applies the updated files."
+                                    color: flow.theme.gold
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                ColumnLayout {
+                                    visible: !flow.pluginUpdate
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label {
+                                        text: "Target mods"
+                                        color: flow.theme.text
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Caption {
+                                        text: "Choose one or more installed mods to receive this plugin."
+                                    }
+                                    ModTargetSelector {
+                                        Layout.fillWidth: true
+                                        theme: flow.theme
+                                        mods: flow.availablePluginTargets
+                                        selectedKeys: flow.pluginTargets
+                                        emptyText: "No installed non-plugin mods are available to target yet. Close this dialog and install a normal mod first."
+                                        onSelectionToggled: (key, checked) => flow.togglePluginTarget(key, checked)
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: !flow.pluginUpdate
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label {
+                                        text: "Map plugin files"
+                                        color: flow.theme.text
+                                        font.weight: Font.DemiBold
+                                    }
+                                    PluginMappingEditor {
+                                        Layout.fillWidth: true
+                                        theme: flow.theme
+                                        sourceFiles: flow.packagePreview.includedFiles || []
+                                        targetFiles: flow.selectedPluginTargetFiles()
+                                        targetFileSets: flow.selectedPluginTargetFileSets()
+                                        mappings: flow.pluginMappings
+                                        onMappingAdded: (source, destination) => flow.addPluginMappingLocal(source, destination)
+                                        onMappingUpdated: (index, destination) => flow.updatePluginMappingLocal(index, destination)
+                                        onMappingRemoved: index => flow.removePluginMappingLocal(index)
+                                        onMessage: text => flow.host.flash(text)
+                                    }
+                                }
+
+                                Caption {
+                                    visible: !flow.pluginUpdate && (flow.pluginTargets.length === 0 || flow.pluginMappings.length === 0)
+                                    Layout.fillWidth: true
+                                    text: flow.pluginTargets.length === 0 && flow.pluginMappings.length === 0 ? "Select at least one target mod and drag a plugin file or folder onto a destination to add this plugin." : flow.pluginTargets.length === 0 ? "Select at least one target mod to add this plugin." : "Add at least one mapping to add this plugin."
+                                    color: flow.theme.gold
+                                }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -642,7 +829,7 @@ Item {
                                 spacing: 16
                                 Label {
                                     Layout.fillWidth: true
-                                    text: "Install result tree"
+                                    text: flow.packageTarget === "PLUGIN" ? "Plugin source files" : "Install result tree"
                                     color: flow.theme.text
                                     font.weight: Font.DemiBold
                                 }
@@ -755,14 +942,18 @@ Item {
                             onClicked: flow.packageDialogMode = ""
                         }
                         ActionButton {
-                            text: modController.importing ? "Installing…" : flow.packageError.length > 0 ? "Retry installation" : flow.packageSourceMetadata.isUpdate ? "Install update" : "Install mod"
+                            text: modController.importing ? (flow.packageTarget === "PLUGIN" ? "Adding…" : "Installing…") : flow.packageError.length > 0 ? "Retry" : flow.packageTarget === "PLUGIN" ? (flow.packageSourceMetadata.isUpdate ? "Update plugin" : "Add plugin") : flow.packageSourceMetadata.isUpdate ? "Install update" : "Install mod"
                             primary: true
-                            enabled: !modController.importing && !modController.deleting && !!flow.packageTarget && !flow.packagePreview.error && (flow.packagePreview.includedCount || 0) > 0
+                            enabled: !modController.importing && !modController.deleting && !!flow.packageTarget && !flow.packagePreview.error && (flow.packagePreview.includedCount || 0) > 0 && (flow.packageTarget !== "PLUGIN" || flow.pluginUpdate || (flow.pluginTargets.length > 0 && flow.pluginMappings.length > 0))
                             onClicked: {
                                 flow.packageError = "";
                                 flow.packageErrorTitle = "";
                                 flow.packageBackupPath = "";
                                 const metadata = Object.assign({}, flow.packageSourceMetadata);
+                                if (flow.packageTarget === "PLUGIN" && !flow.pluginUpdate) {
+                                    metadata.pluginTargets = flow.pluginTargets.slice();
+                                    metadata.pluginMappings = flow.pluginMappingsForInstall();
+                                }
                                 const linkMatch = flow.nexusLinkText.trim().match(/nexusmods\.com\/reddeadredemption2\/mods\/(\d+)/i);
                                 if (linkMatch) {
                                     metadata.nexusLinkModId = linkMatch[1];
@@ -779,6 +970,8 @@ Item {
 
     DropArea {
         anchors.fill: parent
+        enabled: flow.packageDialogMode === ""
+        keys: ["text/uri-list"]
         onDropped: drop => {
             if (!drop.hasUrls || drop.urls.length === 0) {
                 flow.host.flash("Drop a local mod folder or .zip, .7z, or .rar archive.");
@@ -848,6 +1041,9 @@ Item {
             flow.packageBackupPath = "";
             flow.packageSourceMetadata = ({});
             flow.packageDialogMode = "";
+            flow.pluginTargets = [];
+            flow.pluginMappings = [];
+            flow.pluginTargetFileCache = ({});
             flow.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
             flow.offerArchiveCleanup(sourceMetadata);
         }
