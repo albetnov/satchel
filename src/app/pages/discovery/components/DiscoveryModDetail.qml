@@ -400,27 +400,12 @@ Item {
                     }
                 }
 
-                ColumnLayout {
+                NexusDescriptionReader {
                     Layout.fillWidth: true
-                    spacing: 7
-
-                    Heading {
-                        text: "About this mod"
-                        font.pixelSize: 23
-                    }
-
-                    TextEdit {
-                        Layout.fillWidth: true
-                        text: root.detail.descriptionHtml || root.detail.description || "No description provided by the author."
-                        color: theme.text
-                        font.pixelSize: 13
-                        wrapMode: TextEdit.Wrap
-                        textFormat: root.detail.descriptionHtml ? TextEdit.RichText : TextEdit.PlainText
-                        readOnly: true
-                        selectByMouse: true
-                        onLinkActivated: link => Qt.openUrlExternally(link)
-                        Accessible.name: "Mod description"
-                    }
+                    detail: root.detail
+                    loading: root.controller.detailLoading
+                    error: root.controller.detailError
+                    onRetryRequested: root.controller.retryModDetails()
                 }
 
                 ColumnLayout {

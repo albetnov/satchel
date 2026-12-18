@@ -151,6 +151,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/components/Field.qml
         src/app/components/GameFolderSetup.qml
         src/app/components/Heading.qml
+        src/app/components/NexusDescriptionReader.qml
         src/app/components/Rule.qml
         src/app/components/RunSplitButton.qml
         src/app/components/RunConfigurationDialog.qml
