@@ -6,6 +6,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: detail
+    objectName: "modDetail"
     required property var host
     required property var theme
     required property var overlayParent

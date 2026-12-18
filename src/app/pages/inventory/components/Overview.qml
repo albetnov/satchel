@@ -12,6 +12,10 @@ Item {
     property string nexusLinkDraft: ""
     property string nexusLinkError: ""
     property string nexusEditingKey: ""
+    readonly property var selectedNexus: page.host.selectedMod.nexus || ({})
+    readonly property string selectedNexusModId: String(page.selectedNexus.modId || "")
+    readonly property bool readerMatches: page.selectedNexusModId.length > 0 && String(nexusModsController.readerModId || "") === page.selectedNexusModId
+    readonly property var nexusReaderDetail: page.readerMatches ? nexusModsController.readerDetail : ({})
 
     function nexusUrl(nexus) {
         const modId = String(nexus.modId || "");
@@ -42,6 +46,7 @@ Item {
         if (modController.setNexusAssociation(page.nexusEditingKey, page.nexusLinkDraft)) {
             page.cancelNexusEdit();
             page.host.flash("Nexus page linked.");
+            page.syncNexusReader();
         } else {
             page.nexusLinkError = modController.error || "Could not save this Nexus link.";
         }
@@ -56,11 +61,28 @@ Item {
         page.host.navigateToPage(5);
     }
 
-    onHostChanged: page.cancelNexusEdit()
+    function syncNexusReader() {
+        if (!page.visible)
+            return;
+        const modId = String((page.host.selectedMod.nexus || {}).modId || "");
+        if (/^[0-9]+$/.test(modId))
+            nexusModsController.loadReaderMod(modId);
+    }
+
+    Component.onCompleted: page.syncNexusReader()
+    onVisibleChanged: {
+        if (visible)
+            page.syncNexusReader();
+    }
+    onHostChanged: {
+        page.cancelNexusEdit();
+        page.syncNexusReader();
+    }
     Connections {
         target: page.host
         function onSelectedModChanged() {
             page.cancelNexusEdit();
+            page.syncNexusReader();
         }
     }
 
@@ -178,11 +200,18 @@ Item {
                         spacing: 4
                         Text {
                             readonly property var nexus: page.host.selectedMod.nexus || ({})
-                            text: "Nexus mod #" + nexus.modId
+                            text: page.readerMatches && !!page.nexusReaderDetail.name ? page.nexusReaderDetail.name : "Nexus mod #" + nexus.modId
                             color: page.theme.text
                             font.pixelSize: 14
                             font.weight: Font.DemiBold
                             Layout.fillWidth: true
+                        }
+                        Caption {
+                            readonly property var detail: page.nexusReaderDetail
+                            visible: page.readerMatches && !nexusModsController.readerLoading && !nexusModsController.readerError.length && (!!detail.author || !!detail.category || !!detail.version)
+                            text: [detail.author ? "by " + detail.author : "", detail.category || "", detail.version ? "v" + detail.version : ""].filter(Boolean).join("  ·  ")
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
                         }
                         Caption {
                             readonly property var nexus: page.host.selectedMod.nexus || ({})
@@ -282,6 +311,29 @@ Item {
                         onClicked: page.cancelNexusEdit()
                     }
                 }
+            }
+            Rule {
+                visible: !!page.selectedNexusModId
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.topMargin: 8
+            }
+            NexusDescriptionReader {
+                visible: !!page.selectedNexusModId
+                Layout.fillWidth: true
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                detail: page.nexusReaderDetail
+                loading: !page.readerMatches || nexusModsController.readerLoading
+                error: page.readerMatches ? nexusModsController.readerError : ""
+                onRetryRequested: nexusModsController.retryReaderMod()
+            }
+            Caption {
+                visible: !!page.selectedNexusModId && page.readerMatches && !!page.nexusReaderDetail.isSample
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                Layout.fillWidth: true
+                text: "Fictional Nexus mod details shown for visual review."
             }
             Rule {
                 Layout.leftMargin: 32

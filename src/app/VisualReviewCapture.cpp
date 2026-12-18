@@ -224,10 +224,23 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
             window->grabWindow().save(directory + "/logs.png");
             window->setProperty("page", 1);
         });
-        QTimer::singleShot(1900, &app, [window, directory] {
+        QTimer::singleShot(1900, &app, [window, directory, &nexusModsController] {
             window->grabWindow().save(directory + "/dependencies.png");
+            const QVariantList mods = window->property("mods").toList();
+            for (int index = 0; index < mods.size(); ++index) {
+                const QVariantMap mod = mods.at(index).toMap();
+                const QVariantMap nexus = mod.value("nexus").toMap();
+                const QString modId = nexus.value("modId").toString();
+                if (modId.isEmpty())
+                    continue;
+                window->setProperty("selectedIndex", index);
+                nexusModsController.showVisualReviewReaderSample(modId,
+                                                                 mod.value("name").toString());
+                break;
+            }
             window->setProperty("page", 0);
-            window->setProperty("activeTab", 0);
+            if (QObject* inventoryPage = window->findChild<QObject*>("inventoryPage"))
+                QMetaObject::invokeMethod(inventoryPage, "showModOverview");
         });
         QTimer::singleShot(2050, &app, [window] { window->setProperty("page", 5); });
         QTimer::singleShot(2200, &app, [window, directory, &nexusModsController] {
@@ -263,7 +276,9 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
         });
         QTimer::singleShot(3300, &app, [window, directory] {
             window->grabWindow().save(directory + "/overview.png");
-            window->setProperty("activeTab", 1);
+            window->setProperty("selectedIndex", 0);
+            if (QObject* modDetail = window->findChild<QObject*>("modDetail"))
+                modDetail->setProperty("activeTab", 1);
             window->resize(900, 740);
             window->setProperty("compactDetail", true);
         });

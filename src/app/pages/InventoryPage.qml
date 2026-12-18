@@ -6,6 +6,7 @@ import QtQuick.Layouts
 
 Item {
     id: page
+    objectName: "inventoryPage"
     required property var host
     required property var theme
     property bool compactDetail: false
