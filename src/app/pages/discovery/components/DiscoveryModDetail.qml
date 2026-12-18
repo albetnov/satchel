@@ -411,13 +411,14 @@ Item {
 
                     TextEdit {
                         Layout.fillWidth: true
-                        text: root.detail.description || "No description provided by the author."
+                        text: root.detail.descriptionHtml || root.detail.description || "No description provided by the author."
                         color: theme.text
                         font.pixelSize: 13
                         wrapMode: TextEdit.Wrap
-                        textFormat: TextEdit.PlainText
+                        textFormat: root.detail.descriptionHtml ? TextEdit.RichText : TextEdit.PlainText
                         readOnly: true
                         selectByMouse: true
+                        onLinkActivated: link => Qt.openUrlExternally(link)
                         Accessible.name: "Mod description"
                     }
                 }
