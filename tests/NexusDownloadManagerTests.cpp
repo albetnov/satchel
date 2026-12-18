@@ -1,15 +1,21 @@
 #include "../src/app/nexus/NexusModsController.h"
 
+#include "../src/app/nexus/NexusSaveMetadata.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <archive.h>
+#include <archive_entry.h>
 
 namespace {
 bool writeFile(const QString& path, const QByteArray& contents) {
@@ -17,6 +23,32 @@ bool writeFile(const QString& path, const QByteArray& contents) {
         return false;
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+bool writeStoredZip(const QString& path, const QStringList& entryNames) {
+    struct archive* writer = archive_write_new();
+    archive_write_set_format_zip(writer);
+    const QByteArray encodedPath = QFile::encodeName(path);
+    if (archive_write_open_filename(writer, encodedPath.constData()) != ARCHIVE_OK) {
+        archive_write_free(writer);
+        return false;
+    }
+    bool wrote = true;
+    for (const QString& name : entryNames) {
+        const QByteArray data("sample");
+        struct archive_entry* entry = archive_entry_new();
+        const QByteArray encodedName = name.toUtf8();
+        archive_entry_set_pathname(entry, encodedName.constData());
+        archive_entry_set_filetype(entry, AE_IFREG);
+        archive_entry_set_perm(entry, 0644);
+        archive_entry_set_size(entry, data.size());
+        wrote &= archive_write_header(writer, entry) == ARCHIVE_OK &&
+                 archive_write_data(writer, data.constData(), data.size()) == data.size();
+        archive_entry_free(entry);
+    }
+    const bool closed = archive_write_close(writer) == ARCHIVE_OK;
+    archive_write_free(writer);
+    return wrote && closed;
 }
 
 struct Fixture {
@@ -218,6 +250,27 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(controller.downloadQueue().isEmpty());
     }
 
+    void coldNxmLinkSkipsAlreadyDownloadedFile() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        QSignalSpy notice(&controller, &NexusModsController::downloadNotice);
+        QSignalSpy handled(&controller, &NexusModsController::nxmLinkHandled);
+        const QString url =
+            QStringLiteral("nxm://reddeadredemption2/mods/123/files/789?key=abc&expires=%1")
+                .arg(QDateTime::currentSecsSinceEpoch() + 3600);
+        QVERIFY(controller.handleNxmUrl(url));
+        QVERIFY(!controller.downloadActive());
+        QVERIFY(controller.downloadQueue().isEmpty());
+        QCOMPARE(controller.downloadLibrary().size(), 2);
+        QCOMPARE(handled.count(), 0);
+        QCOMPARE(notice.count(), 1);
+        const QList<QVariant> noticeArgs = notice.takeFirst();
+        QVERIFY(noticeArgs.at(0).toString().contains(QStringLiteral("already downloaded"),
+                                                    Qt::CaseInsensitive));
+        QCOMPARE(noticeArgs.at(1).toString(), QStringLiteral("entry-1"));
+    }
+
     void coldNxmLinkQueuesBehindActiveDownload() {
         Fixture fixture;
         QVERIFY(fixture.create());
@@ -337,6 +390,58 @@ class NexusDownloadManagerTests final : public QObject {
                  QStringLiteral("Sample: Engine Fix"));
         QVERIFY(!controller.readerLoading());
         QCOMPARE(changed.count(), 1);
+    }
+
+    void reviewSaveLibraryEntryEmitsSaveReady() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        controller.showVisualReviewDownloadsSample();
+        QSignalSpy saveSpy(&controller, &NexusModsController::saveReady);
+        QSignalSpy packageSpy(&controller, &NexusModsController::packageReady);
+        controller.reviewLibraryDownload(QStringLiteral("sample-entry-save"));
+        QCOMPARE(saveSpy.count(), 1);
+        QCOMPARE(packageSpy.count(), 0);
+        const QList<QVariant> args = saveSpy.takeFirst();
+        QVERIFY(args.at(0).toString().endsWith(QStringLiteral("SampleSave.zip")));
+        QCOMPARE(args.at(1).toMap().value("purpose").toString(), QStringLiteral("save"));
+    }
+
+    void oldSaveDownloadIsReclassifiedFromArchive() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        QVERIFY(QFile::remove(fixture.libraryDir + "/SampleMod.zip"));
+        QVERIFY(writeStoredZip(fixture.libraryDir + "/SampleMod.zip",
+                               {QStringLiteral("README.txt"),
+                                QStringLiteral("SRDR30000")}));
+        {
+            NexusModsController controller(fixture.settingsPath);
+            QCOMPARE(controller.downloadLibrary().constFirst().toMap().value("purpose").toString(),
+                     QStringLiteral("save"));
+            QSignalSpy saveSpy(&controller, &NexusModsController::saveReady);
+            QSignalSpy packageSpy(&controller, &NexusModsController::packageReady);
+            controller.reviewLibraryDownload(QStringLiteral("entry-1"));
+            QCOMPARE(saveSpy.count(), 1);
+            QCOMPARE(packageSpy.count(), 0);
+        }
+        NexusModsController restored(fixture.settingsPath);
+        QCOMPARE(restored.downloadLibrary().constFirst().toMap().value("purpose").toString(),
+                 QStringLiteral("save"));
+    }
+
+    void saveGameMetadataTagDetection() {
+        const QJsonObject saveMod{
+            {"tags", QJsonArray{QJsonObject{{"id", "1041"}, {"name", "Cheating"}},
+                                QJsonObject{{"id", "1040"}, {"name", "Saved games"}}}}};
+        QVERIFY(NexusSaveMetadata::hasSaveGameTag(saveMod));
+        const QJsonObject normalMod{
+            {"tags", QJsonArray{QJsonObject{{"id", "1"}, {"name", "Gameplay"}}}}};
+        QVERIFY(!NexusSaveMetadata::hasSaveGameTag(normalMod));
+        QVERIFY(NexusSaveMetadata::hasSaveGameTag(
+            QVariantMap{{"tags", QVariantList{QStringLiteral("Cheating"),
+                                              QStringLiteral("Saved games")}}}));
+        QVERIFY(!NexusSaveMetadata::hasSaveGameTag(
+            QVariantMap{{"tags", QVariantList{QStringLiteral("Gameplay")}}}));
     }
 
     void updateCheckWithNoLinkedModsCompletes() {

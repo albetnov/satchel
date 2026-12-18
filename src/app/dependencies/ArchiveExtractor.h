@@ -8,4 +8,6 @@ class ArchiveExtractor final {
   public:
     static bool extract(const QString& archivePath, const QDir& destination,
                         QStringList& extractedFiles, QString& error);
+    static bool containsFileWithPrefix(const QString& archivePath, const QString& fileNamePrefix,
+                                       QString& error);
 };

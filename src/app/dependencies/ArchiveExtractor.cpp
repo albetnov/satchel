@@ -46,6 +46,47 @@ bool extractFile(archive* reader, const QString& target, quint64& totalBytes) {
 }
 } // namespace
 
+bool ArchiveExtractor::containsFileWithPrefix(const QString& archivePath,
+                                              const QString& fileNamePrefix, QString& error) {
+    struct archive* reader = archive_read_new();
+    archive_read_support_filter_all(reader);
+    archive_read_support_format_all(reader);
+    const QByteArray encodedPath = QFile::encodeName(archivePath);
+    if (archive_read_open_filename(reader, encodedPath.constData(), 10240) != ARCHIVE_OK) {
+        error = archiveErrorMessage(reader, QStringLiteral("Could not open the archive."));
+        archive_read_free(reader);
+        return false;
+    }
+    qsizetype entries = 0;
+    archive_entry* entry = nullptr;
+    int status = ARCHIVE_OK;
+    while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK) {
+        if (++entries > MaximumEntryCount) {
+            error = "The archive contains too many entries to inspect safely.";
+            archive_read_free(reader);
+            return false;
+        }
+        const QString relative = safeRelativePath(archive_entry_pathname(entry));
+        if (relative.isEmpty()) {
+            error = "The archive contains an unsafe path or a link.";
+            archive_read_free(reader);
+            return false;
+        }
+        if (QFileInfo(relative).fileName().startsWith(fileNamePrefix)) {
+            archive_read_free(reader);
+            return true;
+        }
+    }
+    if (status != ARCHIVE_EOF) {
+        error = archiveErrorMessage(reader,
+                                    QStringLiteral("The archive could not be read completely."));
+        archive_read_free(reader);
+        return false;
+    }
+    archive_read_free(reader);
+    return false;
+}
+
 bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destination,
                                QStringList& extractedFiles, QString& error) {
     struct archive* reader = archive_read_new();

@@ -52,6 +52,16 @@ qt_add_executable(dependency-controller-tests
 target_link_libraries(dependency-controller-tests PRIVATE Qt6::Test)
 add_test(NAME dependency-controller-tests COMMAND dependency-controller-tests)
 
+qt_add_executable(save-manager-tests
+    SaveManagerTests.cpp
+    ../src/app/saves/SaveManagerController.cpp
+    ../src/app/saves/SaveManagerController.h
+    ../src/app/dependencies/ArchiveExtractor.cpp
+    ../src/app/dependencies/ArchiveExtractor.h
+)
+target_link_libraries(save-manager-tests PRIVATE Qt6::Test LibArchive::LibArchive)
+add_test(NAME save-manager-tests COMMAND save-manager-tests)
+
 qt_add_executable(app-settings-tests
     AppSettingsTests.cpp
     ../src/app/game/AppSettings.cpp
@@ -62,6 +72,8 @@ add_test(NAME app-settings-tests COMMAND app-settings-tests)
 
 qt_add_executable(nexus-download-manager-tests
     NexusDownloadManagerTests.cpp
+    ../src/app/dependencies/ArchiveExtractor.cpp
+    ../src/app/dependencies/ArchiveExtractor.h
     ../src/app/nexus/NexusModsController.cpp
     ../src/app/nexus/NexusModsController.h
     ../src/app/nexus/NexusModsControllerDownload.cpp
@@ -70,7 +82,7 @@ qt_add_executable(nexus-download-manager-tests
     ../src/app/game/AppSettings.cpp
     ../src/app/game/AppSettings.h
 )
-target_link_libraries(nexus-download-manager-tests PRIVATE Qt6::Test Qt6::Network Qt6::Gui)
+target_link_libraries(nexus-download-manager-tests PRIVATE Qt6::Test Qt6::Network Qt6::Gui LibArchive::LibArchive)
 add_test(NAME nexus-download-manager-tests COMMAND nexus-download-manager-tests)
 
 qt_add_executable(mod-controller-tests

@@ -1,5 +1,7 @@
 #include "SaveManagerController.h"
 
+#include "../dependencies/ArchiveExtractor.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -10,18 +12,17 @@
 SaveManagerController::SaveManagerController(QString settingsFilePath, QObject* parent)
     : QObject(parent), m_settingsPath(std::move(settingsFilePath)) {}
 
+SaveManagerController::~SaveManagerController() = default;
+
 QVariantList SaveManagerController::profiles() const { return m_profiles; }
 QVariantList SaveManagerController::saves() const { return m_saves; }
 QString SaveManagerController::error() const { return m_error; }
-bool SaveManagerController::backupPromptEnabled() const {
-    return QSettings(m_settingsPath, QSettings::IniFormat)
-        .value("saves/askBeforeBackup", true)
-        .toBool();
-}
-void SaveManagerController::setBackupPromptEnabled(bool enabled) {
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
-    settings.setValue("saves/askBeforeBackup", enabled);
-}
+bool SaveManagerController::pendingImportActive() const { return m_pendingActive; }
+QString SaveManagerController::pendingSourceName() const { return m_pendingSourceName; }
+QString SaveManagerController::pendingSourceOrigin() const { return m_pendingSourceOrigin; }
+QString SaveManagerController::pendingError() const { return m_pendingError; }
+QVariantList SaveManagerController::pendingCandidates() const { return m_pendingCandidates; }
+QVariantMap SaveManagerController::pendingMetadata() const { return m_pendingMetadata; }
 void SaveManagerController::scan(const QString& gamePath) {
     m_profiles.clear();
     QStringList roots;
@@ -82,6 +83,103 @@ void SaveManagerController::scanProfile(const QString& path) {
     emit savesChanged();
     emit stateChanged();
 }
+void SaveManagerController::resetPendingState() {
+    m_pendingActive = false;
+    m_pendingSourceName.clear();
+    m_pendingSourceOrigin.clear();
+    m_pendingError.clear();
+    m_pendingCandidates.clear();
+    m_pendingMetadata.clear();
+    m_pendingStage.reset();
+}
+
+void SaveManagerController::clearPendingImport() {
+    resetPendingState();
+    emit pendingImportChanged();
+}
+
+bool SaveManagerController::stageImport(const QString& sourcePath, const QVariantMap& metadata) {
+    resetPendingState();
+    const QFileInfo source(sourcePath);
+    m_pendingActive = true;
+    m_pendingMetadata = metadata;
+    m_pendingSourceName = metadata.value(QStringLiteral("fileName")).toString().trimmed();
+    if (m_pendingSourceName.isEmpty())
+        m_pendingSourceName = metadata.value(QStringLiteral("name")).toString().trimmed();
+    if (m_pendingSourceName.isEmpty())
+        m_pendingSourceName = source.fileName();
+    m_pendingSourceOrigin =
+        !metadata.value(QStringLiteral("modId")).toString().isEmpty() ||
+                !metadata.value(QStringLiteral("sourceUrl")).toString().isEmpty()
+            ? QStringLiteral("Nexus download")
+            : QStringLiteral("Local file");
+    if (sourcePath.trimmed().isEmpty() || !source.exists() || !source.isFile() ||
+        source.isSymLink()) {
+        m_pendingError = QStringLiteral("The selected save file is unavailable.");
+        emit pendingImportChanged();
+        return false;
+    }
+    m_pendingStage = std::make_unique<QTemporaryDir>();
+    if (!m_pendingStage->isValid()) {
+        m_pendingError = QStringLiteral("Could not prepare temporary storage for this save.");
+        emit pendingImportChanged();
+        return false;
+    }
+    const QDir stageDir(m_pendingStage->path());
+    if (source.fileName().startsWith(QStringLiteral("SRDR3"))) {
+        QString destination = stageDir.filePath(source.fileName());
+        int counter = 2;
+        while (QFileInfo::exists(destination)) {
+            destination =
+                stageDir.filePath(QStringLiteral("%1-%2").arg(counter++).arg(source.fileName()));
+        }
+        if (!QFile::copy(source.absoluteFilePath(), destination)) {
+            m_pendingError = QStringLiteral("Could not stage the selected save file.");
+            emit pendingImportChanged();
+            return false;
+        }
+        const QFileInfo staged(destination);
+        m_pendingCandidates.append(QVariantMap{{QStringLiteral("name"), staged.fileName()},
+                                               {QStringLiteral("path"), staged.absoluteFilePath()},
+                                               {QStringLiteral("size"), staged.size()}});
+        emit pendingImportChanged();
+        return true;
+    }
+    QStringList extractedFiles;
+    QString extractionError;
+    if (!ArchiveExtractor::extract(source.absoluteFilePath(), stageDir, extractedFiles,
+                                   extractionError)) {
+        m_pendingError =
+            QStringLiteral("Could not open this save archive: %1")
+                .arg(extractionError.isEmpty() ? QStringLiteral("not a supported archive.")
+                                               : extractionError);
+        emit pendingImportChanged();
+        return false;
+    }
+    QStringList candidates;
+    for (const QString& relativePath : std::as_const(extractedFiles)) {
+        if (QFileInfo(relativePath).fileName().startsWith(QStringLiteral("SRDR3")))
+            candidates.append(relativePath);
+    }
+    candidates.sort(Qt::CaseInsensitive);
+    for (const QString& relativePath : std::as_const(candidates)) {
+        const QFileInfo staged(stageDir.filePath(relativePath));
+        if (!staged.isFile() || staged.isSymLink())
+            continue;
+        m_pendingCandidates.append(QVariantMap{{QStringLiteral("name"), relativePath},
+                                               {QStringLiteral("path"), staged.absoluteFilePath()},
+                                               {QStringLiteral("size"), staged.size()}});
+    }
+    if (m_pendingCandidates.isEmpty()) {
+        m_pendingError =
+            QStringLiteral("No RDR 2 Story Mode save (SRDR3…) was found in this archive.");
+        emit pendingImportChanged();
+        return false;
+    }
+    emit pendingImportChanged();
+    return true;
+}
+
 bool SaveManagerController::installSave(const QString& sourcePath, const QString& slot) {
     const QFileInfo source(sourcePath);
     if (m_profilePath.isEmpty() || !source.isFile() || !source.fileName().startsWith("SRDR3")) {
