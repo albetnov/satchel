@@ -6,6 +6,7 @@
 #include "ModDeletionService.h"
 #include "ModPackageService.h"
 #include "ModScanner.h"
+#include "PluginService.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -127,10 +128,80 @@ ModController::ModController(QString settingsFilePath, QObject* parent)
     });
     connect(
         &m_importWatcher, &QFutureWatcher<ModPackageService::ImportResult>::finished, this, [this] {
-            const ModPackageService::ImportResult result = m_importWatcher.result();
+            ModPackageService::ImportResult result = m_importWatcher.result();
             setImporting(false);
             m_backupLocation = result.backupPath;
             emit backupLocationChanged();
+            bool wasPlugin = false;
+            bool pluginUpdated = false;
+            QString pluginMessage;
+            if (result.success && PluginService::isPlugin(result.mod)) {
+                wasPlugin = true;
+                QString applyWarning;
+                for (const QVariant& existingValue : std::as_const(m_importedMods)) {
+                    const QVariantMap existing = existingValue.toMap();
+                    if (existing.value("key").toString() != result.mod.value("key").toString())
+                        continue;
+                    QString mergeError;
+                    if (!PluginService::mergeUpdatedPlugin(existing, result.mod, mergeError)) {
+                        QDir(result.mod.value("pluginRoot").toString()).removeRecursively();
+                        result.success = false;
+                        result.error = mergeError;
+                    } else {
+                        pluginUpdated = true;
+                    }
+                    break;
+                }
+                if (result.success && !pluginUpdated) {
+                    QVariantMap plugin = result.mod;
+                    const QStringList requestedTargets =
+                        plugin.value("pluginTargets").toStringList();
+                    const QVariantList requestedMappings = plugin.value("pluginMappings").toList();
+                    plugin.insert("pluginTargets", QStringList{});
+                    plugin.insert("pluginMappings", QVariantList{});
+                    plugin.insert("pluginApplied", QVariantMap{});
+                    if (!requestedTargets.isEmpty() &&
+                        !PluginService::setTargets(plugin, requestedTargets, m_mods)) {
+                        applyWarning =
+                            QStringLiteral("Selected target mods were not valid for this plugin.");
+                    }
+                    for (const QVariant& mappingValue : requestedMappings) {
+                        const QVariantMap mapping = mappingValue.toMap();
+                        if (!PluginService::addMapping(plugin, mapping.value("source").toString(),
+                                                       mapping.value("destination").toString())) {
+                            applyWarning = QStringLiteral(
+                                "One mapping during install was invalid and skipped.");
+                        }
+                    }
+                    result.mod = plugin;
+                }
+                if (result.success) {
+                    QVariantMap plugin = result.mod;
+                    if (!plugin.value("pluginTargets").toStringList().isEmpty() &&
+                        !plugin.value("pluginMappings").toList().isEmpty()) {
+                        const PluginService::ApplyResult applied =
+                            PluginService::apply(plugin, m_mods, m_gamePath);
+                        if (!applied.success)
+                            applyWarning = applied.error;
+                        result.mod = plugin;
+                    }
+                    pluginMessage = pluginUpdated ? QStringLiteral("Plugin updated.")
+                                                  : QStringLiteral("Plugin added.");
+                    const QStringList appliedTargets = PluginService::appliedTargetKeys(result.mod);
+                    if (!appliedTargets.isEmpty() && applyWarning.isEmpty()) {
+                        pluginMessage +=
+                            QStringLiteral(" Applied to %1 %2.")
+                                .arg(appliedTargets.size())
+                                .arg(appliedTargets.size() == 1 ? QStringLiteral("target")
+                                                                : QStringLiteral("targets"));
+                    }
+                    if (!applyWarning.isEmpty()) {
+                        pluginMessage +=
+                            QStringLiteral(" Mappings were not applied: ") + applyWarning;
+                        result.error = applyWarning;
+                    }
+                }
+            }
             if (result.success) {
                 bool replaced = false;
                 for (QVariant& imported : m_importedMods) {
@@ -149,9 +220,10 @@ ModController::ModController(QString settingsFilePath, QObject* parent)
                 emit scanResultChanged();
             }
             setError(result.error);
-            emit importFinished(result.success,
-                                result.success ? QStringLiteral("Mod installed.") : result.error,
-                                result.backupPath);
+            const QString message =
+                result.success ? (wasPlugin ? pluginMessage : QStringLiteral("Mod installed."))
+                               : result.error;
+            emit importFinished(result.success, message, result.backupPath);
         });
     connect(&m_deleteWatcher, &QFutureWatcher<ModDeletionService::Result>::finished, this, [this] {
         const ModDeletionService::Result result = m_deleteWatcher.result();
@@ -509,6 +581,21 @@ bool ModController::deleteMod(const QString& modKey, const QStringList& associat
     const QVariantMap mod = modIt->toMap();
     const QString gamePath = m_gamePath;
     const QString type = mod.value("type").toString();
+    if (type == QStringLiteral("Plugin") && !PluginService::appliedTargetKeys(mod).isEmpty()) {
+        setError(QStringLiteral("Revert this plugin from every target mod before deleting it."));
+        return false;
+    }
+    if (type != QStringLiteral("Plugin")) {
+        for (const QVariant& pluginValue : std::as_const(m_importedMods)) {
+            const QVariantMap plugin = pluginValue.toMap();
+            if (!PluginService::isPlugin(plugin) || !PluginService::appliedToTarget(plugin, modKey))
+                continue;
+            setError(QStringLiteral("Plugin “%1” is applied to this mod. Revert it from the "
+                                    "plugin before deleting this mod.")
+                         .arg(plugin.value("name").toString()));
+            return false;
+        }
+    }
     const QString targetPath = QDir::fromNativeSeparators(mod.value("path").toString());
     QStringList selectedFiles = associatedFiles;
     selectedFiles.removeDuplicates();
@@ -885,6 +972,7 @@ void ModController::clearAssociation(const QString& modKey, const QString& kind)
     emit scanResultChanged();
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool ModController::setNexusAssociation(const QString& modKey, const QString& pageUrl) {
     setError({});
     if (m_scanning || m_importing || m_inspecting || m_deleting) {
@@ -1107,7 +1195,8 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
     if (m_importing || m_deleting || !m_packageService.hasInspection() ||
         !m_packageService.matchesSource(sourcePath) ||
         m_packageService.includedPackageFiles().isEmpty() ||
-        (target != "ASI" && target != "LML" && target != "MIXED" && target != "FOMOD")) {
+        (target != "ASI" && target != "LML" && target != "MIXED" && target != "FOMOD" &&
+         target != "PLUGIN")) {
         const QString message =
             m_packageService.includedPackageFiles().isEmpty()
                 ? QStringLiteral("Include at least one package file before installing.")
@@ -1139,18 +1228,28 @@ void ModController::importPackage(const QString& sourcePath, const QString& targ
                            "/backups/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     setError({});
     setImporting(true);
+    QVariantMap metadata = sourceMetadata;
+    const QStringList pluginTargets = metadata.take("pluginTargets").toStringList();
+    const QVariantList pluginMappings = metadata.take("pluginMappings").toList();
     const QHash<QString, QString> fomodDestinations = target == QStringLiteral("FOMOD")
                                                           ? m_packageService.fomodDestinations()
                                                           : QHash<QString, QString>{};
     const QString fomodBasePath =
         target == QStringLiteral("FOMOD") ? m_packageService.fomodBasePath() : QString{};
-    m_importWatcher.setFuture(QtConcurrent::run([gamePath, staged, target, name, sourceName, backup,
-                                                 hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
-                                                 sourceMetadata, fomodDestinations, fomodBasePath] {
-        return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
-                                           hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
-                                           sourceMetadata, fomodDestinations, fomodBasePath});
-    }));
+    const QString pluginRootPath =
+        target == QStringLiteral("PLUGIN")
+            ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/plugins/" +
+                  QUuid::createUuid().toString(QUuid::WithoutBraces)
+            : QString{};
+    m_importWatcher.setFuture(
+        QtConcurrent::run([gamePath, staged, target, name, sourceName, backup, hasLmlRoot,
+                           lmlFolder, lmlFolders, includedFiles, metadata, pluginTargets,
+                           pluginMappings, fomodDestinations, fomodBasePath, pluginRootPath] {
+            return ModPackageService::install({gamePath, staged, target, name, sourceName, backup,
+                                               hasLmlRoot, lmlFolder, lmlFolders, includedFiles,
+                                               metadata, fomodDestinations, fomodBasePath,
+                                               pluginRootPath, pluginTargets, pluginMappings});
+        }));
 }
 
 void ModController::setImporting(bool value) {
@@ -1180,6 +1279,183 @@ void ModController::applyImportedMetadata() {
 
 void ModController::applyOverrides() {
     m_mods = ModCatalogStore::applyOverrides(m_baseMods, m_files, m_overrides);
+    QHash<QString, QVariantList> modifiedByPlugins;
+    for (const QVariant& importedValue : std::as_const(m_importedMods)) {
+        const QVariantMap plugin = importedValue.toMap();
+        if (!PluginService::isPlugin(plugin))
+            continue;
+        const QVariantMap applied = plugin.value("pluginApplied").toMap();
+        for (auto it = applied.cbegin(); it != applied.cend(); ++it) {
+            const QVariantMap record = it.value().toMap();
+            modifiedByPlugins[it.key()].append(
+                QVariantMap{{"key", plugin.value("key")},
+                            {"name", plugin.value("name")},
+                            {"status", record.value("status").toString()}});
+        }
+    }
+    for (QVariant& modValue : m_mods) {
+        QVariantMap mod = modValue.toMap();
+        if (PluginService::isPlugin(mod)) {
+            mod.insert("pluginTargetRoot", QString{});
+            if (!mod.contains("pluginMappings"))
+                mod.insert("pluginMappings", QVariantList{});
+            if (!mod.contains("pluginTargets"))
+                mod.insert("pluginTargets", QStringList{});
+            if (!mod.contains("pluginApplied"))
+                mod.insert("pluginApplied", QVariantMap{});
+            mod.insert("modifiedByPlugins", QVariantList{});
+        } else {
+            mod.insert("pluginTargetRoot", PluginService::targetRoot(mod));
+            mod.insert("modifiedByPlugins", modifiedByPlugins.value(mod.value("key").toString()));
+        }
+        modValue = mod;
+    }
+}
+
+int ModController::pluginIndex(const QString& modKey) const {
+    for (qsizetype index = 0; index < m_importedMods.size(); ++index) {
+        const QVariantMap mod = m_importedMods.at(index).toMap();
+        if (mod.value("key").toString() == modKey && PluginService::isPlugin(mod))
+            return static_cast<int>(index);
+    }
+    return -1;
+}
+
+bool ModController::pluginMutationAllowed() {
+    if (m_scanning || m_importing || m_inspecting || m_deleting || m_gamePath.isEmpty()) {
+        setError(QStringLiteral("Wait for current mod work to finish before changing a plugin."));
+        return false;
+    }
+    return true;
+}
+
+bool ModController::persistPluginMutation(int index, const QVariantMap& plugin) {
+    if (index < 0 || index >= m_importedMods.size())
+        return false;
+    m_importedMods[index] = plugin;
+    applyImportedMetadata();
+    applyOverrides();
+    const bool saved = saveCache();
+    emit scanResultChanged();
+    return saved;
+}
+
+QStringList ModController::pluginTargetFiles(const QString& modKey) const {
+    for (const QVariant& modValue : m_mods) {
+        const QVariantMap mod = modValue.toMap();
+        if (mod.value("key").toString() != modKey || PluginService::isPlugin(mod))
+            continue;
+        return PluginService::targetFiles(m_gamePath, mod);
+    }
+    return {};
+}
+
+bool ModController::setPluginTargets(const QString& modKey, const QStringList& targetKeys) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    if (!PluginService::setTargets(plugin, targetKeys, m_mods)) {
+        setError(QStringLiteral("Choose valid non-plugin target mods."));
+        return false;
+    }
+    return persistPluginMutation(index, plugin);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool ModController::addPluginMapping(const QString& modKey, const QString& source,
+                                     const QString& destination) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    if (!PluginService::addMapping(plugin, source, destination)) {
+        setError(QStringLiteral("Choose a plugin source file or folder and a safe destination "
+                                "relative to the target."));
+        return false;
+    }
+    return persistPluginMutation(index, plugin);
+}
+
+bool ModController::updatePluginMapping(const QString& modKey, int mappingIndex,
+                                        const QString& destination) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    if (!PluginService::updateMapping(plugin, mappingIndex, destination)) {
+        setError(QStringLiteral("Enter a safe destination path relative to the target."));
+        return false;
+    }
+    return persistPluginMutation(index, plugin);
+}
+
+bool ModController::removePluginMapping(const QString& modKey, int mappingIndex) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    if (!PluginService::removeMapping(plugin, mappingIndex)) {
+        setError(QStringLiteral("That mapping no longer exists."));
+        return false;
+    }
+    return persistPluginMutation(index, plugin);
+}
+
+bool ModController::applyPluginMappings(const QString& modKey) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    const PluginService::ApplyResult result = PluginService::apply(plugin, m_mods, m_gamePath);
+    if (result.changed)
+        persistPluginMutation(index, plugin);
+    setError(result.error);
+    return result.success;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool ModController::revertPluginTarget(const QString& modKey, const QString& targetKey) {
+    setError({});
+    if (!pluginMutationAllowed())
+        return false;
+    const int index = pluginIndex(modKey);
+    if (index < 0) {
+        setError(QStringLiteral("This plugin is no longer in the inventory."));
+        return false;
+    }
+    QVariantMap plugin = m_importedMods.at(index).toMap();
+    const PluginService::ApplyResult result =
+        PluginService::revertTarget(plugin, m_mods, m_gamePath, targetKey);
+    if (result.changed)
+        persistPluginMutation(index, plugin);
+    setError(result.error);
+    return result.success;
 }
 
 bool ModController::saveCache() {

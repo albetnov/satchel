@@ -98,12 +98,27 @@ bool ModCatalogStore::save(const QString& settingsFilePath, const QString& gameP
     return settings.status() == QSettings::NoError;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void ModCatalogStore::applyImportedMetadata(QVariantList& baseMods, QVariantList& files,
                                             QVariantList& importedMods, const QString& gamePath) {
     for (QVariant& importedValue : importedMods) {
         QVariantMap imported = importedValue.toMap();
         imported.insert("imported", true);
         const QString key = imported.value("key").toString();
+        if (imported.value("type").toString() == QStringLiteral("Plugin")) {
+            bool replaced = false;
+            for (QVariant& value : baseMods) {
+                if (value.toMap().value("key").toString() == key) {
+                    value = imported;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced)
+                baseMods.append(imported);
+            importedValue = imported;
+            continue;
+        }
         QVariantList importedComponents = imported.value("components").toList();
         QSet<QString> existingComponentPaths;
         for (const QVariant& componentValue : std::as_const(importedComponents)) {

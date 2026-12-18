@@ -44,6 +44,9 @@ class ModPackageService final {
         QVariantMap sourceMetadata;
         QHash<QString, QString> fomodDestinations;
         QString fomodBasePath;
+        QString pluginRootPath;
+        QStringList pluginTargets;
+        QVariantList pluginMappings;
     };
 
     static InspectionResult inspect(const QString& path, const QString& stagePath);

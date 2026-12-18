@@ -732,6 +732,81 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
         return result;
     }
     const QDir source(staged);
+    if (target == QStringLiteral("PLUGIN")) {
+        if (request.pluginRootPath.isEmpty() || QFileInfo::exists(request.pluginRootPath)) {
+            result.error = "Could not reserve a folder in Satchel's plugin library.";
+            return result;
+        }
+        QDir pluginRoot(request.pluginRootPath);
+        const QDir payload(pluginRoot.filePath(QStringLiteral("payload")));
+        if (!QDir().mkpath(payload.absolutePath())) {
+            result.error = "Could not create the plugin library folder.";
+            return result;
+        }
+        QStringList members;
+        for (const QString& packageRelative : request.includedFiles) {
+            if (!isSafeRelativePath(packageRelative) ||
+                !isSafeStagedFile(staged, packageRelative)) {
+                QDir(request.pluginRootPath).removeRecursively();
+                result.error = "A selected plugin file is missing or unsafe.";
+                return result;
+            }
+            const QString destination = payload.filePath(packageRelative);
+            if (!QDir().mkpath(QFileInfo(destination).absolutePath()) ||
+                !QFile::copy(source.filePath(packageRelative), destination)) {
+                QDir(request.pluginRootPath).removeRecursively();
+                result.error = "Could not copy the plugin files into Satchel's library.";
+                return result;
+            }
+            members.append(QDir::fromNativeSeparators(packageRelative));
+        }
+        members.sort(Qt::CaseInsensitive);
+        if (members.isEmpty()) {
+            QDir(request.pluginRootPath).removeRecursively();
+            result.error = "The plugin contains no source files.";
+            return result;
+        }
+        const QString key =
+            QStringLiteral("PLUGIN:") + QFileInfo(name.trimmed()).fileName().toCaseFolded();
+        result.mod = {
+            {"key", key},
+            {"name", name},
+            {"stem", name},
+            {"sourceName", sourceName},
+            {"type", "Plugin"},
+            {"path", QStringLiteral("Plugin library · %1 source files").arg(members.size())},
+            {"members", members},
+            {"payloadPath", payload.absolutePath()},
+            {"pluginRoot", pluginRoot.absolutePath()},
+            {"pluginMappings", request.pluginMappings},
+            {"pluginTargets", request.pluginTargets},
+            {"pluginApplied", QVariantMap{}},
+            {"components", QVariantList{}},
+            {"enabled", false},
+            {"state", "plugin"},
+            {"canToggle", false},
+            {"toggleHint",
+             QStringLiteral("Plugins are applied to selected mods instead of enabled directly.")}};
+        if (!request.sourceMetadata.isEmpty()) {
+            QVariantMap nexusMetadata = request.sourceMetadata;
+            nexusMetadata.remove("isUpdate");
+            nexusMetadata.remove("updateModName");
+            nexusMetadata.remove("updateTarget");
+            const QString linkedModId = nexusMetadata.value("nexusLinkModId").toString();
+            const QString linkedUrl = nexusMetadata.value("nexusLinkUrl").toString();
+            nexusMetadata.remove("nexusLinkModId");
+            nexusMetadata.remove("nexusLinkUrl");
+            if (!linkedModId.isEmpty() && nexusMetadata.value("modId").toString().isEmpty()) {
+                nexusMetadata.insert("modId", linkedModId);
+                if (!linkedUrl.isEmpty())
+                    nexusMetadata.insert("sourceUrl", linkedUrl);
+                nexusMetadata.insert("associationSource", QStringLiteral("manual"));
+            }
+            result.mod.insert("nexus", nexusMetadata);
+        }
+        result.success = true;
+        return result;
+    }
     InstallPlan plan;
     QVariantList members;
     for (const QString& packageRelative : request.includedFiles) {
@@ -945,7 +1020,7 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
         if (!directFiles.contains(key))
             directFiles.insert(key, path);
     }
-    const int directFileCount = directFiles.size();
+    const int directFileCount = static_cast<int>(directFiles.size());
     for (auto it = directFiles.cbegin(); it != directFiles.cend(); ++it) {
         const QVariantMap component =
             ModComponents::makeDirectLmlComponent(it.value(), true, true, {});
@@ -1360,8 +1435,8 @@ QVariantMap ModPackageService::inspectFolder(const QString& sourcePath,
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QString& target,
                                              const QString& modName) const {
-    if (m_stagedPackage.isEmpty() ||
-        (target != "ASI" && target != "LML" && target != "MIXED" && target != "FOMOD"))
+    if (m_stagedPackage.isEmpty() || (target != "ASI" && target != "LML" && target != "MIXED" &&
+                                      target != "FOMOD" && target != "PLUGIN"))
         return {{"error", QStringLiteral("Select a valid installation target first.")}};
     if (target == "FOMOD" && !m_fomod)
         return {{"error", QStringLiteral("This package has no FOMOD configuration.")}};
@@ -1369,6 +1444,32 @@ QVariantMap ModPackageService::previewTarget(const QString& gamePath, const QStr
     const QString folderName = QFileInfo(modName.trimmed()).fileName();
     if (folderName.isEmpty() || folderName == "." || folderName == "..")
         return {{"error", QStringLiteral("Enter a valid mod name.")}};
+    if (target == QStringLiteral("PLUGIN")) {
+        QVariantList resultFiles;
+        for (const QString& file : includedFiles)
+            resultFiles.append(QVariantMap{{"sourcePath", file}, {"path", file}});
+        QVariantMap result{{"error", QString{}},
+                           {"fomod", QVariantMap{}},
+                           {"fomodError", QString{}},
+                           {"suggestedTarget", QString{}},
+                           {"suggestedName", suggestedPackageNameInternal(m_packageFiles)},
+                           {"candidateFolders", packageFoldersInternal(m_packageRootFiles)},
+                           {"lmlFolders", QStringList{}},
+                           {"mixedLayout", false},
+                           {"selectedFolder", m_selectedPackageFolder},
+                           {"sourceFiles", m_packageRootFiles},
+                           {"includedFiles", includedFiles},
+                           {"includedCount", includedFiles.size()},
+                           {"resultFiles", resultFiles},
+                           {"conflicts", QVariantList{}},
+                           {"files", m_packageFiles},
+                           {"count", m_packageFiles.size()}};
+        m_cachedPreview = result;
+        m_cachedPreviewKey = target + QLatin1Char('|') + gamePath + QLatin1Char('|') +
+                             m_stagedPackage + QLatin1Char('|') +
+                             QString::number(qHash(includedFiles.join(QLatin1Char('\n'))));
+        return result;
+    }
     // The mod name only affects destinations for LML/MIXED targets; for
     // ASI/FOMOD the whole preview is name-independent, so repeated calls
     // while typing a name reuse the cached result instead of remapping

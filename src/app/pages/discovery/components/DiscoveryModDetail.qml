@@ -51,7 +51,7 @@ Item {
         if (request.isUpdate) {
             request.updateModName = root.linkedInstalledMod.name || "";
             const type = root.linkedInstalledMod.type || "";
-            request.updateTarget = type === "Mixed" ? "MIXED" : type;
+            request.updateTarget = type === "Mixed" ? "MIXED" : type === "Plugin" ? "PLUGIN" : type;
         }
         root.controller.downloadFileVersion(request);
     }

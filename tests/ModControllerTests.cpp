@@ -1039,6 +1039,262 @@ class ModControllerTests final : public QObject {
         QVERIFY(controller.mods().constFirst().toMap().value("canToggle").toBool());
     }
 
+    void pluginImportsAppliesUpdatesAndReverts() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.filePath("data").toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("plugin-package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml",
+                          "<Mods><Mod folder=\"Base\"><Enabled>true</Enabled></Mod></Mods>"));
+        QVERIFY(writeFile(game + "/lml/Base/install.xml", "<Install/>"));
+        QVERIFY(writeFile(game + "/lml/Base/replace.ydr", "old"));
+        QVERIFY(writeFile(package + "/texture/new.ytd", "new-texture"));
+        QVERIFY(writeFile(package + "/texture/extra.bin", "extra"));
+        QVERIFY(writeFile(package + "/replace.ydr", "new-replace"));
+        QVERIFY(writeFile(package + "/conflict.bin", "conflict"));
+        QVERIFY(writeFile(package + "/readme.md", "docs"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy scanned(&controller, &ModController::scanResultChanged);
+        controller.scanAsync(game);
+        QVERIFY(scanned.wait(5000));
+        const QVariantMap baseMod =
+            controller.mods().isEmpty() ? QVariantMap{} : controller.mods().constFirst().toMap();
+        QCOMPARE(baseMod.value("type").toString(), QStringLiteral("LML"));
+        const QString targetKey = baseMod.value("key").toString();
+        QVERIFY(!targetKey.isEmpty());
+        QCOMPARE(baseMod.value("pluginTargetRoot").toString(), QStringLiteral("lml/Base"));
+
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        const QVariantMap preview = controller.previewTarget("PLUGIN", "Map Pack");
+        QVERIFY2(preview.value("error").toString().isEmpty(),
+                 qPrintable(preview.value("error").toString()));
+        const QStringList included = preview.value("includedFiles").toStringList();
+        QVERIFY(included.contains(QStringLiteral("texture/new.ytd")));
+        QVERIFY(!included.contains(QStringLiteral("readme.md")));
+
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(package, "PLUGIN", "Map Pack");
+        QVERIFY(completed.wait(5000));
+        const auto importResult = completed.takeFirst();
+        QVERIFY2(importResult.at(0).toBool(), qPrintable(importResult.at(1).toString()));
+        QCOMPARE(importResult.at(1).toString(), QStringLiteral("Plugin added."));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures/new.ytd"));
+        QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("old"));
+
+        QVariantMap plugin;
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("type").toString() == QStringLiteral("Plugin")) {
+                plugin = mod;
+                break;
+            }
+        }
+        QVERIFY(!plugin.isEmpty());
+        const QString pluginKey = plugin.value("key").toString();
+        QCOMPARE(pluginKey, QStringLiteral("PLUGIN:map pack"));
+        const QString payloadPath = plugin.value("payloadPath").toString();
+        QVERIFY(QFileInfo::exists(payloadPath + "/texture/new.ytd"));
+        QVERIFY(controller.mods().constFirst().toMap().value("pluginTargetRoot").toString() ==
+                QStringLiteral("lml/Base"));
+
+        QVERIFY(controller.setPluginTargets(pluginKey, QStringList{targetKey}));
+        QVERIFY(controller.addPluginMapping(pluginKey, "texture/", "textures"));
+        QVERIFY(controller.addPluginMapping(pluginKey, "replace.ydr", "replace.ydr"));
+        QVERIFY(controller.applyPluginMappings(pluginKey));
+        QCOMPARE(readFile(game + "/lml/Base/textures/new.ytd"), QByteArray("new-texture"));
+        QCOMPARE(readFile(game + "/lml/Base/textures/extra.bin"), QByteArray("extra"));
+        QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("new-replace"));
+
+        QVariantMap appliedPlugin;
+        QVariantMap appliedTarget;
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("key").toString() == pluginKey)
+                appliedPlugin = mod;
+            if (mod.value("key").toString() == targetKey)
+                appliedTarget = mod;
+        }
+        QCOMPARE(appliedPlugin.value("pluginApplied").toMap().value(targetKey).toMap().value("status").toString(),
+                 QStringLiteral("applied"));
+        QCOMPARE(appliedTarget.value("modifiedByPlugins").toList().size(), 1);
+
+        QVERIFY(writeFile(game + "/lml/Base/existing.bin", "keep"));
+        QVERIFY(controller.addPluginMapping(pluginKey, "conflict.bin", "existing.bin"));
+        QVERIFY2(controller.applyPluginMappings(pluginKey), qPrintable(controller.error()));
+        QCOMPARE(readFile(game + "/lml/Base/existing.bin"), QByteArray("conflict"));
+        QCOMPARE(readFile(game + "/lml/Base/textures/new.ytd"), QByteArray("new-texture"));
+        QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("new-replace"));
+
+        // Updating the package keeps mappings/targets, migrates backups, and re-applies.
+        const QString updatedPackage = root.filePath("plugin-update");
+        QVERIFY(writeFile(updatedPackage + "/texture/new.ytd", "updated-texture"));
+        QVERIFY(writeFile(updatedPackage + "/texture/extra.bin", "extra"));
+        QVERIFY(writeFile(updatedPackage + "/replace.ydr", "updated-replace"));
+        QVERIFY(writeFile(updatedPackage + "/conflict.bin", "conflict-updated"));
+        QSignalSpy updateInspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(updatedPackage);
+        QVERIFY(updateInspected.wait(5000));
+        QSignalSpy updateCompleted(&controller, &ModController::importFinished);
+        controller.importPackage(updatedPackage, "PLUGIN", "Map Pack");
+        QVERIFY(updateCompleted.wait(5000));
+        const auto updateResult = updateCompleted.takeFirst();
+        QVERIFY2(updateResult.at(0).toBool(), qPrintable(updateResult.at(1).toString()));
+        QVERIFY(updateResult.at(1).toString().contains(QStringLiteral("updated")));
+
+        QVariantMap updatedPlugin;
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("key").toString() == pluginKey) {
+                updatedPlugin = mod;
+                break;
+            }
+        }
+        QCOMPARE(updatedPlugin.value("pluginMappings").toList().size(), 3);
+        QCOMPARE(updatedPlugin.value("pluginTargets").toStringList(), QStringList{targetKey});
+        QCOMPARE(updatedPlugin.value("pluginApplied").toMap().value(targetKey).toMap().value("status").toString(),
+                 QStringLiteral("applied"));
+        QVERIFY(QFileInfo::exists(updatedPlugin.value("payloadPath").toString() + "/texture/new.ytd"));
+        QCOMPARE(readFile(game + "/lml/Base/textures/new.ytd"), QByteArray("updated-texture"));
+        QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("updated-replace"));
+        QCOMPARE(readFile(game + "/lml/Base/existing.bin"), QByteArray("conflict-updated"));
+
+        QVERIFY2(controller.revertPluginTarget(pluginKey, targetKey), qPrintable(controller.error()));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures/new.ytd"));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures/extra.bin"));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures"));
+        QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("old"));
+        QCOMPARE(readFile(game + "/lml/Base/existing.bin"), QByteArray("keep"));
+
+        QVariantMap finalPlugin;
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("key").toString() == pluginKey) {
+                finalPlugin = mod;
+                break;
+            }
+        }
+        QVERIFY(finalPlugin.value("pluginApplied").toMap().isEmpty());
+        const QString finalPluginRoot = finalPlugin.value("pluginRoot").toString();
+        QSignalSpy deleted(&controller, &ModController::deleteFinished);
+        QVERIFY(controller.deleteMod(pluginKey, {}));
+        QVERIFY(deleted.wait(5000));
+        const auto deleteResult = deleted.takeFirst();
+        QVERIFY2(deleteResult.at(0).toBool(), qPrintable(deleteResult.at(1).toString()));
+        QVERIFY(!QFileInfo::exists(finalPluginRoot));
+    }
+
+    void pluginInstallCanSelectTargetsAndMapImmediately() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.filePath("data").toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("plugin-package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml",
+                          "<Mods><Mod folder=\"Alpha\"><Enabled>true</Enabled></Mod>"
+                          "<Mod folder=\"Beta\"><Enabled>true</Enabled></Mod></Mods>"));
+        QVERIFY(writeFile(game + "/lml/Alpha/install.xml", "<Install/>"));
+        QVERIFY(writeFile(game + "/lml/Alpha/replace.ydr", "alpha-old"));
+        QVERIFY(writeFile(game + "/lml/Beta/install.xml", "<Install/>"));
+        QVERIFY(writeFile(game + "/lml/Beta/replace.ydr", "beta-old"));
+        QVERIFY(writeFile(package + "/shared.ytd", "shared"));
+        QVERIFY(writeFile(package + "/replace.ydr", "replacement"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy scanned(&controller, &ModController::scanResultChanged);
+        controller.scanAsync(game);
+        QVERIFY(scanned.wait(5000));
+        QString alphaKey;
+        QString betaKey;
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("name").toString() == QStringLiteral("Alpha"))
+                alphaKey = mod.value("key").toString();
+            if (mod.value("name").toString() == QStringLiteral("Beta"))
+                betaKey = mod.value("key").toString();
+        }
+        QVERIFY(!alphaKey.isEmpty());
+        QVERIFY(!betaKey.isEmpty());
+
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        QSignalSpy imported(&controller, &ModController::importFinished);
+        const QVariantMap metadata{
+            {"pluginTargets", QStringList{alphaKey, betaKey}},
+            {"pluginMappings",
+             QVariantList{
+                 QVariantMap{{"source", "shared.ytd"}, {"destination", "shared.ytd"}},
+                 QVariantMap{{"source", "replace.ydr"}, {"destination", "replace.ydr"}}}}};
+        controller.importPackage(package, "PLUGIN", "Split Pack", metadata);
+        QVERIFY(imported.wait(5000));
+        const auto importResult = imported.takeFirst();
+        QVERIFY2(importResult.at(0).toBool(), qPrintable(importResult.at(1).toString()));
+        QVERIFY(importResult.at(1).toString().contains(QStringLiteral("2 targets")));
+        QCOMPARE(readFile(game + "/lml/Alpha/shared.ytd"), QByteArray("shared"));
+        QCOMPARE(readFile(game + "/lml/Beta/shared.ytd"), QByteArray("shared"));
+        QCOMPARE(readFile(game + "/lml/Alpha/replace.ydr"), QByteArray("replacement"));
+        QCOMPARE(readFile(game + "/lml/Beta/replace.ydr"), QByteArray("replacement"));
+        for (const QVariant& value : controller.mods()) {
+            const QVariantMap mod = value.toMap();
+            if (mod.value("key").toString() == alphaKey || mod.value("key").toString() == betaKey)
+                QCOMPARE(mod.value("modifiedByPlugins").toList().size(), 1);
+        }
+        const QString pluginKey = QStringLiteral("PLUGIN:split pack");
+        QVERIFY(controller.revertPluginTarget(pluginKey, alphaKey));
+        QVERIFY(controller.revertPluginTarget(pluginKey, betaKey));
+        QCOMPARE(readFile(game + "/lml/Alpha/replace.ydr"), QByteArray("alpha-old"));
+        QCOMPARE(readFile(game + "/lml/Beta/replace.ydr"), QByteArray("beta-old"));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Alpha/shared.ytd"));
+        QVERIFY(!QFileInfo::exists(game + "/lml/Beta/shared.ytd"));
+    }
+
+    void pluginAppliedStateBlocksUnsafeDeletion() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.filePath("data").toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("plugin-package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml",
+                          "<Mods><Mod folder=\"Base\"><Enabled>true</Enabled></Mod></Mods>"));
+        QVERIFY(writeFile(game + "/lml/Base/install.xml", "<Install/>"));
+        QVERIFY(writeFile(package + "/new.ytd", "texture"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy scanned(&controller, &ModController::scanResultChanged);
+        controller.scanAsync(game);
+        QVERIFY(scanned.wait(5000));
+        const QString targetKey = controller.mods().constFirst().toMap().value("key").toString();
+
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        QSignalSpy imported(&controller, &ModController::importFinished);
+        controller.importPackage(package, "PLUGIN", "Blocker");
+        QVERIFY(imported.wait(5000));
+        QVERIFY(imported.takeFirst().at(0).toBool());
+        const QString pluginKey = QStringLiteral("PLUGIN:blocker");
+        QVERIFY(controller.setPluginTargets(pluginKey, QStringList{targetKey}));
+        QVERIFY(controller.addPluginMapping(pluginKey, "new.ytd", "new.ytd"));
+        QVERIFY(controller.applyPluginMappings(pluginKey));
+
+        QVERIFY(!controller.deleteMod(pluginKey, {}));
+        QVERIFY(controller.error().contains(QStringLiteral("Revert")));
+        QVERIFY(!controller.deleteMod(targetKey, {}));
+        QVERIFY(controller.error().contains(QStringLiteral("applied")));
+        QVERIFY(controller.revertPluginTarget(pluginKey, targetKey));
+        QVERIFY(controller.deleteMod(pluginKey, {}));
+    }
+
     void deletionServiceRemovesRootFolderComponent() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

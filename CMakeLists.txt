@@ -79,6 +79,8 @@ set(APP_CPP_SOURCES
     src/app/mods/ModDeletionService.h
     src/app/mods/ModPackageService.cpp
     src/app/mods/ModPackageService.h
+    src/app/mods/PluginService.cpp
+    src/app/mods/PluginService.h
     src/app/mods/FomodInstaller.cpp
     src/app/mods/FomodInstaller.h
     src/app/mods/ModScanner.cpp
@@ -196,6 +198,9 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/Overview.qml
         src/app/pages/inventory/components/PackageImport.qml
         src/app/pages/inventory/components/PackageTree.qml
+        src/app/pages/inventory/components/PluginWorkspace.qml
+        src/app/pages/inventory/components/ModTargetSelector.qml
+        src/app/pages/inventory/components/PluginMappingEditor.qml
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)

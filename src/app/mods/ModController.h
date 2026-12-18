@@ -75,6 +75,15 @@ class ModController final : public QObject {
     Q_INVOKABLE QVariantMap readPackageText(const QString& relativePath) const;
     Q_INVOKABLE void importPackage(const QString& sourcePath, const QString& target,
                                    const QString& modName, const QVariantMap& sourceMetadata = {});
+    Q_INVOKABLE QStringList pluginTargetFiles(const QString& modKey) const;
+    Q_INVOKABLE bool setPluginTargets(const QString& modKey, const QStringList& targetKeys);
+    Q_INVOKABLE bool addPluginMapping(const QString& modKey, const QString& source,
+                                      const QString& destination);
+    Q_INVOKABLE bool updatePluginMapping(const QString& modKey, int index,
+                                         const QString& destination);
+    Q_INVOKABLE bool removePluginMapping(const QString& modKey, int index);
+    Q_INVOKABLE bool applyPluginMappings(const QString& modKey);
+    Q_INVOKABLE bool revertPluginTarget(const QString& modKey, const QString& targetKey);
 
   signals:
     void scanResultChanged();
@@ -100,6 +109,9 @@ class ModController final : public QObject {
     void applyImportedMetadata();
     void applyOverrides();
     bool saveCache();
+    int pluginIndex(const QString& modKey) const;
+    bool persistPluginMutation(int index, const QVariantMap& plugin);
+    bool pluginMutationAllowed();
     bool setLmlEnabled(const QString& relativePath, bool enabled);
     void saveSafeModeSnapshot();
 

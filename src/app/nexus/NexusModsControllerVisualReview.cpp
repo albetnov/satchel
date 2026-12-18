@@ -243,6 +243,7 @@ void NexusModsController::showVisualReviewDetailSample() {
     emit detailStateChanged();
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void NexusModsController::showVisualReviewReaderSample(const QString& modId,
                                                        const QString& modName) {
     const QString pageUrl =

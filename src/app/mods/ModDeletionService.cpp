@@ -62,6 +62,22 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
     ModDeletionService::Result result;
     result.modKey = modKey;
     result.targetPath = targetPath;
+    if (type == QStringLiteral("Plugin")) {
+        const QString pluginRoot = mod.value("pluginRoot").toString();
+        const QFileInfo rootInfo(pluginRoot);
+        if (pluginRoot.isEmpty() || !rootInfo.isDir() || rootInfo.isSymLink()) {
+            result.error = QStringLiteral("The plugin library folder is missing or unsafe.");
+            return result;
+        }
+        if (!QDir(pluginRoot).removeRecursively()) {
+            result.error = QStringLiteral("Could not remove the plugin source files.");
+            return result;
+        }
+        result.targetRemoved = true;
+        result.changed = true;
+        result.success = true;
+        return result;
+    }
     const QDir root(gamePath);
     if (!QFileInfo(gamePath).isDir()) {
         result.error = QStringLiteral("The selected game folder is unavailable.");
