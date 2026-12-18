@@ -52,6 +52,23 @@ files install to their configured destinations. Options whose dependencies
 are missing from the game folder show a warning but can still be selected. A
 malformed FOMOD configuration falls back to the manual review above.
 
+Choose **Plugin · map into other mods** as the install target. Plugin source
+files are stored in Satchel's app-data `plugins` folder, not installed directly
+into the game folder. During review, select one or more target mods in the
+searchable target list and drag plugin files or folders from the left source
+tree onto the right target destination tree to create mappings manually. Adding the plugin copies each
+mapped file into every selected target; Satchel detects whether each copy
+replaces an existing destination file (with a backup) or adds a new file. When
+a source file is copied to more than one target or destination, the mapping and
+source tile are marked **Copies** so the duplicate is explicit. Plugins and mods
+modified by them carry a **PLUGIN** badge in Inventory, and target Overviews
+list applied plugins under **Modified by plugins**. Open a Plugin in Inventory
+to edit mappings, re-apply, or revert a target; reverting removes added files
+and restores replaced ones. A plugin with applied targets cannot be deleted
+until those targets are reverted, and a target mod with an applied plugin cannot
+be deleted until the plugin is reverted. Updating a plugin keeps its existing
+targets and mappings, preserves backups, and re-applies the updated files.
+
 From **Discovery**, open a listing and choose a supported file version to stage
 it for the same package review. In-app downloads require your own Nexus Mods
 API key: paste it into the field at the top of Discovery (with a link there to
