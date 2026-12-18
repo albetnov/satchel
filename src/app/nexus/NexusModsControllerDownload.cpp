@@ -1079,16 +1079,22 @@ bool NexusModsController::markLibraryArchiveInstalled(const QString& entryId) {
     return false;
 }
 
-QVariantMap NexusModsController::cleanupInstalledArchives() {
+QVariantMap NexusModsController::cleanupLibraryArchives(const QVariantList& entryIds) {
+    // The caller decides which archives count as installed (it can match
+    // installed mods by Nexus IDs); this only deletes the named mod archives.
+    QStringList ids;
+    ids.reserve(entryIds.size());
+    for (const QVariant& entryId : entryIds)
+        ids.append(entryId.toString());
     int count = 0;
     qint64 bytes = 0;
     for (qsizetype index = m_libraryEntries.size() - 1; index >= 0; --index) {
         const QVariantMap entry = m_libraryEntries.at(index).toMap();
-        const bool installedModArchive =
-            entry.value("installed").toBool() &&
+        const bool deletableModArchive =
+            ids.contains(entry.value("id").toString()) &&
             entry.value("state").toString() == QStringLiteral("downloaded") &&
             entry.value("purpose").toString() != QStringLiteral("dependency");
-        if (!installedModArchive)
+        if (!deletableModArchive)
             continue;
         const QString path = entry.value("path").toString();
         if (!path.isEmpty()) {

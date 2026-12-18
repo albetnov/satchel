@@ -277,12 +277,12 @@ class NexusDownloadManagerTests final : public QObject {
         QCOMPARE(restored.archiveCleanupMode(), QStringLiteral("always"));
     }
 
-    void markInstalledAndCleanupInstalledArchives() {
+    void markInstalledAndCleanupByIds() {
         Fixture fixture;
         QVERIFY(fixture.create());
         NexusModsController controller(fixture.settingsPath);
 
-        const QVariantMap noCleanup = controller.cleanupInstalledArchives();
+        const QVariantMap noCleanup = controller.cleanupLibraryArchives({});
         QCOMPARE(noCleanup.value("count").toInt(), 0);
         QCOMPARE(noCleanup.value("bytes").toLongLong(), 0);
         QCOMPARE(controller.downloadLibrary().size(), 2);
@@ -292,8 +292,14 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(controller.markLibraryArchiveInstalled(QStringLiteral("entry-1")));
         QVERIFY(controller.downloadLibrary().constFirst().toMap().value("installed").toBool());
 
+        // Unknown and failed entries are left alone.
+        const QVariantMap ignored = controller.cleanupLibraryArchives(
+            {QStringLiteral("entry-2"), QStringLiteral("missing")});
+        QCOMPARE(ignored.value("count").toInt(), 0);
+        QCOMPARE(controller.downloadLibrary().size(), 2);
+
         const qint64 archiveBytes = QFileInfo(fixture.libraryDir + "/SampleMod.zip").size();
-        const QVariantMap result = controller.cleanupInstalledArchives();
+        const QVariantMap result = controller.cleanupLibraryArchives({QStringLiteral("entry-1")});
         QCOMPARE(result.value("count").toInt(), 1);
         QCOMPARE(result.value("bytes").toLongLong(), archiveBytes);
         QVERIFY(!QFileInfo::exists(fixture.libraryDir + "/SampleMod.zip"));

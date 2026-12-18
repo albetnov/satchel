@@ -124,7 +124,7 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE bool deleteLibraryDownload(const QString& entryId);
     Q_INVOKABLE void setArchiveCleanupMode(const QString& mode);
     Q_INVOKABLE bool markLibraryArchiveInstalled(const QString& entryId);
-    Q_INVOKABLE QVariantMap cleanupInstalledArchives();
+    Q_INVOKABLE QVariantMap cleanupLibraryArchives(const QVariantList& entryIds);
     Q_INVOKABLE void reviewLibraryDownload(const QString& entryId);
     Q_INVOKABLE void checkForUpdates(const QVariantList& installedMods);
     Q_INVOKABLE void cancelUpdateCheck();

@@ -157,29 +157,42 @@ void NexusModsController::showVisualReviewDetailSample() {
     m_filesError.clear();
     m_detailGameScopedId = QStringLiteral("1");
     m_selectedPageUrl = QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/1");
-    m_detail = {{"id", "sample-mod-id"},
-                {"gameScopedId", "1"},
-                {"name", "Sample: Frontier Horses"},
-                {"summary", "A fictional RDR 2 horse appearance and handling mod."},
-                {"description",
-                 plainDescription(QStringLiteral(
-                     "Sample: A longer mod description for visual review.<br /><br />"
-                     "This fictional listing demonstrates how Nexus details read in Satchel.<br />"
-                     "Requirements: a fictional visual-review entry."))},
-                {"author", "Sample author"},
-                {"uploader", "Sample uploader"},
-                {"category", "Gameplay"},
-                {"version", "1.4"},
-                {"downloads", 12840},
-                {"uniqueDownloads", 10210},
-                {"endorsements", 612},
-                {"views", 38120},
-                {"tags", QVariantList{QStringLiteral("Horses"), QStringLiteral("Gameplay")}},
-                {"primaryImageUrl", QString{}},
-                {"galleryImages", QVariantList{}},
-                {"adultContent", false},
-                {"isSample", true},
-                {"pageUrl", m_selectedPageUrl}};
+    m_detail = {
+        {"id", "sample-mod-id"},
+        {"gameScopedId", "1"},
+        {"name", "Sample: Frontier Horses"},
+        {"summary", "A fictional RDR 2 horse appearance and handling mod."},
+        {"description",
+         plainDescription(QStringLiteral(
+             "Sample: A longer mod description for visual review.<br /><br />"
+             "This fictional listing demonstrates how Nexus details read in Satchel.<br />"
+             "Requirements: a fictional visual-review entry."))},
+        {"descriptionHtml",
+         QStringLiteral(
+             R"(<span style="font-family:'Fira Sans Condensed';font-size:24px;font-weight:700;">Sample: Frontier Horses</span><br>)"
+             "A longer mod description for visual review with <b>bold</b> and <i>italic</i> "
+             "text.<br><br>"
+             "Requirements:<br>• A fictional visual-review entry<br>• Another fictional "
+             "entry<br>"
+             R"(<p align="center" style="margin-top:8px;margin-bottom:4px;"><span style="font-family:'Fira Sans Condensed';font-size:24px;font-weight:700;">Sample compatibility</span></p>)"
+             "Sample centered heading paragraph with enough text to show the spacing around it "
+             "stays tight.<br><br>"
+             R"(<span style="color:#b8b3a8;font-style:italic;">Sample quoted note from the author.</span><br><br>)"
+             R"(<a href="https://www.nexusmods.com/reddeadredemption2/mods/1" style="color:#eea39a;">Sample source link</a>)")},
+        {"author", "Sample author"},
+        {"uploader", "Sample uploader"},
+        {"category", "Gameplay"},
+        {"version", "1.4"},
+        {"downloads", 12840},
+        {"uniqueDownloads", 10210},
+        {"endorsements", 612},
+        {"views", 38120},
+        {"tags", QVariantList{QStringLiteral("Horses"), QStringLiteral("Gameplay")}},
+        {"primaryImageUrl", QString{}},
+        {"galleryImages", QVariantList{}},
+        {"adultContent", false},
+        {"isSample", true},
+        {"pageUrl", m_selectedPageUrl}};
     m_fileGroups = {
         QVariantMap{{"id", "sample-file-1"},
                     {"name", "Main file"},

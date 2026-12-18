@@ -19,7 +19,24 @@ Item {
     readonly property var availableUpdates: (controller.updateResults || []).filter(result => !!result.availableVersion)
     readonly property var updateErrors: (controller.updateResults || []).filter(result => !!result.error)
     readonly property double libraryTotalBytes: (controller.downloadLibrary || []).reduce((sum, entry) => sum + (entry.exists ? Number(entry.sizeBytes || 0) : 0), 0)
-    readonly property var installedArchives: (controller.downloadLibrary || []).filter(entry => entry.state === "downloaded" && entry.exists && entry.installed && entry.purpose !== "dependency")
+    // An archive counts as installed when it was installed from the library
+    // (flag), or when an installed mod carries its Nexus identity: the
+    // libraryId stored at install time, or the same mod + file version.
+    function archiveInstalled(entry) {
+        if (!entry || entry.purpose === "dependency")
+            return false;
+        if (entry.installed)
+            return true;
+        const mods = (host && host.mods) || [];
+        return mods.some(mod => {
+            const nexus = mod.nexus || {};
+            if (nexus.libraryId && entry.id && String(nexus.libraryId) === String(entry.id))
+                return true;
+            return nexus.modId && entry.modId && nexus.versionId && entry.versionId && String(nexus.modId) === String(entry.modId) && String(nexus.versionId) === String(entry.versionId);
+        });
+    }
+
+    readonly property var installedArchives: (controller.downloadLibrary || []).filter(entry => entry.state === "downloaded" && entry.exists && archiveInstalled(entry))
     readonly property double installedArchivesBytes: installedArchives.reduce((sum, entry) => sum + Number(entry.sizeBytes || 0), 0)
 
     function formatBytes(value) {
@@ -333,44 +350,50 @@ Item {
                     ActionButton {
                         visible: page.installedArchives.length > 0
                         text: "Clean up installed archives"
-                        quiet: true
                         implicitHeight: 30
                         onClicked: cleanupDialog.open()
                         Accessible.name: "Delete " + page.installedArchives.length + " installed downloaded archives totalling " + page.formatBytes(page.installedArchivesBytes)
                     }
                 }
-                RowLayout {
+                ColumnLayout {
                     visible: (page.controller.downloadLibrary || []).length > 0
+                    Layout.fillWidth: true
                     spacing: 6
 
                     Label {
-                        text: "After installing a library archive:"
+                        text: "After installing a library archive"
                         color: page.theme.muted
                         font.pixelSize: 11
+                        font.weight: Font.DemiBold
                     }
-                    ActionButton {
-                        text: "Confirm each time"
-                        primary: page.controller.archiveCleanupMode === "confirm"
-                        quiet: page.controller.archiveCleanupMode !== "confirm"
-                        implicitHeight: 30
-                        onClicked: page.controller.setArchiveCleanupMode("confirm")
-                        Accessible.name: "Ask before deleting each downloaded archive after install"
-                    }
-                    ActionButton {
-                        text: "Always delete"
-                        primary: page.controller.archiveCleanupMode === "always"
-                        quiet: page.controller.archiveCleanupMode !== "always"
-                        implicitHeight: 30
-                        onClicked: page.controller.setArchiveCleanupMode("always")
-                        Accessible.name: "Always delete the downloaded archive after install"
-                    }
-                    ActionButton {
-                        text: "Keep archives"
-                        primary: page.controller.archiveCleanupMode === "never"
-                        quiet: page.controller.archiveCleanupMode !== "never"
-                        implicitHeight: 30
-                        onClicked: page.controller.setArchiveCleanupMode("never")
-                        Accessible.name: "Keep downloaded archives after install"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        ArchiveCleanupTile {
+                            Layout.fillWidth: true
+                            theme: page.theme
+                            title: "Confirm each time"
+                            subtitle: "Ask after every install"
+                            selected: page.controller.archiveCleanupMode === "confirm"
+                            onActivated: page.controller.setArchiveCleanupMode("confirm")
+                        }
+                        ArchiveCleanupTile {
+                            Layout.fillWidth: true
+                            theme: page.theme
+                            title: "Always delete"
+                            subtitle: "Delete right after installing"
+                            selected: page.controller.archiveCleanupMode === "always"
+                            onActivated: page.controller.setArchiveCleanupMode("always")
+                        }
+                        ArchiveCleanupTile {
+                            Layout.fillWidth: true
+                            theme: page.theme
+                            title: "Keep archives"
+                            subtitle: "Never delete automatically"
+                            selected: page.controller.archiveCleanupMode === "never"
+                            onActivated: page.controller.setArchiveCleanupMode("never")
+                        }
                     }
                 }
                 Label {
@@ -415,7 +438,7 @@ Item {
                                 }
                                 Label {
                                     visible: libraryRow.modelData.state === "downloaded" && libraryRow.modelData.exists
-                                    text: (libraryRow.modelData.purpose === "dependency" ? "Dependency archive" : (libraryRow.modelData.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive")) + (libraryRow.modelData.installed ? " · Installed" : "")
+                                    text: (libraryRow.modelData.purpose === "dependency" ? "Dependency archive" : (libraryRow.modelData.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive")) + (page.archiveInstalled(libraryRow.modelData) ? " · Installed" : "")
                                     color: page.theme.muted
                                     font.pixelSize: 11
                                 }
@@ -438,11 +461,11 @@ Item {
                             }
                             ActionButton {
                                 visible: libraryRow.modelData.exists && libraryRow.modelData.purpose !== "dependency"
-                                text: libraryRow.modelData.isUpdate ? "Review update" : "Review & install"
+                                text: libraryRow.modelData.isUpdate ? "Review update" : (page.archiveInstalled(libraryRow.modelData) ? "Review & reinstall" : "Review & install")
                                 primary: true
                                 implicitHeight: 30
                                 onClicked: page.controller.reviewLibraryDownload(libraryRow.modelData.id)
-                                Accessible.name: "Review and install " + (libraryRow.modelData.fileName || "downloaded archive")
+                                Accessible.name: (page.archiveInstalled(libraryRow.modelData) ? "Review and reinstall " : "Review and install ") + (libraryRow.modelData.fileName || "downloaded archive")
                             }
                             ActionButton {
                                 visible: libraryRow.modelData.state === "failed"
@@ -453,8 +476,8 @@ Item {
                                 Accessible.name: "Retry download of " + (libraryRow.modelData.fileName || libraryRow.modelData.name || "Nexus package")
                             }
                             ActionButton {
-                                text: libraryRow.confirmingDelete ? "Confirm delete" : "Delete"
-                                quiet: true
+                                text: libraryRow.confirmingDelete ? "Confirm delete" : (page.archiveInstalled(libraryRow.modelData) ? "Delete archive" : "Delete")
+                                quiet: !page.archiveInstalled(libraryRow.modelData)
                                 implicitHeight: 30
                                 onClicked: {
                                     if (libraryRow.confirmingDelete)
@@ -617,7 +640,7 @@ Item {
                     text: "Delete archives"
                     primary: true
                     onClicked: {
-                        const result = page.controller.cleanupInstalledArchives();
+                        const result = page.controller.cleanupLibraryArchives(page.installedArchives.map(entry => entry.id));
                         cleanupDialog.close();
                         page.message(result.count + (result.count === 1 ? " installed archive" : " installed archives") + " deleted · freed " + page.formatBytes(result.bytes));
                     }

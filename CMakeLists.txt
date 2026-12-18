@@ -160,6 +160,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/DependenciesPage.qml
         src/app/pages/DiscoveryPage.qml
         src/app/pages/DownloadsPage.qml
+        src/app/pages/downloads/components/ArchiveCleanupTile.qml
         src/app/pages/discovery/components/DiscoveryModDetail.qml
         src/app/pages/discovery/components/NexusApiKeyBanner.qml
         src/app/pages/ConflictScannerPage.qml
