@@ -14,7 +14,7 @@ inline bool isSaveGameTag(const QString& id, const QString& name) {
 }
 
 inline bool hasSaveGameTag(const QJsonObject& modData) {
-    for (const QJsonValue& value : modData.value(QStringLiteral("tags")).toArray()) {
+    for (const auto& value : modData.value(QStringLiteral("tags")).toArray()) {
         if (!value.isObject())
             continue;
         const QJsonObject tag = value.toObject();

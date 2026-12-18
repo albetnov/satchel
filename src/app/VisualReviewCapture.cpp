@@ -845,7 +845,7 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
     }
     const auto downloadsCaptureIndex = args.indexOf("--capture-downloads");
     if (downloadsCaptureIndex >= 0 && downloadsCaptureIndex + 1 < args.size()) {
-        const QString directory = args.at(downloadsCaptureIndex + 1);
+        const QString& directory = args.at(downloadsCaptureIndex + 1);
         QDir().mkpath(directory);
         nexusModsController.showVisualReviewDownloadsSample();
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
@@ -879,7 +879,7 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
     }
     const auto presetCaptureIndex = args.indexOf("--capture-preset-manager");
     if (presetCaptureIndex >= 0 && presetCaptureIndex + 1 < args.size()) {
-        const QString directory = args.at(presetCaptureIndex + 1);
+        const QString& directory = args.at(presetCaptureIndex + 1);
         QDir().mkpath(directory);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QTimer::singleShot(500, &app, [window, &engine, directory, &app] {

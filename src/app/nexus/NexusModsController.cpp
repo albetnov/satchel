@@ -168,7 +168,7 @@ void NexusModsController::finishApiKeyValidation(QNetworkReply* reply) {
             m_apiKey = m_pendingApiKey;
             m_apiKeyError.clear();
         } else {
-            m_apiKeyError = error;
+            m_apiKeyError = std::move(error);
         }
     } else if (statusCode == 401) {
         m_apiKeyError =

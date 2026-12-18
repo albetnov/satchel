@@ -46,6 +46,7 @@ bool extractFile(archive* reader, const QString& target, quint64& totalBytes) {
 }
 } // namespace
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool ArchiveExtractor::containsFileWithPrefix(const QString& archivePath,
                                               const QString& fileNamePrefix, QString& error) {
     struct archive* reader = archive_read_new();

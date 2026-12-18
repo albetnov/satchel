@@ -10,6 +10,7 @@ class QLocalSocket;
 
 class NxmLinkServer final {
   public:
+    // NOLINTNEXTLINE(performance-enum-size)
     enum class StartResult { Ready, Forwarded, Failed };
 
     NxmLinkServer();

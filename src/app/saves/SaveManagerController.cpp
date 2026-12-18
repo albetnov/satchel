@@ -180,6 +180,7 @@ bool SaveManagerController::stageImport(const QString& sourcePath, const QVarian
     return true;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool SaveManagerController::installSave(const QString& sourcePath, const QString& slot) {
     const QFileInfo source(sourcePath);
     if (m_profilePath.isEmpty() || !source.isFile() || !source.fileName().startsWith("SRDR3")) {
