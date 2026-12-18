@@ -1,5 +1,6 @@
 #include "../src/app/nexus/NexusModsController.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -68,9 +69,9 @@ struct Fixture {
                         {"downloadedAt", "2026-02-02T10:00:00Z"}}};
         QSettings settings(settingsPath, QSettings::IniFormat);
         settings.setValue("Nexus/apiKey", "test-key");
-        settings.setValue("Downloads/library",
-                          QString::fromUtf8(QJsonDocument::fromVariant(entries).toJson(
-                              QJsonDocument::Compact)));
+        settings.setValue(
+            "Downloads/library",
+            QString::fromUtf8(QJsonDocument::fromVariant(entries).toJson(QJsonDocument::Compact)));
         settings.sync();
         return settings.status() == QSettings::NoError;
     }
@@ -142,8 +143,8 @@ class NexusDownloadManagerTests final : public QObject {
             if (entry.value("fileName").toString() == QStringLiteral("BrokenMod.zip") &&
                 entry.value("state").toString() == QStringLiteral("failed")) {
                 foundCancelled = true;
-                QVERIFY(entry.value("error").toString()
-                            .contains(QStringLiteral("cancelled"), Qt::CaseInsensitive));
+                QVERIFY(entry.value("error").toString().contains(QStringLiteral("cancelled"),
+                                                                 Qt::CaseInsensitive));
                 QVERIFY(entry.value("id").toString() != QStringLiteral("entry-2"));
             }
         }
@@ -154,11 +155,13 @@ class NexusDownloadManagerTests final : public QObject {
         Fixture fixture;
         QVERIFY(fixture.create());
         NexusModsController controller(fixture.settingsPath);
-        controller.fetchNexusLinkInfo(QStringLiteral("https://example.com/reddeadredemption2/mods/12"));
+        controller.fetchNexusLinkInfo(
+            QStringLiteral("https://example.com/reddeadredemption2/mods/12"));
         QVERIFY(!controller.nexusLinkError().isEmpty());
         QVERIFY(!controller.nexusLinkLoading());
         QVERIFY(controller.nexusLinkInfo().isEmpty());
-        controller.fetchNexusLinkInfo(QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/abc"));
+        controller.fetchNexusLinkInfo(
+            QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/abc"));
         QVERIFY(!controller.nexusLinkError().isEmpty());
         controller.fetchNexusLinkInfo(QStringLiteral(""));
         QVERIFY(controller.nexusLinkError().isEmpty());
@@ -171,12 +174,99 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(controller.nexusLinkSuggestionsError().isEmpty());
     }
 
+    void coldNxmLinkStartsDownloadWithoutWaitingJob() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        QSignalSpy handled(&controller, &NexusModsController::nxmLinkHandled);
+        const QString url =
+            QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?key=abc&expires=%1")
+                .arg(QDateTime::currentSecsSinceEpoch() + 3600);
+        QVERIFY(controller.handleNxmUrl(url));
+        QVERIFY(controller.downloadActive());
+        QCOMPARE(controller.downloadQueue().size(), 1);
+        const QVariantMap active = controller.downloadQueue().constFirst().toMap();
+        QCOMPARE(active.value("name").toString(), QStringLiteral("Nexus mod 555"));
+        QVERIFY(active.value("state").toString() == QStringLiteral("downloading") ||
+                active.value("state").toString() == QStringLiteral("preparing"));
+        QCOMPARE(handled.count(), 1);
+        QVERIFY(handled.takeFirst().at(0).toString().contains(QStringLiteral("starting"),
+                                                              Qt::CaseInsensitive));
+
+        // The same browser click again must not start a second download.
+        QVERIFY(controller.handleNxmUrl(url));
+        QCOMPARE(controller.downloadQueue().size(), 1);
+
+        controller.cancelDownload();
+        QVERIFY(controller.downloadQueue().isEmpty());
+        QString failedEntryId;
+        for (const QVariant& value : controller.downloadLibrary()) {
+            const QVariantMap entry = value.toMap();
+            if (entry.value("modId").toString() == QStringLiteral("555") &&
+                entry.value("state").toString() == QStringLiteral("failed")) {
+                failedEntryId = entry.value("id").toString();
+                QCOMPARE(entry.value("versionId").toString(), QStringLiteral("777"));
+            }
+        }
+        QVERIFY(!failedEntryId.isEmpty());
+
+        // Retrying the failed entry works even though the browser link did
+        // not provide a file group ID.
+        controller.retryLibraryDownload(failedEntryId);
+        QCOMPARE(controller.downloadQueue().size(), 1);
+        controller.cancelDownload();
+        QVERIFY(controller.downloadQueue().isEmpty());
+    }
+
+    void coldNxmLinkQueuesBehindActiveDownload() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        const qint64 expires = QDateTime::currentSecsSinceEpoch() + 3600;
+        QVERIFY(controller.handleNxmUrl(
+            QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?key=abc&expires=%1")
+                .arg(expires)));
+        QSignalSpy handled(&controller, &NexusModsController::nxmLinkHandled);
+        QVERIFY(controller.handleNxmUrl(
+            QStringLiteral("nxm://reddeadredemption2/mods/556/files/778?key=def&expires=%1")
+                .arg(expires)));
+        QCOMPARE(controller.downloadQueue().size(), 2);
+        QCOMPARE(controller.downloadQueue().at(1).toMap().value("state").toString(),
+                 QStringLiteral("queued"));
+        QCOMPARE(handled.count(), 1);
+        QVERIFY(handled.takeFirst().at(0).toString().contains(QStringLiteral("queued"),
+                                                              Qt::CaseInsensitive));
+
+        controller.cancelDownload();
+        QCOMPARE(controller.downloadQueue().size(), 1);
+        QCOMPARE(controller.downloadQueue().constFirst().toMap().value("name").toString(),
+                 QStringLiteral("Nexus mod 556"));
+        controller.cancelDownload();
+    }
+
+    void coldNxmLinkRejectsInvalidLinksWithoutStartingDownload() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        const qint64 future = QDateTime::currentSecsSinceEpoch() + 3600;
+        const QStringList invalidUrls{
+            QStringLiteral("nxm://skyrim/mods/555/files/777?key=abc&expires=%1").arg(future),
+            QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?key=abc&expires=1"),
+            QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?expires=%1").arg(future),
+            QStringLiteral("nxm://reddeadredemption2/mods/555/files/abc?key=abc&expires=%1")
+                .arg(future),
+            QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/555")};
+        for (const QString& url : invalidUrls)
+            QVERIFY(!controller.handleNxmUrl(url));
+        QVERIFY(!controller.downloadActive());
+        QVERIFY(controller.downloadQueue().isEmpty());
+    }
+
     void updateCheckWithNoLinkedModsCompletes() {
         Fixture fixture;
         QVERIFY(fixture.create());
         NexusModsController controller(fixture.settingsPath);
-        controller.checkForUpdates(
-            {QVariantMap{{"key", "ASI:local.asi"}, {"name", "Local Only"}}});
+        controller.checkForUpdates({QVariantMap{{"key", "ASI:local.asi"}, {"name", "Local Only"}}});
         QVERIFY(!controller.updatesChecking());
         QCOMPARE(controller.updatesTotalCount(), 0);
         QCOMPARE(controller.updatesCheckedCount(), 0);

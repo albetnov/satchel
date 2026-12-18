@@ -164,7 +164,10 @@ class NexusModsController final : public QObject {
     QVariantMap parseFileVersion(const QJsonObject& item) const;
     void setDetailError(const QString& message);
     void beginDownload(const QString& modId, const QString& versionId, const QString& fileId,
-                       const QVariantMap& version, const QString& sourceUrl, bool forDependency);
+                       const QVariantMap& version, const QString& sourceUrl, bool forDependency,
+                       const QString& nxmKey = {}, const QString& nxmExpires = {});
+    void startNxmTitleResolution();
+    void finishNxmTitleResolution(QNetworkReply* reply, int requestId);
     void finishScriptHookDetail(QNetworkReply* reply, int requestId);
     void finishScriptHookFiles(QNetworkReply* reply, int requestId);
     void finishScriptHookVersions(QNetworkReply* reply, int requestId);
@@ -189,6 +192,9 @@ class NexusModsController final : public QObject {
         bool forDependency = false;
         bool scriptHook = false;
         QString name;
+        QString nxmKey;
+        QString nxmExpires;
+        bool nxmTitlePending = false;
     };
     void enqueueDownload(const DownloadJob& job);
     void startNextDownload();
@@ -219,6 +225,7 @@ class NexusModsController final : public QObject {
     QHash<QString, QPointer<QNetworkReply>> m_fileVersionReplies;
     QPointer<QNetworkReply> m_downloadLinkReply;
     QPointer<QNetworkReply> m_downloadReply;
+    QPointer<QNetworkReply> m_nxmTitleReply;
     QPointer<QNetworkReply> m_dependencyDetailReply;
     QPointer<QNetworkReply> m_dependencyFilesReply;
     QPointer<QNetworkReply> m_dependencyVersionsReply;

@@ -112,10 +112,14 @@ void NexusModsController::downloadFileVersion(const QVariantMap& version) {
 
 void NexusModsController::beginDownload(const QString& modId, const QString& versionId,
                                         const QString& fileId, const QVariantMap& version,
-                                        const QString& sourceUrl, bool forDependency) {
+                                        const QString& sourceUrl, bool forDependency,
+                                        const QString& nxmKey, const QString& nxmExpires) {
     static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
+    // The file group ID is only known for downloads started in Discovery. A
+    // browser NXM link identifies the file version, which is all the
+    // download-link request needs, so an empty fileId is accepted.
     if (!numericId.match(modId).hasMatch() || !numericId.match(versionId).hasMatch() ||
-        !numericId.match(fileId).hasMatch()) {
+        (!fileId.isEmpty() && !numericId.match(fileId).hasMatch())) {
         setDownloadError(QStringLiteral("Nexus did not provide a valid file version ID."));
         return;
     }
@@ -150,7 +154,7 @@ void NexusModsController::beginDownload(const QString& modId, const QString& ver
     m_downloadForDependency = forDependency;
     m_downloadActive = true;
     emit downloadStateChanged();
-    requestDownloadLink();
+    requestDownloadLink(nxmKey, nxmExpires);
 }
 
 void NexusModsController::downloadScriptHook() {
@@ -192,6 +196,56 @@ void NexusModsController::startScriptHookResolution() {
     m_dependencyDetailReply = reply;
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, requestId] { finishScriptHookDetail(reply, requestId); });
+}
+
+void NexusModsController::startNxmTitleResolution() {
+    ++m_downloadRequestId;
+    m_downloadRetryCount = 0;
+    m_downloadReceived = 0;
+    m_downloadTotal = 0;
+    m_downloadError.clear();
+    m_downloadWriteError.clear();
+    m_downloadPath.clear();
+    m_downloadMetadata = {{QStringLiteral("modId"), m_activeJob.modId},
+                          {QStringLiteral("versionId"), m_activeJob.versionId},
+                          {QStringLiteral("fileName"), m_activeJob.name},
+                          {QStringLiteral("sourceUrl"), m_activeJob.sourceUrl},
+                          {QStringLiteral("purpose"), QStringLiteral("mod")}};
+    m_downloadForDependency = false;
+    m_downloadActive = true;
+    emit downloadStateChanged();
+
+    const int requestId = m_downloadRequestId;
+    QNetworkReply* reply = m_network.get(apiRequest(
+        QStringLiteral("/games/%1/mods/%2").arg(QLatin1String(kGameDomain), m_activeJob.modId)));
+    m_nxmTitleReply = reply;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId] { finishNxmTitleResolution(reply, requestId); });
+}
+
+void NexusModsController::finishNxmTitleResolution(QNetworkReply* reply, int requestId) {
+    const QByteArray payload = reply->readAll();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto networkError = reply->error();
+    reply->deleteLater();
+    if (requestId != m_downloadRequestId)
+        return;
+    m_nxmTitleReply = nullptr;
+
+    // The title is only a label: whatever the lookup returned, the download
+    // itself proceeds, keeping the "Nexus mod <id>" placeholder on failure.
+    if (networkError == QNetworkReply::NoError && statusCode < 400) {
+        const QJsonDocument document = QJsonDocument::fromJson(payload);
+        const QString title =
+            document.object().value("data").toObject().value("name").toString().trimmed();
+        if (!title.isEmpty()) {
+            m_activeJob.name = title;
+            m_activeJob.version.insert(QStringLiteral("name"), title);
+        }
+    }
+    beginDownload(m_activeJob.modId, m_activeJob.versionId, m_activeJob.fileId, m_activeJob.version,
+                  m_activeJob.sourceUrl, m_activeJob.forDependency, m_activeJob.nxmKey,
+                  m_activeJob.nxmExpires);
 }
 
 void NexusModsController::finishScriptHookDetail(QNetworkReply* reply, int requestId) {
@@ -343,13 +397,6 @@ void NexusModsController::finishScriptHookVersions(QNetworkReply* reply, int req
 }
 
 bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
-    if (!m_downloadActive || !m_waitingForNxm) {
-        emit nxmLinkHandled(
-            QStringLiteral("No Nexus download is waiting for this link. Start the download in "
-                           "Satchel, then click Mod Manager Download again."));
-        return false;
-    }
-
     QString normalizedUrl = rawUrl.trimmed();
     const qsizetype schemeStart =
         normalizedUrl.indexOf(QStringLiteral("nxm://"), 0, Qt::CaseInsensitive);
@@ -364,8 +411,11 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
     const QUrlQuery query(url);
     bool expiresOk = false;
     const qint64 expires = query.queryItemValue(QStringLiteral("expires")).toLongLong(&expiresOk);
-    const QString expectedModId = m_downloadMetadata.value("modId").toString();
-    const QString expectedFileId = m_downloadMetadata.value("versionId").toString();
+    const bool waitingForLink = m_downloadActive && m_waitingForNxm;
+    const QString expectedModId =
+        waitingForLink ? m_downloadMetadata.value("modId").toString() : QString{};
+    const QString expectedFileId =
+        waitingForLink ? m_downloadMetadata.value("versionId").toString() : QString{};
     const qsizetype modsIndex = path.indexOf(QStringLiteral("mods"));
     const qsizetype filesIndex = path.indexOf(QStringLiteral("files"));
     const QString receivedModId = modsIndex >= 0 && modsIndex + 1 < path.size()
@@ -374,6 +424,7 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
     const QString receivedFileId = filesIndex >= 0 && filesIndex + 1 < path.size()
                                        ? path.at(filesIndex + 1)
                                        : QStringLiteral("missing");
+    static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
     QStringList reasons;
     if (url.scheme() != QStringLiteral("nxm"))
         reasons.append(QStringLiteral("scheme"));
@@ -381,41 +432,87 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
         reasons.append(QStringLiteral("game domain"));
     if (modsIndex < 0 || filesIndex <= modsIndex)
         reasons.append(QStringLiteral("route"));
-    if (receivedModId != expectedModId)
+    if (!numericId.match(receivedModId).hasMatch())
         reasons.append(QStringLiteral("mod ID"));
-    if (receivedFileId != expectedFileId)
+    if (!numericId.match(receivedFileId).hasMatch())
         reasons.append(QStringLiteral("file ID"));
     if (!reasons.isEmpty()) {
         const QString safeGameDomain =
             gameDomain.isEmpty() ? QStringLiteral("<missing>") : gameDomain;
         const QString safePath = url.path().isEmpty() ? QStringLiteral("<missing>") : url.path();
         const QString message =
-            QStringLiteral("Nexus link rejected (%1). Game/path %2/%3; received mod/file %4/%5, "
-                           "expected %6/%7.")
-                .arg(reasons.join(QStringLiteral(", ")), safeGameDomain, safePath, receivedModId,
-                     receivedFileId, expectedModId, expectedFileId);
-        setDownloadError(message);
+            waitingForLink
+                ? QStringLiteral("Nexus link rejected (%1). Game/path %2/%3; received mod/file "
+                                 "%4/%5, expected %6/%7.")
+                      .arg(reasons.join(QStringLiteral(", ")), safeGameDomain, safePath,
+                           receivedModId, receivedFileId, expectedModId, expectedFileId)
+                : QStringLiteral("Nexus link rejected (%1). Game/path %2/%3; received mod/file "
+                                 "%4/%5.")
+                      .arg(reasons.join(QStringLiteral(", ")), safeGameDomain, safePath,
+                           receivedModId, receivedFileId);
         emit nxmLinkHandled(message);
         return false;
     }
 
     const QString key = query.queryItemValue(QStringLiteral("key"));
     if (key.isEmpty() || !expiresOk || expires <= QDateTime::currentSecsSinceEpoch()) {
-        const QString message = QStringLiteral(
-            "Nexus sent a missing or expired authorization. Start the download again.");
-        setDownloadError(message);
-        emit nxmLinkHandled(message);
+        emit nxmLinkHandled(QStringLiteral(
+            "Nexus sent a missing or expired authorization. Start the download again."));
         return false;
     }
 
-    emit nxmLinkHandled(QStringLiteral("Nexus link received · download starting."));
-    m_waitingForNxm = false;
-    m_downloadRetryCount = 0;
-    m_downloadError.clear();
-    m_downloadReceived = 0;
-    m_downloadTotal = 0;
-    emit downloadStateChanged();
-    requestDownloadLink(key, QString::number(expires));
+    // A download started in Satchel is waiting for exactly this link.
+    if (waitingForLink && receivedModId == expectedModId && receivedFileId == expectedFileId) {
+        emit nxmLinkHandled(QStringLiteral("Nexus link received · download starting."));
+        m_waitingForNxm = false;
+        m_downloadRetryCount = 0;
+        m_downloadError.clear();
+        m_downloadReceived = 0;
+        m_downloadTotal = 0;
+        emit downloadStateChanged();
+        requestDownloadLink(key, QString::number(expires));
+        return true;
+    }
+
+    // Otherwise the link carries everything needed to download on its own:
+    // the user clicked Mod Manager Download in their browser without first
+    // starting the download in Satchel. Start (or queue) it directly instead
+    // of rejecting it.
+    if (!m_downloadStaging.isValid()) {
+        emit nxmLinkHandled(
+            QStringLiteral("Could not prepare temporary storage for this package."));
+        return false;
+    }
+    const auto alreadyInProgress = [this, &receivedModId, &receivedFileId] {
+        const auto matches = [&receivedModId, &receivedFileId](const DownloadJob& job) {
+            return job.modId == receivedModId && job.versionId == receivedFileId;
+        };
+        return (m_hasActiveJob && matches(m_activeJob)) ||
+               std::any_of(m_pendingJobs.cbegin(), m_pendingJobs.cend(), matches);
+    };
+    if (alreadyInProgress()) {
+        emit nxmLinkHandled(
+            QStringLiteral("Nexus link received · this download is already in progress."));
+        return true;
+    }
+
+    const bool startsNow = !m_downloadActive && m_pendingJobs.isEmpty();
+    DownloadJob job;
+    job.modId = receivedModId;
+    job.versionId = receivedFileId;
+    job.sourceUrl = QStringLiteral("https://www.nexusmods.com/%1/mods/%2")
+                        .arg(QLatin1String(kGameDomain), receivedModId);
+    job.name = QStringLiteral("Nexus mod %1").arg(receivedModId);
+    job.version = {{QStringLiteral("name"), job.name}};
+    job.nxmKey = key;
+    job.nxmExpires = QString::number(expires);
+    // An NXM link carries only IDs, so the mod title is looked up when the
+    // job starts; until then the queue shows the "Nexus mod <id>" placeholder.
+    job.nxmTitlePending = true;
+    enqueueDownload(job);
+    emit nxmLinkHandled(
+        QStringLiteral("Nexus link received · download %1.")
+            .arg(startsNow ? QStringLiteral("starting") : QStringLiteral("queued")));
     return true;
 }
 
@@ -432,6 +529,11 @@ void NexusModsController::cancelDownload() {
         m_downloadReply->abort();
         m_downloadReply->deleteLater();
         m_downloadReply = nullptr;
+    }
+    if (m_nxmTitleReply) {
+        m_nxmTitleReply->abort();
+        m_nxmTitleReply->deleteLater();
+        m_nxmTitleReply = nullptr;
     }
     if (m_dependencyDetailReply) {
         m_dependencyDetailReply->abort();
@@ -715,8 +817,12 @@ void NexusModsController::startJob(const DownloadJob& job) {
         startScriptHookResolution();
         return;
     }
+    if (job.nxmTitlePending) {
+        startNxmTitleResolution();
+        return;
+    }
     beginDownload(job.modId, job.versionId, job.fileId, job.version, job.sourceUrl,
-                  job.forDependency);
+                  job.forDependency, job.nxmKey, job.nxmExpires);
 }
 
 QVariantMap NexusModsController::jobEntry(const DownloadJob& job, const QString& state) const {
@@ -946,6 +1052,9 @@ void NexusModsController::retryLibraryDownload(const QString& entryId) {
         job.fileId = entry.value("fileId").toString();
         job.sourceUrl = entry.value("sourceUrl").toString();
         job.version = libraryMetadata(entry);
+        // Entries downloaded from a browser NXM link have no file group ID;
+        // re-resolve the title for them in case it was never recorded.
+        job.nxmTitlePending = !job.scriptHook && job.fileId.isEmpty() && !job.modId.isEmpty();
         job.name = entry.value("fileName").toString();
         if (job.name.isEmpty())
             job.name = entry.value("name").toString();
