@@ -271,6 +271,10 @@ void NexusModsController::showVisualReviewDownloadsSample() {
             QDir(m_sampleLibraryDir->path()).filePath(QStringLiteral("SampleMod.zip")));
         if (sampleArchive.open(QIODevice::WriteOnly))
             sampleArchive.write(QByteArray(2048, 'x'));
+        QFile sampleSave(
+            QDir(m_sampleLibraryDir->path()).filePath(QStringLiteral("SampleSave.zip")));
+        if (sampleSave.open(QIODevice::WriteOnly))
+            sampleSave.write(QByteArray(1024, 's'));
     }
     m_libraryEntries = {
         QVariantMap{{"id", "sample-entry-1"},
@@ -288,6 +292,21 @@ void NexusModsController::showVisualReviewDownloadsSample() {
                     {"sizeBytes", 2048},
                     {"scriptHook", false},
                     {"downloadedAt", "2026-02-01T10:00:00Z"}},
+        QVariantMap{{"id", "sample-entry-save"},
+                    {"path", "SampleSave.zip"},
+                    {"fileName", "SampleSave.zip"},
+                    {"version", "1.0"},
+                    {"fileGroupName", "Sample save game"},
+                    {"modId", "195"},
+                    {"fileId", "889438"},
+                    {"versionId", "658"},
+                    {"purpose", "save"},
+                    {"state", "downloaded"},
+                    {"installed", false},
+                    {"error", ""},
+                    {"sizeBytes", 1024},
+                    {"scriptHook", false},
+                    {"downloadedAt", "2026-02-01T11:00:00Z"}},
         QVariantMap{{"id", "sample-entry-2"},
                     {"path", ""},
                     {"fileName", "Sample Broken Mod.zip"},

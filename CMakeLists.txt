@@ -109,6 +109,7 @@ set(APP_CPP_SOURCES
     src/app/nexus/NexusModsControllerParsing.cpp
     src/app/nexus/NexusModsControllerVisualReview.cpp
     src/app/nexus/NexusModsController.h
+    src/app/nexus/NexusSaveMetadata.h
     src/app/saves/SaveManagerController.cpp
     src/app/saves/SaveManagerController.h
 )

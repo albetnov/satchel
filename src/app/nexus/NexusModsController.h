@@ -157,7 +157,9 @@ class NexusModsController final : public QObject {
     void detailStateChanged();
     void downloadStateChanged();
     void nxmLinkHandled(const QString& message);
+    void downloadNotice(const QString& message, const QString& entryId);
     void packageReady(const QString& stagedPath, const QVariantMap& metadata);
+    void saveReady(const QString& stagedPath, const QVariantMap& metadata);
     void dependencyArchiveDownloaded(const QString& stagedPath, const QVariantMap& metadata);
     void apiKeyStateChanged();
     void updatesChanged();
@@ -184,7 +186,8 @@ class NexusModsController final : public QObject {
     void setDetailError(const QString& message);
     void beginDownload(const QString& modId, const QString& versionId, const QString& fileId,
                        const QVariantMap& version, const QString& sourceUrl, bool forDependency,
-                       const QString& nxmKey = {}, const QString& nxmExpires = {});
+                       const QString& nxmKey = {}, const QString& nxmExpires = {},
+                       bool forSave = false);
     void startNxmTitleResolution();
     void finishNxmTitleResolution(QNetworkReply* reply, int requestId);
     void finishScriptHookDetail(QNetworkReply* reply, int requestId);
@@ -211,12 +214,15 @@ class NexusModsController final : public QObject {
         QString sourceUrl;
         QVariantMap version;
         bool forDependency = false;
+        bool forSave = false;
         bool scriptHook = false;
         QString name;
         QString nxmKey;
         QString nxmExpires;
         bool nxmTitlePending = false;
     };
+    bool isDownloadQueuedOrActive(const QString& modId, const QString& versionId) const;
+    QVariantMap downloadedLibraryEntry(const QString& modId, const QString& versionId) const;
     void enqueueDownload(const DownloadJob& job);
     void startNextDownload();
     void startJob(const DownloadJob& job);
@@ -252,6 +258,7 @@ class NexusModsController final : public QObject {
     QPointer<QNetworkReply> m_dependencyVersionsReply;
     QString m_dependencyFileGroupName;
     bool m_downloadForDependency = false;
+    bool m_downloadForSave = false;
     QTemporaryDir m_downloadStaging;
     std::unique_ptr<QSaveFile> m_downloadFile;
     QVariantMap m_downloadMetadata;
