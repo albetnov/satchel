@@ -1,5 +1,7 @@
 #include "ModDeletionService.h"
 
+#include "ModComponents.h"
+
 #include <QDir>
 #include <QDirIterator>
 #include <QDomDocument>
@@ -84,11 +86,13 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
         int asiCount = 0;
         int lmlCount = 0;
         int rootCount = 0;
+        int directCount = 0;
         for (const QVariant& item : components) {
             const QVariantMap component = item.toMap();
             const QString componentType = component.value("type").toString();
             const QString path = QDir::fromNativeSeparators(component.value("path").toString());
-            if ((componentType != "ASI" && componentType != "LML" && componentType != "ROOT") ||
+            if ((componentType != "ASI" && componentType != "LML" && componentType != "ROOT" &&
+                 !ModComponents::isDirectLmlType(componentType)) ||
                 !isSafeRelativePath(path) || targetPaths.contains(path)) {
                 result.error = QStringLiteral("A mixed mod component has an invalid target path.");
                 return result;
@@ -101,6 +105,14 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             }
             if (componentType == "ASI")
                 ++asiCount;
+            if (ModComponents::isDirectLmlType(componentType)) {
+                if (!ModComponents::isDirectLmlPath(path) || QFileInfo(path).fileName().isEmpty()) {
+                    result.error =
+                        QStringLiteral("The direct LML component is not a replace or stream file.");
+                    return result;
+                }
+                ++directCount;
+            }
             if (componentType == "LML") {
                 const QStringList parts = path.split('/');
                 if (parts.size() != 2 ||
@@ -138,7 +150,9 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                 return result;
             }
             const QFileInfo info(root.filePath(path));
-            if (!info.exists() || info.isSymLink() || (componentType == "ASI" && !info.isFile()) ||
+            if (!info.exists() || info.isSymLink() ||
+                ((componentType == "ASI" || ModComponents::isDirectLmlType(componentType)) &&
+                 !info.isFile()) ||
                 ((componentType == "LML" || componentType == "ROOT") && !info.isDir())) {
                 result.error =
                     QStringLiteral("A mod component is missing or has the wrong file type.");
@@ -152,7 +166,7 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             }
             targetPaths.append(path);
         }
-        if (asiCount + lmlCount + rootCount < 2) {
+        if (asiCount + lmlCount + rootCount + directCount < 2) {
             result.error = QStringLiteral("A mod bundle must include at least two components.");
             return result;
         }
@@ -244,12 +258,16 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             result.changed = true;
         }
 
-        const auto renameInParent = [&root](const QString& componentType, const QString& fromName,
-                                            const QString& toName) {
-            QDir parent(componentType == "LML" ? root.filePath("lml") : root.path());
-            return componentType == "ASI"
-                       ? QFile::rename(parent.filePath(fromName), parent.filePath(toName))
-                       : parent.rename(fromName, toName);
+        const auto renameSibling = [](QDir parent, const QString& fromName, const QString& toName,
+                                      bool directory) {
+            return directory ? parent.rename(fromName, toName)
+                             : QFile::rename(parent.filePath(fromName), parent.filePath(toName));
+        };
+        const auto restoreStaged = [&root, &renameSibling](const StagedTarget& staged) {
+            const QFileInfo stagedInfo(root.filePath(staged.stagedPath));
+            const QFileInfo originalInfo(root.filePath(staged.originalPath));
+            return renameSibling(stagedInfo.dir(), stagedInfo.fileName(), originalInfo.fileName(),
+                                 stagedInfo.isDir());
         };
         QList<StagedTarget> stagedTargets;
         for (const QVariant& item : components) {
@@ -259,15 +277,12 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             const QFileInfo info(root.filePath(path));
             const QString stageName = QStringLiteral(".satchel-delete-") +
                                       QUuid::createUuid().toString(QUuid::WithoutBraces);
-            const QString stagePath = componentType == "LML" ? root.filePath("lml/" + stageName)
-                                                             : root.filePath(stageName);
-            const bool staged = renameInParent(componentType, info.fileName(), stageName);
+            const QDir parent = info.dir();
+            const QString stagePath = parent.filePath(stageName);
+            const bool staged = renameSibling(parent, info.fileName(), stageName, info.isDir());
             if (!staged) {
-                for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it) {
-                    const QFileInfo stagedInfo(root.filePath(it->stagedPath));
-                    renameInParent(it->type, stagedInfo.fileName(),
-                                   QFileInfo(it->originalPath).fileName());
-                }
+                for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it)
+                    restoreStaged(*it);
                 result.error = QStringLiteral("Could not stage a mod component for deletion.");
                 return result;
             }
@@ -281,11 +296,8 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
             if (!output.open(QIODevice::WriteOnly) ||
                 output.write(updatedXml) != updatedXml.size() || !output.commit()) {
                 bool restored = true;
-                for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it) {
-                    const QFileInfo stagedInfo(root.filePath(it->stagedPath));
-                    restored &= renameInParent(it->type, stagedInfo.fileName(),
-                                               QFileInfo(it->originalPath).fileName());
-                }
+                for (auto it = stagedTargets.crbegin(); it != stagedTargets.crend(); ++it)
+                    restored &= restoreStaged(*it);
                 result.error =
                     restored
                         ? QStringLiteral("Could not update lml/mods.xml. All bundle components "
@@ -431,6 +443,18 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
                 updateRegistration = true;
             }
         }
+    } else if (ModComponents::isDirectLmlType(type)) {
+        if (!ModComponents::isDirectLmlPath(targetPath) ||
+            QFileInfo(targetPath).fileName().isEmpty()) {
+            result.error = QStringLiteral("The direct LML target is not a replace or stream file.");
+            return result;
+        }
+        const QFileInfo targetInfo(targetAbsolute);
+        if (!targetInfo.exists() || !targetInfo.isFile() || targetInfo.isSymLink()) {
+            result.error =
+                QStringLiteral("The direct LML file is missing or is not a regular file.");
+            return result;
+        }
     } else {
         result.error = QStringLiteral("This mod type cannot be deleted.");
         return result;
@@ -466,6 +490,14 @@ ModDeletionService::Result ModDeletionService::remove(const QString& gamePath, c
         if (!QFile::remove(targetAbsolute)) {
             result.error = QStringLiteral("Could not remove the ASI file. Some associated "
                                           "files may already have been deleted.");
+            return result;
+        }
+        result.removedFiles.append(targetPath);
+        result.targetRemoved = true;
+    } else if (ModComponents::isDirectLmlType(type)) {
+        if (!QFile::remove(targetAbsolute)) {
+            result.error = QStringLiteral("Could not remove the direct LML file. Some "
+                                          "associated files may already have been deleted.");
             return result;
         }
         result.removedFiles.append(targetPath);

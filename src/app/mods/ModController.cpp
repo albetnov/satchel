@@ -2,6 +2,7 @@
 
 #include "../game/GameLocator.h"
 #include "ModCatalogStore.h"
+#include "ModComponents.h"
 #include "ModDeletionService.h"
 #include "ModPackageService.h"
 #include "ModScanner.h"
@@ -322,7 +323,7 @@ int ModController::safeModeAffectedCount() const {
             const QString type = component.value("type", mod.value("type")).toString();
             const QString state = component.value("state", mod.value("state")).toString();
             const bool canToggle = component.value("canToggle", mod.value("canToggle")).toBool();
-            if (canToggle && state == "enabled" && (type == "ASI" || type == "LML"))
+            if (canToggle && state == "enabled" && ModComponents::isToggleableType(type))
                 ++count;
         }
     }
@@ -349,7 +350,7 @@ bool ModController::applySafeMode() {
             const QString type = component.value("type", mod.value("type")).toString();
             const QString state = component.value("state", mod.value("state")).toString();
             const bool canToggle = component.value("canToggle", mod.value("canToggle")).toBool();
-            if (!canToggle || state != "enabled" || (type != "ASI" && type != "LML"))
+            if (!canToggle || state != "enabled" || !ModComponents::isToggleableType(type))
                 continue;
             const QString componentKey = component.value("key", mod.value("key")).toString();
             const QString key = safeModeSnapshotKey(mod.value("key").toString(), componentKey);
@@ -520,6 +521,7 @@ bool ModController::deleteMod(const QString& modKey, const QStringList& associat
 }
 
 bool ModController::setModEnabled(const QString& modKey, bool enabled) {
+    setError({});
     const auto modelIt =
         std::find_if(m_mods.cbegin(), m_mods.cend(), [&modKey](const QVariant& value) {
             return value.toMap().value("key").toString() == modKey;
@@ -531,12 +533,45 @@ bool ModController::setModEnabled(const QString& modKey, bool enabled) {
     }
     const QVariantMap mod = modelIt->toMap();
     const QVariantList components = mod.value("components").toList();
-    if (components.size() != 1) {
-        setError(QStringLiteral("Choose an ASI or LML component to change its state."));
+    if (components.size() <= 1) {
+        if (components.isEmpty()) {
+            setError(QStringLiteral("This mod has no components to change."));
+            return false;
+        }
+        return setModComponentEnabled(
+            modKey, components.constFirst().toMap().value("key").toString(), enabled);
+    }
+
+    // Bundles can combine several ASI and LML components. Toggle every
+    // manageable component, skipping types or states Satchel must not guess,
+    // and roll back completed changes if one component fails.
+    QStringList changedKeys;
+    bool hasManageableComponent = false;
+    for (const QVariant& componentValue : components) {
+        const QVariantMap component = componentValue.toMap();
+        const QString type = component.value("type").toString();
+        if (!component.value("canToggle").toBool() || !ModComponents::isToggleableType(type))
+            continue;
+        hasManageableComponent = true;
+        const QString state = component.value("state").toString();
+        if (state == (enabled ? QStringLiteral("enabled") : QStringLiteral("disabled")))
+            continue;
+        const QString componentKey = component.value("key").toString();
+        if (!setModComponentEnabled(modKey, componentKey, enabled)) {
+            const QString failure = error();
+            for (const QString& changedKey : changedKeys)
+                setModComponentEnabled(modKey, changedKey, !enabled);
+            setError(failure);
+            return false;
+        }
+        changedKeys.append(componentKey);
+    }
+    if (!hasManageableComponent) {
+        setError(QStringLiteral("This mod has no ASI or LML components that can be changed."));
         return false;
     }
-    return setModComponentEnabled(modKey, components.constFirst().toMap().value("key").toString(),
-                                  enabled);
+    setError({});
+    return true;
 }
 
 bool ModController::savePresets(const QVariantList& presets) {
@@ -649,6 +684,51 @@ bool ModController::setModComponentEnabled(const QString& modKey, const QString&
             return false;
         }
         updatedPath = std::move(nextName);
+    } else if (ModComponents::isDirectLmlType(component.value("type").toString())) {
+        if (!isSafeRelativePath(updatedPath) || !ModComponents::isDirectLmlPath(updatedPath)) {
+            setError(QStringLiteral("The direct LML file path is not safe."));
+            return false;
+        }
+        const QString currentPath = QDir::fromNativeSeparators(updatedPath);
+        QString nextPath;
+        if (enabled) {
+            if (!currentPath.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive)) {
+                setError(QStringLiteral(
+                    "The disabled LML file name has changed. Rescan and try again."));
+                return false;
+            }
+            nextPath = currentPath.left(currentPath.size() - 9);
+        } else {
+            if (currentPath.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive)) {
+                setError(QStringLiteral("The LML file is already disabled. Rescan and try again."));
+                return false;
+            }
+            nextPath = currentPath + QStringLiteral(".disabled");
+        }
+        if (!ModComponents::isDirectLmlPath(nextPath)) {
+            setError(QStringLiteral("The direct LML file path is not safe."));
+            return false;
+        }
+        const QDir root(m_gamePath);
+        const QFileInfo sourceInfo(root.filePath(currentPath));
+        const QFileInfo destinationInfo(root.filePath(nextPath));
+        if (!sourceInfo.exists() || !sourceInfo.isFile() || sourceInfo.isSymLink()) {
+            setError(QStringLiteral(
+                "The direct LML file is missing or is a symbolic link. Rescan and try again."));
+            return false;
+        }
+        if (destinationInfo.exists() || destinationInfo.isSymLink()) {
+            setError(QStringLiteral("Cannot toggle this LML file because %1 already exists.")
+                         .arg(QFileInfo(nextPath).fileName()));
+            return false;
+        }
+        QFile sourceFile(root.filePath(currentPath));
+        if (!sourceFile.rename(root.filePath(nextPath))) {
+            setError(QStringLiteral("Could not rename %1: %2")
+                         .arg(currentPath, sourceFile.errorString()));
+            return false;
+        }
+        updatedPath = std::move(nextPath);
     } else if (component.value("type").toString() == "LML") {
         if (!setLmlEnabled(updatedPath, enabled))
             return false;
@@ -1095,7 +1175,7 @@ void ModController::setDeleting(bool value) {
 }
 
 void ModController::applyImportedMetadata() {
-    ModCatalogStore::applyImportedMetadata(m_baseMods, m_files, m_importedMods);
+    ModCatalogStore::applyImportedMetadata(m_baseMods, m_files, m_importedMods, m_gamePath);
 }
 
 void ModController::applyOverrides() {

@@ -22,7 +22,7 @@ class ModCatalogStore final {
                      const QVariantList& files, const QVariantMap& overrides,
                      const QVariantList& importedMods);
     static void applyImportedMetadata(QVariantList& baseMods, QVariantList& files,
-                                      const QVariantList& importedMods);
+                                      QVariantList& importedMods, const QString& gamePath = {});
     static QVariantList applyOverrides(const QVariantList& baseMods, const QVariantList& files,
                                        const QVariantMap& overrides);
 };

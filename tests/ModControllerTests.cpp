@@ -200,6 +200,266 @@ class ModControllerTests final : public QObject {
         QVERIFY(hasRoot);
     }
 
+    void mixedBundleToggleAllControlsManageableComponents() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.path().toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(package + "/plugin.asi", "plugin"));
+        QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(package + "/lml/MyMod/content.ydr", "asset"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(package, "MIXED", "Bundle");
+        QVERIFY(completed.wait(5000));
+        const auto importResult = completed.takeFirst();
+        QVERIFY2(importResult.at(0).toBool(), qPrintable(importResult.at(1).toString()));
+        QCOMPARE(controller.mods().size(), 1);
+
+        const QVariantMap mod = controller.mods().constFirst().toMap();
+        QCOMPARE(mod.value("type").toString(), QStringLiteral("Mixed"));
+        QCOMPARE(mod.value("components").toList().size(), 2);
+        const QString modKey = mod.value("key").toString();
+        QVERIFY(controller.setModEnabled(modKey, false));
+        QVERIFY(QFileInfo::exists(game + "/plugin.asi.disabled"));
+        QVERIFY(!QFileInfo::exists(game + "/plugin.asi"));
+        QFile xml(game + "/lml/mods.xml");
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Enabled").at(0).toElement().text(),
+                 QStringLiteral("false"));
+        QCOMPARE(controller.mods().constFirst().toMap().value("state").toString(),
+                 QStringLiteral("disabled"));
+        for (const QVariant& component : controller.mods().constFirst().toMap().value("components").toList()) {
+            QVERIFY(!component.toMap().value("enabled").toBool());
+            QCOMPARE(component.toMap().value("state").toString(), QStringLiteral("disabled"));
+        }
+
+        QVERIFY(controller.setModEnabled(modKey, true));
+        QVERIFY(QFileInfo::exists(game + "/plugin.asi"));
+        QVERIFY(!QFileInfo::exists(game + "/plugin.asi.disabled"));
+        QFile restoredXml(game + "/lml/mods.xml");
+        QVERIFY(restoredXml.open(QIODevice::ReadOnly));
+        QDomDocument restoredDocument;
+        QVERIFY(restoredDocument.setContent(&restoredXml));
+        QCOMPARE(restoredDocument.elementsByTagName("Enabled").at(0).toElement().text(),
+                 QStringLiteral("true"));
+        QCOMPARE(controller.mods().constFirst().toMap().value("state").toString(),
+                 QStringLiteral("enabled"));
+    }
+
+    void mixedBundleToggleAllRollsBackOnFailure() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.path().toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("package");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(package + "/plugin.asi", "plugin"));
+        QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(package + "/lml/MyMod/content.ydr", "asset"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(package, "MIXED", "Bundle");
+        QVERIFY(completed.wait(5000));
+        QVERIFY(completed.takeFirst().at(0).toBool());
+        const QString modKey = controller.mods().constFirst().toMap().value("key").toString();
+        QVERIFY(QDir(game + "/lml/MyMod").removeRecursively());
+
+        QVERIFY(!controller.setModEnabled(modKey, false));
+        QVERIFY(!controller.error().isEmpty());
+        QVERIFY(QFileInfo::exists(game + "/plugin.asi"));
+        QVERIFY(!QFileInfo::exists(game + "/plugin.asi.disabled"));
+        const QVariantMap mod = controller.mods().constFirst().toMap();
+        QCOMPARE(mod.value("state").toString(), QStringLiteral("enabled"));
+        QVERIFY(mod.value("components").toList().constFirst().toMap().value("enabled").toBool());
+    }
+
+    void importedDirectLmlFilesJoinBundleToggleAndDeletion() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("XDG_DATA_HOME", root.path().toUtf8());
+        const QString game = root.filePath("game");
+        const QString package = root.filePath("package");
+        const QString replacePath =
+            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
+        QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(package + "/lml/MyMod/content.ydr", "asset"));
+        QVERIFY(writeFile(package + "/" + replacePath, "landing"));
+        QVERIFY(writeFile(package + "/NA/map.ydr", "map"));
+
+        ModController controller(root.filePath("settings.ini"));
+        controller.setGamePath(game);
+        QSignalSpy inspected(&controller, &ModController::packageInspected);
+        controller.inspectPackageAsync(package);
+        QVERIFY(inspected.wait(5000));
+        QSignalSpy completed(&controller, &ModController::importFinished);
+        controller.importPackage(package, "MIXED", "Bundle");
+        QVERIFY(completed.wait(5000));
+        const auto importResult = completed.takeFirst();
+        QVERIFY2(importResult.at(0).toBool(), qPrintable(importResult.at(1).toString()));
+        const QVariantMap mod = controller.mods().constFirst().toMap();
+        const QString modKey = mod.value("key").toString();
+        QVERIFY(mod.value("bundleLabel").toString().contains(QStringLiteral("1 direct LML file")));
+        bool hasDirect = false;
+        for (const QVariant& item : mod.value("components").toList()) {
+            const QVariantMap component = item.toMap();
+            if (component.value("type").toString() == QStringLiteral("REPLACE") &&
+                component.value("path").toString() == replacePath) {
+                hasDirect = true;
+                QVERIFY(component.value("canToggle").toBool());
+                QCOMPARE(component.value("state").toString(), QStringLiteral("enabled"));
+            }
+        }
+        QVERIFY(hasDirect);
+
+        QVERIFY(controller.setModEnabled(modKey, false));
+        QVERIFY(QFileInfo::exists(game + "/" + replacePath + ".disabled"));
+        QVERIFY(!QFileInfo::exists(game + "/" + replacePath));
+        QFile xml(game + "/lml/mods.xml");
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Enabled").at(0).toElement().text(),
+                 QStringLiteral("false"));
+        QVERIFY(QFileInfo::exists(game + "/NA/map.ydr"));
+
+        QVERIFY(controller.setModEnabled(modKey, true));
+        QVERIFY(QFileInfo::exists(game + "/" + replacePath));
+        QVERIFY(!QFileInfo::exists(game + "/" + replacePath + ".disabled"));
+        QFile restoredXml(game + "/lml/mods.xml");
+        QVERIFY(restoredXml.open(QIODevice::ReadOnly));
+        QDomDocument restoredDocument;
+        QVERIFY(restoredDocument.setContent(&restoredXml));
+        QCOMPARE(restoredDocument.elementsByTagName("Enabled").at(0).toElement().text(),
+                 QStringLiteral("true"));
+
+        QSignalSpy deleted(&controller, &ModController::deleteFinished);
+        QVERIFY(controller.deleteMod(modKey, {}));
+        QVERIFY(deleted.wait(5000));
+        QVERIFY2(deleted.takeFirst().at(0).toBool(),
+                 qPrintable(controller.error()));
+        QVERIFY(!QFileInfo::exists(game + "/" + replacePath));
+        QVERIFY(!QFileInfo::exists(game + "/lml/MyMod"));
+        QVERIFY(!QFileInfo::exists(game + "/NA"));
+    }
+
+    void importedMetadataMigratesDirectLmlMembers() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString game = root.filePath("game");
+        const QString settings = root.filePath("settings.ini");
+        const QString replacePath =
+            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        QVERIFY(writeFile(game + "/RDR2.exe", "game"));
+        QVERIFY(writeFile(game + "/lml/mods.xml",
+                          "<Mods><Mod folder=\"MyMod\"><Enabled>false</Enabled></Mod></Mods>"));
+        QVERIFY(writeFile(game + "/lml/MyMod/install.xml", "<Install/>"));
+        QVERIFY(writeFile(game + "/" + replacePath, "landing"));
+        const QVariantMap imported{
+            {"key", "MIXED:LML:lml/mymod|ROOT:na"},
+            {"name", "Legacy Bundle"},
+            {"stem", "Legacy Bundle"},
+            {"type", "Mixed"},
+            {"enabled", false},
+            {"state", "mixed"},
+            {"components",
+             QVariantList{
+                 QVariantMap{{"key", "LML:lml/mymod"},
+                             {"type", "LML"},
+                             {"path", "lml/MyMod"},
+                             {"enabled", false},
+                             {"state", "disabled"},
+                             {"canToggle", true},
+                             {"toggleHint", QString{}}},
+                 QVariantMap{{"key", "ROOT:na"},
+                             {"type", "ROOT"},
+                             {"path", "NA"},
+                             {"enabled", true},
+                             {"state", "enabled"},
+                             {"canToggle", false},
+                             {"toggleHint", QStringLiteral("Game-root folders have no "
+                                                           "enable or disable switch.")}}}},
+            {"members",
+             QStringList{"lml/MyMod/install.xml", replacePath, "NA/map.ydr"}},
+            {"canToggle", false}};
+        QVERIFY(ModCatalogStore::save(settings, game, "now", {}, {}, {}, {imported}));
+
+        ModController controller(settings);
+        controller.setGamePath(game);
+        QCOMPARE(controller.mods().size(), 1);
+        const QVariantList components = controller.mods().constFirst().toMap()
+                                             .value("components")
+                                             .toList();
+        QCOMPARE(components.size(), 3);
+        bool migrated = false;
+        for (const QVariant& item : components) {
+            const QVariantMap component = item.toMap();
+            if (component.value("type").toString() == QStringLiteral("REPLACE") &&
+                component.value("path").toString() == replacePath) {
+                migrated = true;
+                QVERIFY(component.value("canToggle").toBool());
+                QCOMPARE(component.value("state").toString(), QStringLiteral("enabled"));
+            }
+        }
+        QVERIFY(migrated);
+    }
+
+    void deletionServiceRemovesMixedDirectLmlFile() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString replacePath =
+            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        QVERIFY(writeFile(root.filePath("lml/MyMod/install.xml"), "<Install/>"));
+        QVERIFY(writeFile(root.filePath("lml/mods.xml"),
+                          "<Mods><Mod folder=\"MyMod\"><Enabled>true</Enabled></Mod></Mods>"));
+        QVERIFY(writeFile(root.filePath(replacePath), "landing"));
+        const QVariantList components{
+            QVariantMap{{"key", "LML:lml/mymod"},
+                        {"type", "LML"},
+                        {"path", "lml/MyMod"},
+                        {"enabled", true},
+                        {"state", "enabled"},
+                        {"canToggle", true}},
+            QVariantMap{{"key", "REPLACE:" + replacePath},
+                        {"type", "REPLACE"},
+                        {"path", replacePath},
+                        {"enabled", true},
+                        {"state", "enabled"},
+                        {"canToggle", true}}};
+        const QVariantMap mod{{"key", "MIXED:direct"},
+                              {"components", components}};
+        const auto result = ModDeletionService::remove(
+            root.path(), QStringLiteral("Mixed"), replacePath, {}, mod,
+            QStringLiteral("MIXED:direct"));
+        QVERIFY2(result.success, qPrintable(result.error));
+        QVERIFY(result.targetRemoved);
+        QVERIFY(!QFileInfo::exists(root.filePath(replacePath)));
+        QVERIFY(!QFileInfo::exists(root.filePath("lml/MyMod")));
+        QFile xml(root.filePath("lml/mods.xml"));
+        QVERIFY(xml.open(QIODevice::ReadOnly));
+        QDomDocument document;
+        QVERIFY(document.setContent(&xml));
+        QCOMPARE(document.elementsByTagName("Mod").size(), 0);
+    }
+
     void wrappedPackageAutoUnwrapsSingleFolder() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

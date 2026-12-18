@@ -1,5 +1,7 @@
 #include "ModPackageService.h"
 
+#include "ModComponents.h"
+
 #include "../dependencies/ArchiveExtractor.h"
 #include "../dependencies/FileTransaction.h"
 
@@ -11,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QMap>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -893,7 +896,11 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
     // lml/ folder) as their own components, so inventory and deletion see
     // them. A folder holding only config/logs stays a plain association.
     QStringList rootFolders;
-    if (!asiPaths.isEmpty() || !lmlFolders.isEmpty()) {
+    const bool hasDirectLmlMembers =
+        std::any_of(members.cbegin(), members.cend(), [](const QVariant& member) {
+            return ModComponents::isDirectLmlPath(member.toString());
+        });
+    if (!asiPaths.isEmpty() || !lmlFolders.isEmpty() || hasDirectLmlMembers) {
         QHash<QString, QString> folderNames;
         QSet<QString> foldersWithContent;
         for (const QVariant& item : members) {
@@ -924,6 +931,27 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
                                       {"canToggle", false},
                                       {"toggleHint", QStringLiteral("Game-root folders have no "
                                                                     "enable or disable switch.")}});
+    }
+    // Direct lml/replace and lml/stream files have no LML mod registration,
+    // but imported packages still own the exact files they installed. Track
+    // each file so bundle Enable all / Disable all and deletion include it.
+    QMap<QString, QString> directFiles;
+    for (const QVariant& item : members) {
+        const QString path = QDir::fromNativeSeparators(item.toString());
+        if (!ModComponents::isDirectLmlPath(path))
+            continue;
+        const QString key =
+            ModComponents::directLmlType(path) + QLatin1Char(':') + path.toCaseFolded();
+        if (!directFiles.contains(key))
+            directFiles.insert(key, path);
+    }
+    const int directFileCount = directFiles.size();
+    for (auto it = directFiles.cbegin(); it != directFiles.cend(); ++it) {
+        const QVariantMap component =
+            ModComponents::makeDirectLmlComponent(it.value(), true, true, {});
+        componentKeys.append(component.value("key").toString());
+        componentPaths.append(it.value());
+        components.append(component);
     }
     if (components.isEmpty()) {
         const QString path = target == "LML" ? "lml/" + name : firstPath;
@@ -960,6 +988,10 @@ ModPackageService::ImportResult ModPackageService::install(const ImportRequest& 
         bundleParts.append(QStringLiteral("%1 root folder%2")
                                .arg(rootFolders.size())
                                .arg(rootFolders.size() == 1 ? QString{} : QStringLiteral("s")));
+    if (directFileCount > 0)
+        bundleParts.append(QStringLiteral("%1 direct LML file%2")
+                               .arg(directFileCount)
+                               .arg(directFileCount == 1 ? QString{} : QStringLiteral("s")));
     const QString bundleLabel = bundleParts.join(QStringLiteral(" · "));
     QString ini, log;
     for (const QVariant& item : members) {

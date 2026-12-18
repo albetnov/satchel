@@ -1,5 +1,8 @@
 #include "ModCatalogStore.h"
 
+#include "ModComponents.h"
+
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -96,13 +99,50 @@ bool ModCatalogStore::save(const QString& settingsFilePath, const QString& gameP
 }
 
 void ModCatalogStore::applyImportedMetadata(QVariantList& baseMods, QVariantList& files,
-                                            const QVariantList& importedMods) {
-
-    for (const QVariant& importedValue : std::as_const(importedMods)) {
+                                            QVariantList& importedMods, const QString& gamePath) {
+    for (QVariant& importedValue : importedMods) {
         QVariantMap imported = importedValue.toMap();
         imported.insert("imported", true);
         const QString key = imported.value("key").toString();
-        const QVariantList importedComponents = imported.value("components").toList();
+        QVariantList importedComponents = imported.value("components").toList();
+        QSet<QString> existingComponentPaths;
+        for (const QVariant& componentValue : std::as_const(importedComponents)) {
+            existingComponentPaths.insert(
+                QDir::fromNativeSeparators(componentValue.toMap().value("path").toString()));
+        }
+        // Older imports predate direct lml/replace and lml/stream components.
+        // Derive them from the package members Satchel already recorded.
+        for (const QVariant& member : imported.value("members").toList()) {
+            const QString memberPath = QDir::fromNativeSeparators(member.toString());
+            if (!ModComponents::isDirectLmlPath(memberPath) ||
+                existingComponentPaths.contains(memberPath) ||
+                existingComponentPaths.contains(memberPath + QStringLiteral(".disabled")))
+                continue;
+            QString componentPath = memberPath;
+            bool enabled = true;
+            bool canToggle = true;
+            QString hint;
+            if (!gamePath.isEmpty()) {
+                const QDir root(gamePath);
+                const QFileInfo active(root.filePath(memberPath));
+                const QFileInfo disabled(root.filePath(memberPath + QStringLiteral(".disabled")));
+                if (active.exists() && active.isFile() && !active.isSymLink()) {
+                    enabled = true;
+                } else if (disabled.exists() && disabled.isFile() && !disabled.isSymLink()) {
+                    enabled = false;
+                    componentPath = memberPath + QStringLiteral(".disabled");
+                } else {
+                    canToggle = false;
+                    hint = QStringLiteral(
+                        "This direct LML file is missing. Rescan or reinstall the mod.");
+                }
+            }
+            importedComponents.append(
+                ModComponents::makeDirectLmlComponent(componentPath, enabled, canToggle, hint));
+            existingComponentPaths.insert(componentPath);
+        }
+        imported.insert("components", importedComponents);
+
         if (!importedComponents.isEmpty()) {
             QSet<QString> componentKeys;
             for (const QVariant& component : importedComponents)
@@ -151,6 +191,35 @@ void ModCatalogStore::applyImportedMetadata(QVariantList& baseMods, QVariantList
             baseMods.append(imported);
             if (importedComponents.size() > 1) {
                 refreshMixedAggregate(imported);
+                int asiCount = 0;
+                int lmlCount = 0;
+                int rootCount = 0;
+                int directCount = 0;
+                for (const QVariant& component : imported.value("components").toList()) {
+                    const QString type = component.toMap().value("type").toString();
+                    if (type == QStringLiteral("ASI"))
+                        ++asiCount;
+                    else if (type == QStringLiteral("LML"))
+                        ++lmlCount;
+                    else if (type == QStringLiteral("ROOT"))
+                        ++rootCount;
+                    else if (ModComponents::isDirectLmlType(type))
+                        ++directCount;
+                }
+                QStringList parts;
+                if (asiCount > 0)
+                    parts.append(QStringLiteral("%1 ASI").arg(asiCount));
+                if (lmlCount > 0)
+                    parts.append(QStringLiteral("%1 LML").arg(lmlCount));
+                if (rootCount > 0)
+                    parts.append(QStringLiteral("%1 root folder%2")
+                                     .arg(rootCount)
+                                     .arg(rootCount == 1 ? QString{} : QStringLiteral("s")));
+                if (directCount > 0)
+                    parts.append(QStringLiteral("%1 direct LML file%2")
+                                     .arg(directCount)
+                                     .arg(directCount == 1 ? QString{} : QStringLiteral("s")));
+                imported.insert("bundleLabel", parts.join(QStringLiteral(" · ")));
                 baseMods.last() = imported;
             }
         } else {
@@ -165,6 +234,7 @@ void ModCatalogStore::applyImportedMetadata(QVariantList& baseMods, QVariantList
             if (!replaced)
                 baseMods.append(imported);
         }
+        importedValue = baseMods.last().toMap();
         for (const QVariant& member : imported.value("members").toList()) {
             const QString path = member.toString();
             const QString kind = QFileInfo(path).suffix().toCaseFolded();
