@@ -19,6 +19,8 @@ Item {
     readonly property var availableUpdates: (controller.updateResults || []).filter(result => !!result.availableVersion)
     readonly property var updateErrors: (controller.updateResults || []).filter(result => !!result.error)
     readonly property double libraryTotalBytes: (controller.downloadLibrary || []).reduce((sum, entry) => sum + (entry.exists ? Number(entry.sizeBytes || 0) : 0), 0)
+    readonly property var installedArchives: (controller.downloadLibrary || []).filter(entry => entry.state === "downloaded" && entry.exists && entry.installed && entry.purpose !== "dependency")
+    readonly property double installedArchivesBytes: installedArchives.reduce((sum, entry) => sum + Number(entry.sizeBytes || 0), 0)
 
     function formatBytes(value) {
         const bytes = Number(value || 0);
@@ -325,6 +327,51 @@ Item {
                         color: page.theme.muted
                         font.pixelSize: 11
                     }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    ActionButton {
+                        visible: page.installedArchives.length > 0
+                        text: "Clean up installed archives"
+                        quiet: true
+                        implicitHeight: 30
+                        onClicked: cleanupDialog.open()
+                        Accessible.name: "Delete " + page.installedArchives.length + " installed downloaded archives totalling " + page.formatBytes(page.installedArchivesBytes)
+                    }
+                }
+                RowLayout {
+                    visible: (page.controller.downloadLibrary || []).length > 0
+                    spacing: 6
+
+                    Label {
+                        text: "After installing a library archive:"
+                        color: page.theme.muted
+                        font.pixelSize: 11
+                    }
+                    ActionButton {
+                        text: "Confirm each time"
+                        primary: page.controller.archiveCleanupMode === "confirm"
+                        quiet: page.controller.archiveCleanupMode !== "confirm"
+                        implicitHeight: 30
+                        onClicked: page.controller.setArchiveCleanupMode("confirm")
+                        Accessible.name: "Ask before deleting each downloaded archive after install"
+                    }
+                    ActionButton {
+                        text: "Always delete"
+                        primary: page.controller.archiveCleanupMode === "always"
+                        quiet: page.controller.archiveCleanupMode !== "always"
+                        implicitHeight: 30
+                        onClicked: page.controller.setArchiveCleanupMode("always")
+                        Accessible.name: "Always delete the downloaded archive after install"
+                    }
+                    ActionButton {
+                        text: "Keep archives"
+                        primary: page.controller.archiveCleanupMode === "never"
+                        quiet: page.controller.archiveCleanupMode !== "never"
+                        implicitHeight: 30
+                        onClicked: page.controller.setArchiveCleanupMode("never")
+                        Accessible.name: "Keep downloaded archives after install"
+                    }
                 }
                 Label {
                     visible: (page.controller.downloadLibrary || []).length === 0
@@ -368,7 +415,7 @@ Item {
                                 }
                                 Label {
                                     visible: libraryRow.modelData.state === "downloaded" && libraryRow.modelData.exists
-                                    text: libraryRow.modelData.purpose === "dependency" ? "Dependency archive" : (libraryRow.modelData.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive")
+                                    text: (libraryRow.modelData.purpose === "dependency" ? "Dependency archive" : (libraryRow.modelData.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive")) + (libraryRow.modelData.installed ? " · Installed" : "")
                                     color: page.theme.muted
                                     font.pixelSize: 11
                                 }
@@ -537,6 +584,42 @@ Item {
                         color: page.theme.gold
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: cleanupDialog
+        objectName: "cleanupInstalledArchivesDialog"
+        anchors.centerIn: parent
+        modal: true
+        title: "Clean up installed archives?"
+        standardButtons: Dialog.NoButton
+        implicitWidth: 460
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: page.installedArchives.length + (page.installedArchives.length === 1 ? " installed archive" : " installed archives") + " totalling " + page.formatBytes(page.installedArchivesBytes) + " will be deleted from this device. The installed mods are not affected, and archives can be re-downloaded from Nexus."
+                color: page.theme.text
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                ActionButton {
+                    text: "Cancel"
+                    quiet: true
+                    onClicked: cleanupDialog.close()
+                }
+                ActionButton {
+                    text: "Delete archives"
+                    primary: true
+                    onClicked: {
+                        const result = page.controller.cleanupInstalledArchives();
+                        cleanupDialog.close();
+                        page.message(result.count + (result.count === 1 ? " installed archive" : " installed archives") + " deleted · freed " + page.formatBytes(result.bytes));
                     }
                 }
             }

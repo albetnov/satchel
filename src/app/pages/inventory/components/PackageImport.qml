@@ -21,9 +21,45 @@ Item {
     property var packagePreview: ({})
     readonly property bool hasFomod: !!(packagePreview.fomod && packagePreview.fomod.steps)
     property var packageSourceMetadata: ({})
+    property var pendingCleanup: ({})
+    property bool cleanupDontAskAgain: false
     property string packageDialogMode: ""
     property bool showIncludedFiles: true
     property bool showExcludedFiles: true
+
+    function formatArchiveSize(bytes) {
+        const value = Number(bytes || 0);
+        if (!Number.isFinite(value) || value < 0)
+            return "0 B";
+        const units = ["KiB", "MiB", "GiB", "TiB"];
+        let size = bytes / 1024;
+        let unit = units[0];
+        for (let index = 1; index < units.length && size >= 1024; ++index) {
+            size /= 1024;
+            unit = units[index];
+        }
+        return size.toFixed(1) + " " + unit;
+    }
+
+    function offerArchiveCleanup(metadata) {
+        const libraryId = metadata.libraryId || "";
+        if (!libraryId || metadata.purpose === "dependency")
+            return;
+        nexusModsController.markLibraryArchiveInstalled(libraryId);
+        const mode = nexusModsController.archiveCleanupMode;
+        if (mode === "always") {
+            if (nexusModsController.deleteLibraryDownload(libraryId))
+                flow.host.flash("Downloaded archive deleted after install.");
+        } else if (mode === "confirm") {
+            flow.pendingCleanup = ({
+                    "libraryId": libraryId,
+                    "fileName": metadata.fileName || metadata.name || "The downloaded archive",
+                    "sizeBytes": Number(metadata.sizeBytes || 0)
+                });
+            flow.cleanupDontAskAgain = false;
+            cleanupDialog.open();
+        }
+    }
 
     function showPackageError(title, message) {
         flow.packageErrorTitle = title;
@@ -806,12 +842,63 @@ Item {
                 flow.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
                 return;
             }
+            const sourceMetadata = flow.packageSourceMetadata;
             flow.packageError = "";
             flow.packageErrorTitle = "";
             flow.packageBackupPath = "";
             flow.packageSourceMetadata = ({});
             flow.packageDialogMode = "";
             flow.host.flash(message + (backupPath ? " Backup location: " + backupPath : ""));
+            flow.offerArchiveCleanup(sourceMetadata);
+        }
+    }
+
+    Dialog {
+        id: cleanupDialog
+        objectName: "archiveCleanupDialog"
+        anchors.centerIn: parent
+        modal: true
+        title: "Delete the downloaded archive?"
+        standardButtons: Dialog.NoButton
+        implicitWidth: 460
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: (flow.pendingCleanup.fileName || "The downloaded archive") + " was installed. Delete the downloaded archive" + (flow.pendingCleanup.sizeBytes ? " (" + flow.formatArchiveSize(flow.pendingCleanup.sizeBytes) + ")" : "") + " to free space on this device? You can re-download it from Nexus any time."
+                color: flow.theme.text
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            CheckBox {
+                text: "Don't show this again"
+                checked: flow.cleanupDontAskAgain
+                onToggled: flow.cleanupDontAskAgain = checked
+                Accessible.name: "Don't show this again; remember my choice for future installs"
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                ActionButton {
+                    text: "Keep archive"
+                    quiet: true
+                    onClicked: {
+                        if (flow.cleanupDontAskAgain)
+                            nexusModsController.setArchiveCleanupMode("never");
+                        cleanupDialog.close();
+                    }
+                }
+                ActionButton {
+                    text: "Delete archive"
+                    primary: true
+                    onClicked: {
+                        if (flow.cleanupDontAskAgain)
+                            nexusModsController.setArchiveCleanupMode("always");
+                        const deleted = nexusModsController.deleteLibraryDownload(flow.pendingCleanup.libraryId || "");
+                        cleanupDialog.close();
+                        if (deleted)
+                            flow.host.flash("Downloaded archive deleted.");
+                    }
+                }
+            }
         }
     }
 
