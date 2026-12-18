@@ -7,36 +7,114 @@ import QtQuick.Dialogs
 
 Item {
     id: page
+    objectName: "saveManagerPage"
     required property string gamePath
     required property bool compact
     property string selectedSlot: "SRDR30000"
     property string pendingSource: ""
+    property int pendingCandidateIndex: 0
+    readonly property var slotModel: ["SRDR30000", "SRDR30001", "SRDR30002", "SRDR30003", "SRDR30004", "SRDR30005", "SRDR30015"]
+    readonly property var pendingCandidates: saveManagerController.pendingCandidates || []
     Theme {
         id: theme
     }
 
+    function stagePendingSave(path, metadata) {
+        page.pendingCandidateIndex = 0;
+        saveManagerController.stageImport(path, metadata || ({}));
+    }
+
     function requestInstall(path) {
-        pendingSource = path;
-        if (!saveManagerController.backupPromptEnabled()) {
-            finishInstall();
+        page.stagePendingSave(path, ({}));
+    }
+
+    function selectedCandidate() {
+        if (page.pendingCandidates.length === 0)
+            return null;
+        return page.pendingCandidates[Math.min(page.pendingCandidateIndex, page.pendingCandidates.length - 1)];
+    }
+
+    function isImportablePath(path) {
+        const name = String(path || "").split("/").pop();
+        return name.startsWith("SRDR3") || /\.(zip|7z|rar)$/i.test(name);
+    }
+
+    function isSlotName(name) {
+        return page.slotModel.indexOf(name) >= 0;
+    }
+
+    function slotOccupied(slot) {
+        const saves = saveManagerController.saves || [];
+        return saves.some(entry => entry.name === slot && !entry.backup);
+    }
+
+    function setSelectedSlot(slot) {
+        page.selectedSlot = slot;
+        const index = page.slotModel.indexOf(slot);
+        if (index >= 0)
+            slotBox.currentIndex = index;
+    }
+
+    function chooseDefaultSlot() {
+        for (const slot of page.slotModel) {
+            if (!page.slotOccupied(slot)) {
+                page.setSelectedSlot(slot);
+                return;
+            }
+        }
+        page.setSelectedSlot(page.slotModel[0]);
+    }
+
+    function requestPendingInstall() {
+        if (!page.selectedCandidate()) {
+            resultLabel.text = "Choose a save file to install.";
             return;
         }
-        backupDialog.open();
+        if (page.slotOccupied(page.selectedSlot)) {
+            replaceDialog.open();
+            return;
+        }
+        page.finishInstall();
     }
+
     function finishInstall() {
-        backupDialog.close();
-        if (!saveManagerController.installSave(pendingSource, selectedSlot))
+        replaceDialog.close();
+        const candidate = page.selectedCandidate();
+        if (!candidate)
+            return;
+        const destinationSlot = page.selectedSlot;
+        const replaced = page.slotOccupied(destinationSlot);
+        if (!saveManagerController.installSave(candidate.path, destinationSlot)) {
             resultLabel.text = saveManagerController.error;
-        else
-            resultLabel.text = "Save installed in " + selectedSlot + ". A dated backup is stored in this profile.";
+            return;
+        }
+        const metadata = saveManagerController.pendingMetadata || ({});
+        if (metadata.libraryId)
+            nexusModsController.markLibraryArchiveInstalled(String(metadata.libraryId));
+        saveManagerController.clearPendingImport();
+        resultLabel.text = replaced ? "Save installed in " + destinationSlot + ". The previous save was copied to Satchel Backups." : "Save installed in " + destinationSlot + ". The slot was empty.";
     }
+
     Component.onCompleted: saveManagerController.scan(gamePath)
     onGamePathChanged: saveManagerController.scan(gamePath)
+    Connections {
+        target: saveManagerController
+        function onSavesChanged() {
+            page.chooseDefaultSlot();
+        }
+        function onPendingImportChanged() {
+            if (saveManagerController.pendingImportActive)
+                page.chooseDefaultSlot();
+            else
+                page.setSelectedSlot(page.selectedSlot);
+            page.pendingCandidateIndex = 0;
+        }
+    }
 
     FileDialog {
         id: savePicker
-        title: "Choose an RDR 2 save file"
-        nameFilters: ["RDR 2 save files (SRDR3*)", "All files (*)"]
+        title: "Choose an RDR 2 save file or archive"
+        nameFilters: ["RDR 2 saves or archives (SRDR3* *.zip *.7z *.rar)", "RDR 2 save files (SRDR3*)", "Archives (*.zip *.7z *.rar)", "All files (*)"]
         onAccepted: page.requestInstall(gameSetup.localFilePath(selectedFile))
     }
     FolderDialog {
@@ -51,33 +129,35 @@ Item {
         }
     }
     Dialog {
-        id: backupDialog
+        id: replaceDialog
         title: "Replace " + page.selectedSlot + "?"
         modal: true
-        standardButtons: Dialog.Cancel
+        standardButtons: Dialog.NoButton
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(440, page.width - 32)
+        width: Math.min(460, page.width - 32)
         contentItem: ColumnLayout {
             spacing: 12
             Label {
-                text: "Satchel will copy the current save into a dated “Satchel Backups” folder before installing the selected file."
+                text: "An existing save is already in " + page.selectedSlot + ". Satchel will copy it into a dated “Satchel Backups” folder before installing " + (page.selectedCandidate() ? page.selectedCandidate().name : "the staged save") + "."
                 wrapMode: Text.WordWrap
                 color: theme.text
                 Layout.fillWidth: true
             }
-            CheckBox {
-                id: noMorePrompt
-                text: "Don’t ask again"
-                checked: false
-            }
-            ActionButton {
-                text: "Back up and install"
-                Layout.alignment: Qt.AlignRight
-                onClicked: {
-                    if (noMorePrompt.checked)
-                        saveManagerController.setBackupPromptEnabled(false);
-                    page.finishInstall();
+            RowLayout {
+                Layout.fillWidth: true
+                Item {
+                    Layout.fillWidth: true
+                }
+                ActionButton {
+                    text: "Cancel"
+                    quiet: true
+                    onClicked: replaceDialog.close()
+                }
+                ActionButton {
+                    text: "Back up and replace"
+                    primary: true
+                    onClicked: page.finishInstall()
                 }
             }
         }
@@ -138,27 +218,147 @@ Item {
         }
         Label {
             id: resultLabel
-            text: saveManagerController.error || (saveManagerController.saves.length === 0 ? "No local saves found. Choose a profile folder in Rockstar’s Documents location or install a downloaded save." : "Select a destination slot, then install a save file.")
+            text: saveManagerController.error || (saveManagerController.saves.length === 0 ? "No local saves found. Choose a profile folder in Rockstar’s Documents location or import a save file." : "Select a save file or archive to stage it, then choose a destination slot.")
             color: saveManagerController.error ? theme.gold : theme.muted
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
-        RowLayout {
+        Rectangle {
+            visible: saveManagerController.pendingImportActive
             Layout.fillWidth: true
-            Label {
-                text: "Install into"
-                color: theme.muted
-            }
-            ComboBox {
-                id: slotBox
-                model: ["SRDR30000", "SRDR30001", "SRDR30002", "SRDR30003", "SRDR30004", "SRDR30005", "SRDR30015"]
-                currentIndex: 0
-                onCurrentTextChanged: page.selectedSlot = currentText
-            }
-            Label {
-                text: "Existing saves are backed up before replacement."
-                color: theme.muted
-                Layout.fillWidth: true
+            color: theme.panel
+            border.color: theme.line
+            border.width: 1
+            radius: 3
+            implicitHeight: pendingContent.implicitHeight + 32
+            ColumnLayout {
+                id: pendingContent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 16
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label {
+                        text: "Pending save import"
+                        color: theme.text
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        Layout.fillWidth: true
+                    }
+                    Tag {
+                        visible: saveManagerController.pendingSourceOrigin.length > 0
+                        text: saveManagerController.pendingSourceOrigin
+                    }
+                    ActionButton {
+                        text: "Close"
+                        quiet: true
+                        implicitHeight: 30
+                        onClicked: saveManagerController.clearPendingImport()
+                        Accessible.name: "Close pending save import"
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: saveManagerController.pendingSourceName || "Save file"
+                    color: theme.text
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Staged only — nothing has been written to your profile yet."
+                    color: theme.muted
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    visible: saveManagerController.pendingError.length > 0
+                    Layout.fillWidth: true
+                    text: saveManagerController.pendingError || ""
+                    color: theme.gold
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+                ColumnLayout {
+                    visible: page.pendingCandidates.length > 0
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label {
+                        visible: page.pendingCandidates.length > 1
+                        text: "Choose which save file to install"
+                        color: theme.muted
+                        font.pixelSize: 12
+                    }
+                    Label {
+                        visible: page.pendingCandidates.length === 1
+                        Layout.fillWidth: true
+                        text: "Detected save: " + (page.pendingCandidates.length > 0 ? page.pendingCandidates[0].name : "")
+                        color: theme.text
+                        font.family: theme.mono
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    ComboBox {
+                        visible: page.pendingCandidates.length > 1
+                        Layout.fillWidth: true
+                        model: page.pendingCandidates
+                        textRole: "name"
+                        currentIndex: page.pendingCandidateIndex
+                        onActivated: index => page.pendingCandidateIndex = index
+                        Accessible.name: "Save file to install"
+                    }
+                }
+                ColumnLayout {
+                    visible: page.pendingCandidates.length > 0
+                    Layout.fillWidth: true
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label {
+                            text: "Destination"
+                            color: theme.muted
+                        }
+                        ComboBox {
+                            id: slotBox
+                            model: page.slotModel
+                            currentIndex: Math.max(0, page.slotModel.indexOf(page.selectedSlot))
+                            onCurrentTextChanged: page.selectedSlot = currentText
+                            Accessible.name: "Destination save slot"
+                        }
+                        Tag {
+                            text: page.slotOccupied(page.selectedSlot) ? "Replaces existing save" : "Empty slot"
+                            ink: page.slotOccupied(page.selectedSlot) ? theme.gold : theme.muted
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.slotOccupied(page.selectedSlot) ? "An existing save will be backed up before replacement." : "This slot is empty. No existing save will be replaced."
+                        color: page.slotOccupied(page.selectedSlot) ? theme.gold : theme.muted
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                RowLayout {
+                    visible: page.pendingCandidates.length > 0
+                    Layout.fillWidth: true
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    ActionButton {
+                        text: page.slotOccupied(page.selectedSlot) ? "Replace save…" : "Install save…"
+                        primary: true
+                        onClicked: page.requestPendingInstall()
+                        Accessible.name: (page.slotOccupied(page.selectedSlot) ? "Replace save in " : "Install staged save into ") + page.selectedSlot
+                    }
+                }
             }
         }
         Rectangle {
@@ -218,14 +418,20 @@ Item {
                         color: theme.muted
                         Layout.preferredWidth: 80
                     }
+                    Tag {
+                        visible: saveManagerController.pendingImportActive && page.pendingCandidates.length > 0 && page.selectedSlot === modelData.name
+                        text: "Replacement target"
+                        ink: theme.gold
+                    }
                     ActionButton {
-                        text: "Use slot"
+                        visible: saveManagerController.pendingImportActive && page.pendingCandidates.length > 0 && page.isSlotName(modelData.name)
+                        text: "Replace with import"
                         quiet: true
                         onClicked: {
-                            page.selectedSlot = modelData.name;
-                            slotBox.currentIndex = -1;
-                            resultLabel.text = "Install destination: " + page.selectedSlot;
+                            page.setSelectedSlot(modelData.name);
+                            resultLabel.text = "Destination: replacing " + modelData.name;
                         }
+                        Accessible.name: "Replace " + modelData.name + " with the staged save"
                     }
                 }
                 Rectangle {
@@ -253,12 +459,12 @@ Item {
         z: 2
         onDropped: drop => {
             if (!drop.hasUrls || drop.urls.length !== 1) {
-                resultLabel.text = "Drop one RDR 2 save file at a time.";
+                resultLabel.text = "Drop one RDR 2 save file or save archive at a time.";
                 return;
             }
             const source = gameSetup.localFilePath(drop.urls[0]);
-            if (!source.split("/").pop().startsWith("SRDR3")) {
-                resultLabel.text = "That file doesn’t look like an RDR 2 Story Mode save. Choose an SRDR3… file.";
+            if (!page.isImportablePath(source)) {
+                resultLabel.text = "That file doesn’t look like an RDR 2 save or a supported ZIP, 7z, or RAR archive.";
                 return;
             }
             drop.acceptProposedAction();
@@ -274,7 +480,7 @@ Item {
             radius: 3
             Label {
                 anchors.centerIn: parent
-                text: "Drop an SRDR3 save file to install"
+                text: "Drop an SRDR3 save or save archive to stage"
                 color: theme.text
                 font.pixelSize: 16
             }

@@ -12,9 +12,12 @@ Item {
     required property var theme
     property int tabIndex: 0
     property int stateFilter: 0
+    property bool installSavePending: false
+    property string highlightedEntryId: ""
 
     signal message(string text)
     signal packageReady(string stagedPath, var sourceMetadata)
+    signal saveInstallRequested(string stagedPath, var sourceMetadata)
 
     readonly property var availableUpdates: (controller.updateResults || []).filter(result => !!result.availableVersion)
     readonly property var updateErrors: (controller.updateResults || []).filter(result => !!result.error)
@@ -23,7 +26,7 @@ Item {
     // (flag), or when an installed mod carries its Nexus identity: the
     // libraryId stored at install time, or the same mod + file version.
     function archiveInstalled(entry) {
-        if (!entry || entry.purpose === "dependency")
+        if (!entry || entry.purpose === "dependency" || entry.purpose === "save")
             return false;
         if (entry.installed)
             return true;
@@ -38,6 +41,38 @@ Item {
 
     readonly property var installedArchives: (controller.downloadLibrary || []).filter(entry => entry.state === "downloaded" && entry.exists && archiveInstalled(entry))
     readonly property double installedArchivesBytes: installedArchives.reduce((sum, entry) => sum + Number(entry.sizeBytes || 0), 0)
+    readonly property var libraryModArchives: (controller.downloadLibrary || []).filter(entry => entry.purpose !== "dependency" && entry.purpose !== "save")
+
+    function libraryStateLabel(entry) {
+        if (entry.purpose === "save")
+            return "Save file" + (entry.installed ? " · Installed" : "");
+        if (entry.purpose === "dependency")
+            return "Dependency archive";
+        return (entry.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive") + (page.archiveInstalled(entry) ? " · Installed" : "");
+    }
+
+    function requestLibrarySave(entryId) {
+        page.installSavePending = true;
+        page.controller.reviewLibraryDownload(entryId);
+    }
+
+    function highlightEntry(entryId) {
+        page.tabIndex = 0;
+        page.stateFilter = 0;
+        page.highlightedEntryId = entryId || "";
+        highlightTimer.restart();
+        if (!entryId)
+            return;
+        Qt.callLater(function () {
+            const library = page.controller.downloadLibrary || [];
+            const index = library.findIndex(entry => String(entry.id) === String(entryId));
+            const item = index >= 0 ? libraryRepeater.itemAt(index) : null;
+            if (!item)
+                return;
+            const position = item.mapToItem(scroll.contentItem, 0, 0);
+            scroll.contentItem.contentY = Math.max(0, position.y - 80);
+        });
+    }
 
     function formatBytes(value) {
         const bytes = Number(value || 0);
@@ -70,11 +105,29 @@ Item {
         return "Downloading";
     }
 
+    Timer {
+        id: highlightTimer
+        interval: 4000
+        onTriggered: page.highlightedEntryId = ""
+    }
+
     Connections {
         target: page.controller
         function onPackageReady(stagedPath, sourceMetadata) {
             if (page.visible)
                 page.packageReady(stagedPath, sourceMetadata);
+        }
+        function onSaveReady(stagedPath, sourceMetadata) {
+            if (!page.visible) {
+                page.installSavePending = false;
+                return;
+            }
+            if (page.installSavePending) {
+                page.installSavePending = false;
+                page.saveInstallRequested(stagedPath, sourceMetadata);
+                return;
+            }
+            page.message((sourceMetadata.fileName || "Save file") + " ready · choose Install save.");
         }
     }
 
@@ -272,6 +325,12 @@ Item {
                                     color: page.theme.muted
                                     font.pixelSize: 11
                                 }
+                                Label {
+                                    visible: queueRow.modelData.purpose === "save"
+                                    text: "Save file · downloads for Save Manager"
+                                    color: page.theme.gold
+                                    font.pixelSize: 11
+                                }
                             }
                             Label {
                                 text: page.queueStateWord(queueRow.modelData.state, queueRow.index)
@@ -356,7 +415,7 @@ Item {
                     }
                 }
                 ColumnLayout {
-                    visible: (page.controller.downloadLibrary || []).length > 0
+                    visible: page.libraryModArchives.length > 0
                     Layout.fillWidth: true
                     spacing: 6
 
@@ -404,88 +463,118 @@ Item {
                     Layout.fillWidth: true
                 }
                 Repeater {
+                    id: libraryRepeater
                     model: page.controller.downloadLibrary || []
-                    delegate: ColumnLayout {
+                    delegate: Item {
                         id: libraryRow
                         required property var modelData
                         required property int index
                         property bool confirmingDelete: false
+                        readonly property bool highlighted: page.highlightedEntryId.length > 0 && page.highlightedEntryId === String(modelData.id)
                         Layout.fillWidth: true
-                        spacing: 4
+                        implicitHeight: libraryRowContent.implicitHeight + 12
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.leftMargin: -10
+                            anchors.rightMargin: -10
+                            radius: 3
+                            color: libraryRow.highlighted ? page.theme.selected : "transparent"
+                            border.width: libraryRow.highlighted ? 1 : 0
+                            border.color: page.theme.gold
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 180
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            id: libraryRowContent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.topMargin: 6
+                            spacing: 4
 
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 1
+                                spacing: 10
 
-                                Label {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: libraryRow.modelData.fileName || libraryRow.modelData.name || libraryRow.modelData.path || "Nexus package"
-                                    color: page.theme.text
-                                    font.pixelSize: 13
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.WordWrap
+                                    spacing: 1
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: libraryRow.modelData.fileName || libraryRow.modelData.name || libraryRow.modelData.path || "Nexus package"
+                                        color: page.theme.text
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        text: [libraryRow.modelData.version ? "Version " + libraryRow.modelData.version : "", libraryRow.modelData.fileGroupName || "", libraryRow.modelData.exists ? page.formatBytes(libraryRow.modelData.sizeBytes) : "", page.formatDateTime(libraryRow.modelData.downloadedAt)].filter(Boolean).join(" · ")
+                                        color: page.theme.muted
+                                        font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        visible: libraryRow.modelData.state === "downloaded" && libraryRow.modelData.exists
+                                        text: page.libraryStateLabel(libraryRow.modelData)
+                                        color: page.theme.muted
+                                        font.pixelSize: 11
+                                    }
+                                    Label {
+                                        visible: libraryRow.modelData.state === "downloaded" && !libraryRow.modelData.exists
+                                        text: "Archive file is missing from this device"
+                                        color: page.theme.gold
+                                        font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        visible: libraryRow.modelData.state === "failed"
+                                        Layout.fillWidth: true
+                                        text: libraryRow.modelData.error || "Download failed"
+                                        color: page.theme.redHover
+                                        font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                    }
                                 }
-                                Label {
-                                    text: [libraryRow.modelData.version ? "Version " + libraryRow.modelData.version : "", libraryRow.modelData.fileGroupName || "", libraryRow.modelData.exists ? page.formatBytes(libraryRow.modelData.sizeBytes) : "", page.formatDateTime(libraryRow.modelData.downloadedAt)].filter(Boolean).join(" · ")
-                                    color: page.theme.muted
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
+                                ActionButton {
+                                    visible: libraryRow.modelData.exists && libraryRow.modelData.purpose !== "dependency"
+                                    text: libraryRow.modelData.purpose === "save" ? "Install save" : libraryRow.modelData.isUpdate ? "Review update" : (page.archiveInstalled(libraryRow.modelData) ? "Review & reinstall" : "Review & install")
+                                    primary: true
+                                    implicitHeight: 30
+                                    onClicked: {
+                                        if (libraryRow.modelData.purpose === "save")
+                                            page.requestLibrarySave(libraryRow.modelData.id);
+                                        else
+                                            page.controller.reviewLibraryDownload(libraryRow.modelData.id);
+                                    }
+                                    Accessible.name: libraryRow.modelData.purpose === "save" ? "Install save " + (libraryRow.modelData.fileName || "downloaded archive") : (page.archiveInstalled(libraryRow.modelData) ? "Review and reinstall " : "Review and install ") + (libraryRow.modelData.fileName || "downloaded archive")
                                 }
-                                Label {
-                                    visible: libraryRow.modelData.state === "downloaded" && libraryRow.modelData.exists
-                                    text: (libraryRow.modelData.purpose === "dependency" ? "Dependency archive" : (libraryRow.modelData.isUpdate ? "Downloaded archive · Nexus update" : "Downloaded archive")) + (page.archiveInstalled(libraryRow.modelData) ? " · Installed" : "")
-                                    color: page.theme.muted
-                                    font.pixelSize: 11
-                                }
-                                Label {
-                                    visible: libraryRow.modelData.state === "downloaded" && !libraryRow.modelData.exists
-                                    text: "Archive file is missing from this device"
-                                    color: page.theme.gold
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
-                                }
-                                Label {
+                                ActionButton {
                                     visible: libraryRow.modelData.state === "failed"
-                                    Layout.fillWidth: true
-                                    text: libraryRow.modelData.error || "Download failed"
-                                    color: page.theme.redHover
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
+                                    text: "Retry"
+                                    primary: true
+                                    implicitHeight: 30
+                                    onClicked: page.controller.retryLibraryDownload(libraryRow.modelData.id)
+                                    Accessible.name: "Retry download of " + (libraryRow.modelData.fileName || libraryRow.modelData.name || "Nexus package")
                                 }
-                            }
-                            ActionButton {
-                                visible: libraryRow.modelData.exists && libraryRow.modelData.purpose !== "dependency"
-                                text: libraryRow.modelData.isUpdate ? "Review update" : (page.archiveInstalled(libraryRow.modelData) ? "Review & reinstall" : "Review & install")
-                                primary: true
-                                implicitHeight: 30
-                                onClicked: page.controller.reviewLibraryDownload(libraryRow.modelData.id)
-                                Accessible.name: (page.archiveInstalled(libraryRow.modelData) ? "Review and reinstall " : "Review and install ") + (libraryRow.modelData.fileName || "downloaded archive")
-                            }
-                            ActionButton {
-                                visible: libraryRow.modelData.state === "failed"
-                                text: "Retry"
-                                primary: true
-                                implicitHeight: 30
-                                onClicked: page.controller.retryLibraryDownload(libraryRow.modelData.id)
-                                Accessible.name: "Retry download of " + (libraryRow.modelData.fileName || libraryRow.modelData.name || "Nexus package")
-                            }
-                            ActionButton {
-                                text: libraryRow.confirmingDelete ? "Confirm delete" : (page.archiveInstalled(libraryRow.modelData) ? "Delete archive" : "Delete")
-                                quiet: !page.archiveInstalled(libraryRow.modelData)
-                                implicitHeight: 30
-                                onClicked: {
-                                    if (libraryRow.confirmingDelete)
-                                        page.controller.deleteLibraryDownload(libraryRow.modelData.id);
-                                    else
-                                        libraryRow.confirmingDelete = true;
+                                ActionButton {
+                                    text: libraryRow.confirmingDelete ? "Confirm delete" : (page.archiveInstalled(libraryRow.modelData) ? "Delete archive" : "Delete")
+                                    quiet: !page.archiveInstalled(libraryRow.modelData)
+                                    implicitHeight: 30
+                                    onClicked: {
+                                        if (libraryRow.confirmingDelete)
+                                            page.controller.deleteLibraryDownload(libraryRow.modelData.id);
+                                        else
+                                            libraryRow.confirmingDelete = true;
+                                    }
+                                    Accessible.name: (libraryRow.confirmingDelete ? "Confirm deleting " : "Delete ") + (libraryRow.modelData.fileName || "downloaded archive")
                                 }
-                                Accessible.name: (libraryRow.confirmingDelete ? "Confirm deleting " : "Delete ") + (libraryRow.modelData.fileName || "downloaded archive")
                             }
                         }
                     }

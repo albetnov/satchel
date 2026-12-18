@@ -35,6 +35,9 @@ ApplicationWindow {
     property bool gameFolderSelected: false
     property string notice: ""
     property int pendingSelection: -1
+    property string noticeDialogTitle: "Notice"
+    property string noticeDialogMessage: ""
+    property string noticeDialogEntryId: ""
     // Distinctly named aliases for passing context controllers into
     // same-named required properties of child components. A same-name
     // binding such as `gameLaunchController: gameLaunchController`
@@ -68,6 +71,19 @@ ApplicationWindow {
     function flash(message) {
         notice = message;
         noticeTimer.restart();
+    }
+    function showNoticeDialog(titleText, message, entryId) {
+        noticeDialogTitle = titleText;
+        noticeDialogMessage = message;
+        noticeDialogEntryId = entryId || "";
+        noticeDialog.open();
+    }
+    function reviewDuplicateDownload() {
+        const entryId = root.noticeDialogEntryId;
+        noticeDialog.close();
+        root.navigateToPage(7);
+        if (root.page === 7)
+            downloadsPage.highlightEntry(entryId);
     }
     function activateGamePath(path) {
         gamePath = path.trim();
@@ -186,12 +202,57 @@ ApplicationWindow {
         function onNxmLinkHandled(message) {
             root.flash(message);
         }
+        function onDownloadNotice(message, entryId) {
+            root.showNoticeDialog(entryId ? "Already downloaded" : "Download already in progress", message, entryId);
+        }
+        function onSaveReady(stagedPath, metadata) {
+            if (root.page === 6) {
+                saveManagerPage.stagePendingSave(stagedPath, metadata);
+            } else if (root.page !== 7) {
+                root.flash((metadata.fileName || "Save file") + " downloaded · use Install save in Downloads.");
+            }
+        }
     }
     Component.onCompleted: conflictController.gamePath = gamePath
     Timer {
         id: noticeTimer
         interval: 4500
         onTriggered: root.notice = ""
+    }
+    Dialog {
+        id: noticeDialog
+        objectName: "downloadNoticeDialog"
+        title: root.noticeDialogTitle
+        modal: true
+        standardButtons: Dialog.NoButton
+        anchors.centerIn: parent
+        width: Math.min(460, root.width - 32)
+        contentItem: ColumnLayout {
+            spacing: 14
+            Label {
+                Layout.fillWidth: true
+                text: root.noticeDialogMessage
+                color: t.text
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item {
+                    Layout.fillWidth: true
+                }
+                ActionButton {
+                    text: "Close"
+                    quiet: true
+                    onClicked: noticeDialog.close()
+                }
+                ActionButton {
+                    text: "Review downloads"
+                    primary: true
+                    onClicked: root.reviewDuplicateDownload()
+                }
+            }
+        }
     }
     UnsavedChangesDialog {
         id: discardDialog
@@ -439,8 +500,14 @@ ApplicationWindow {
                     root.page = 0;
                     Qt.callLater(() => inventoryPage.reviewNexusArchive(stagedPath, sourceMetadata));
                 }
+                onSaveInstallRequested: (stagedPath, sourceMetadata) => {
+                    root.navigateToPage(6);
+                    if (root.page === 6)
+                        Qt.callLater(() => saveManagerPage.stagePendingSave(stagedPath, sourceMetadata));
+                }
             }
             SaveManagerPage {
+                id: saveManagerPage
                 visible: root.page === 6
                 Layout.fillWidth: true
                 Layout.fillHeight: true
