@@ -308,6 +308,37 @@ class NexusDownloadManagerTests final : public QObject {
                  QStringLiteral("entry-2"));
     }
 
+    void readerRejectsInvalidIdWithoutNetwork() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        QVERIFY(!controller.loadReaderMod(QStringLiteral("abc")));
+        QVERIFY(controller.readerModId().isEmpty());
+        QVERIFY(!controller.readerLoading());
+        QVERIFY(controller.readerError().isEmpty());
+        QVERIFY(controller.readerDetail().isEmpty());
+    }
+
+    void readerSamplePopulatesAndCachesByModId() {
+        Fixture fixture;
+        QVERIFY(fixture.create());
+        NexusModsController controller(fixture.settingsPath);
+        controller.showVisualReviewReaderSample(QStringLiteral("12140"),
+                                                QStringLiteral("Sample: Engine Fix"));
+        QCOMPARE(controller.readerModId(), QStringLiteral("12140"));
+        QVERIFY(!controller.readerLoading());
+        QVERIFY(controller.readerError().isEmpty());
+        const QVariantMap detail = controller.readerDetail();
+        QCOMPARE(detail.value("name").toString(), QStringLiteral("Sample: Engine Fix"));
+        QVERIFY(detail.value("descriptionHtml").toString().contains(QStringLiteral("font-size:24px")));
+        QSignalSpy changed(&controller, &NexusModsController::readerChanged);
+        QVERIFY(controller.loadReaderMod(QStringLiteral("12140")));
+        QCOMPARE(controller.readerDetail().value("name").toString(),
+                 QStringLiteral("Sample: Engine Fix"));
+        QVERIFY(!controller.readerLoading());
+        QCOMPARE(changed.count(), 1);
+    }
+
     void updateCheckWithNoLinkedModsCompletes() {
         Fixture fixture;
         QVERIFY(fixture.create());

@@ -201,6 +201,10 @@ QVariantMap NexusModsController::downloadMetadata() const { return m_downloadMet
 bool NexusModsController::nexusLinkLoading() const { return m_linkInfoLoading; }
 QVariantMap NexusModsController::nexusLinkInfo() const { return m_linkInfo; }
 QString NexusModsController::nexusLinkError() const { return m_linkInfoError; }
+bool NexusModsController::readerLoading() const { return m_readerLoading; }
+QString NexusModsController::readerError() const { return m_readerError; }
+QVariantMap NexusModsController::readerDetail() const { return m_readerDetail; }
+QString NexusModsController::readerModId() const { return m_readerModId; }
 
 void NexusModsController::fetchNexusLinkInfo(const QString& url) {
     ++m_linkInfoRequestId;
@@ -263,6 +267,100 @@ void NexusModsController::finishNexusLinkInfo(QNetworkReply* reply, int requestI
                   {"version", parsed.value("version")},
                   {"sourceUrl", parsed.value("pageUrl")}};
     emit nexusLinkChanged();
+}
+
+bool NexusModsController::loadReaderMod(const QString& gameScopedId) {
+    static const QRegularExpression numericId(QStringLiteral("^[0-9]+$"));
+    if (!numericId.match(gameScopedId).hasMatch())
+        return false;
+    if (m_readerCache.contains(gameScopedId)) {
+        ++m_readerRequestId;
+        if (m_readerReply) {
+            m_readerReply->abort();
+            m_readerReply->deleteLater();
+            m_readerReply = nullptr;
+        }
+        m_readerModId = gameScopedId;
+        m_readerDetail = m_readerCache.value(gameScopedId);
+        m_readerError.clear();
+        m_readerLoading = false;
+        emit readerChanged();
+        return true;
+    }
+    if (m_readerModId == gameScopedId && m_readerLoading)
+        return true;
+    ++m_readerRequestId;
+    if (m_readerReply) {
+        m_readerReply->abort();
+        m_readerReply->deleteLater();
+        m_readerReply = nullptr;
+    }
+    m_readerModId = gameScopedId;
+    m_readerDetail.clear();
+    m_readerError.clear();
+    m_readerLoading = true;
+    emit readerChanged();
+    sendReaderRequest();
+    return true;
+}
+
+void NexusModsController::retryReaderMod() {
+    if (m_readerModId.isEmpty())
+        return;
+    m_readerCache.remove(m_readerModId);
+    ++m_readerRequestId;
+    if (m_readerReply) {
+        m_readerReply->abort();
+        m_readerReply->deleteLater();
+        m_readerReply = nullptr;
+    }
+    m_readerDetail.clear();
+    m_readerError.clear();
+    m_readerLoading = true;
+    emit readerChanged();
+    sendReaderRequest();
+}
+
+void NexusModsController::sendReaderRequest() {
+    const QString modId = m_readerModId;
+    QNetworkReply* reply = m_network.get(
+        apiRequest(QStringLiteral("/games/%1/mods/%2").arg(QLatin1String(kGameDomain), modId)));
+    m_readerReply = reply;
+    const int requestId = m_readerRequestId;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, requestId, modId] { finishReaderRequest(reply, requestId, modId); });
+}
+
+void NexusModsController::finishReaderRequest(QNetworkReply* reply, int requestId,
+                                              const QString& modId) {
+    const QByteArray payload = reply->readAll();
+    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QString networkMessage = reply->errorString();
+    const auto networkError = reply->error();
+    reply->deleteLater();
+    if (requestId != m_readerRequestId)
+        return;
+    m_readerReply = nullptr;
+    m_readerLoading = false;
+    if (networkError != QNetworkReply::NoError || statusCode >= 400) {
+        m_readerError = displayError(statusCode, networkMessage, false);
+        emit readerChanged();
+        return;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
+    const QJsonObject data = document.object().value("data").toObject();
+    if (parseError.error != QJsonParseError::NoError || !document.isObject() ||
+        data.value("game_scoped_id").toString().isEmpty()) {
+        m_readerError = QStringLiteral("Nexus did not provide details for that mod.");
+        emit readerChanged();
+        return;
+    }
+    const QVariantMap parsed = parseModDetail(data);
+    m_readerCache.insert(modId, parsed);
+    m_readerDetail = parsed;
+    m_readerError.clear();
+    emit readerChanged();
 }
 
 QVariantList NexusModsController::nexusLinkSuggestions() const { return m_linkSuggestions; }
@@ -620,7 +718,7 @@ void NexusModsController::finishModDetailRequest(QNetworkReply* reply, int detai
         return;
     }
 
-    m_detail = parseModDetail(data);
+    m_detail = parseModDetail(data, m_detail.value("summary").toString());
     m_selectedPageUrl = m_detail.value("pageUrl").toString();
     m_filesLoading = true;
     emit detailStateChanged();

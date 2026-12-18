@@ -53,6 +53,10 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(bool nexusLinkLoading READ nexusLinkLoading NOTIFY nexusLinkChanged)
     Q_PROPERTY(QVariantMap nexusLinkInfo READ nexusLinkInfo NOTIFY nexusLinkChanged)
     Q_PROPERTY(QString nexusLinkError READ nexusLinkError NOTIFY nexusLinkChanged)
+    Q_PROPERTY(bool readerLoading READ readerLoading NOTIFY readerChanged)
+    Q_PROPERTY(QString readerError READ readerError NOTIFY readerChanged)
+    Q_PROPERTY(QVariantMap readerDetail READ readerDetail NOTIFY readerChanged)
+    Q_PROPERTY(QString readerModId READ readerModId NOTIFY readerChanged)
     Q_PROPERTY(bool updatesChecking READ updatesChecking NOTIFY updatesChanged)
     Q_PROPERTY(QString updatesCheckedAt READ updatesCheckedAt NOTIFY updatesChanged)
     Q_PROPERTY(QString updatesError READ updatesError NOTIFY updatesChanged)
@@ -95,6 +99,10 @@ class NexusModsController final : public QObject {
     bool nexusLinkLoading() const;
     QVariantMap nexusLinkInfo() const;
     QString nexusLinkError() const;
+    bool readerLoading() const;
+    QString readerError() const;
+    QVariantMap readerDetail() const;
+    QString readerModId() const;
     bool updatesChecking() const;
     QString updatesCheckedAt() const;
     QString updatesError() const;
@@ -131,12 +139,17 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE QVariantMap nexusUpdateForMod(const QString& modKey) const;
     Q_INVOKABLE void fetchNexusLinkInfo(const QString& url);
     Q_INVOKABLE void fetchNexusLinkSuggestions(const QString& query);
+    Q_INVOKABLE bool loadReaderMod(const QString& gameScopedId);
+    Q_INVOKABLE void retryReaderMod();
     Q_INVOKABLE bool openSelectedModFilesPage() const;
     void showVisualReviewSample();
     void showVisualReviewDownloadsSample();
     void showVisualReviewSearchSample();
     void showVisualReviewErrorSample();
     void showVisualReviewDetailSample();
+    void showVisualReviewReaderSample(
+        const QString& modId = QStringLiteral("1"),
+        const QString& modName = QStringLiteral("Sample: Frontier Horses"));
 
   signals:
     void modsChanged();
@@ -149,6 +162,7 @@ class NexusModsController final : public QObject {
     void apiKeyStateChanged();
     void updatesChanged();
     void nexusLinkChanged();
+    void readerChanged();
 
   private:
     void sendTrendingRequest();
@@ -164,7 +178,7 @@ class NexusModsController final : public QObject {
     void setError(const QString& message);
     QVariantMap searchMod(const QJsonObject& item) const;
     QVariantMap trendingMod(const QJsonObject& item) const;
-    QVariantMap parseModDetail(const QJsonObject& item) const;
+    QVariantMap parseModDetail(const QJsonObject& item, const QString& summaryFallback = {}) const;
     QVariantMap parseFileGroup(const QJsonObject& item) const;
     QVariantMap parseFileVersion(const QJsonObject& item) const;
     void setDetailError(const QString& message);
@@ -186,6 +200,8 @@ class NexusModsController final : public QObject {
     void finishApiKeyValidation(QNetworkReply* reply);
     void finishNexusLinkInfo(QNetworkReply* reply, int requestId, const QString& modId);
     void finishNexusLinkSuggestions(QNetworkReply* reply, int requestId);
+    void sendReaderRequest();
+    void finishReaderRequest(QNetworkReply* reply, int requestId, const QString& modId);
 
     struct DownloadJob {
         QString id;
@@ -297,5 +313,12 @@ class NexusModsController final : public QObject {
     bool m_linkInfoLoading = false;
     QVariantMap m_linkInfo;
     QString m_linkInfoError;
+    QPointer<QNetworkReply> m_readerReply;
+    int m_readerRequestId = 0;
+    QString m_readerModId;
+    QString m_readerError;
+    QVariantMap m_readerDetail;
+    bool m_readerLoading = false;
+    QHash<QString, QVariantMap> m_readerCache;
     std::unique_ptr<QTemporaryDir> m_sampleLibraryDir;
 };

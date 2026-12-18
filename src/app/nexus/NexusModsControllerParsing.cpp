@@ -373,7 +373,8 @@ QString plainDescription(const QString& rawDescription) {
 }
 } // namespace
 
-QVariantMap NexusModsController::parseModDetail(const QJsonObject& item) const {
+QVariantMap NexusModsController::parseModDetail(const QJsonObject& item,
+                                                const QString& summaryFallback) const {
     const QJsonObject stats = item.value("stats").toObject();
     const QJsonObject primaryImage = item.value("primary_image").toObject();
     const bool adultContent = item.value("adult_content").toBool();
@@ -410,7 +411,7 @@ QVariantMap NexusModsController::parseModDetail(const QJsonObject& item) const {
     return {{"id", item.value("id").toString()},
             {"gameScopedId", gameScopedId},
             {"name", item.value("name").toString()},
-            {"summary", m_detail.value("summary")},
+            {"summary", item.value("summary").toString(summaryFallback)},
             {"description", plainDescription(item.value("description").toString())},
             {"descriptionHtml", richDescription(item.value("description").toString())},
             {"author", item.value("author").toString()},
