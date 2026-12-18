@@ -40,6 +40,7 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(QVariantMap downloadMetadata READ downloadMetadata NOTIFY downloadStateChanged)
     Q_PROPERTY(QVariantList downloadQueue READ downloadQueue NOTIFY downloadStateChanged)
     Q_PROPERTY(QVariantList downloadLibrary READ downloadLibrary NOTIFY downloadStateChanged)
+    Q_PROPERTY(QString archiveCleanupMode READ archiveCleanupMode NOTIFY downloadStateChanged)
     Q_PROPERTY(
         bool dependencyDownloadPending READ dependencyDownloadPending NOTIFY downloadStateChanged)
     Q_PROPERTY(QVariantList nexusLinkSuggestions READ nexusLinkSuggestions NOTIFY nexusLinkChanged)
@@ -85,6 +86,7 @@ class NexusModsController final : public QObject {
     QVariantMap downloadMetadata() const;
     QVariantList downloadQueue() const;
     QVariantList downloadLibrary() const;
+    QString archiveCleanupMode() const;
     bool dependencyDownloadPending() const;
     QVariantList nexusLinkSuggestions() const;
     bool nexusLinkSuggestionsLoading() const;
@@ -120,6 +122,9 @@ class NexusModsController final : public QObject {
     Q_INVOKABLE void cancelQueuedDownload(const QString& jobId);
     Q_INVOKABLE void retryLibraryDownload(const QString& entryId);
     Q_INVOKABLE bool deleteLibraryDownload(const QString& entryId);
+    Q_INVOKABLE void setArchiveCleanupMode(const QString& mode);
+    Q_INVOKABLE bool markLibraryArchiveInstalled(const QString& entryId);
+    Q_INVOKABLE QVariantMap cleanupInstalledArchives();
     Q_INVOKABLE void reviewLibraryDownload(const QString& entryId);
     Q_INVOKABLE void checkForUpdates(const QVariantList& installedMods);
     Q_INVOKABLE void cancelUpdateCheck();
@@ -268,6 +273,7 @@ class NexusModsController final : public QObject {
     DownloadJob m_activeJob;
     bool m_hasActiveJob = false;
     QVariantList m_libraryEntries;
+    QString m_archiveCleanupMode = QStringLiteral("confirm");
     bool m_updatesChecking = false;
     QString m_updatesCheckedAt;
     QString m_updatesError;

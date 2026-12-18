@@ -243,6 +243,7 @@ void NexusModsController::showVisualReviewDownloadsSample() {
                     {"versionId", "789"},
                     {"purpose", "mod"},
                     {"state", "downloaded"},
+                    {"installed", true},
                     {"error", ""},
                     {"sizeBytes", 2048},
                     {"scriptHook", false},

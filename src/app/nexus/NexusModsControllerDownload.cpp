@@ -749,8 +749,10 @@ void NexusModsController::finishArchiveDownload(QNetworkReply* reply, int downlo
     const auto [libraryPath, libraryEntryId] = moveDownloadToLibrary(stagedPath, metadata);
     const bool movedToLibrary = !libraryPath.isEmpty();
     QVariantMap finalMetadata = metadata;
-    if (movedToLibrary)
+    if (movedToLibrary) {
         finalMetadata.insert(QStringLiteral("libraryId"), libraryEntryId);
+        finalMetadata.insert(QStringLiteral("sizeBytes"), QFileInfo(libraryPath).size());
+    }
     m_downloadActive = false;
     m_downloadForDependency = false;
     m_downloadError.clear();
@@ -881,6 +883,27 @@ void NexusModsController::loadDownloadLibrary() {
     const QJsonDocument document = QJsonDocument::fromJson(
         settings.value(QStringLiteral("Downloads/library")).toString().toUtf8());
     m_libraryEntries = document.array().toVariantList();
+    const QString mode =
+        settings.value(QStringLiteral("Downloads/archiveCleanupMode"), QStringLiteral("confirm"))
+            .toString();
+    if (mode == QStringLiteral("confirm") || mode == QStringLiteral("always") ||
+        mode == QStringLiteral("never"))
+        m_archiveCleanupMode = mode;
+}
+
+QString NexusModsController::archiveCleanupMode() const { return m_archiveCleanupMode; }
+
+void NexusModsController::setArchiveCleanupMode(const QString& mode) {
+    if (mode != QStringLiteral("confirm") && mode != QStringLiteral("always") &&
+        mode != QStringLiteral("never"))
+        return;
+    if (m_archiveCleanupMode == mode)
+        return;
+    m_archiveCleanupMode = mode;
+    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
+    settings.setValue(QStringLiteral("Downloads/archiveCleanupMode"), mode);
+    settings.sync();
+    emit downloadStateChanged();
 }
 
 void NexusModsController::saveDownloadLibrary() const {
@@ -943,6 +966,7 @@ NexusModsController::moveDownloadToLibrary(const QString& stagedPath, const QVar
                     {"updateTarget", metadata.value("updateTarget")},
                     {"scriptHook", m_activeJob.scriptHook},
                     {"state", QStringLiteral("downloaded")},
+                    {"installed", false},
                     {"error", QString{}},
                     {"sizeBytes", QFileInfo(destination).size()},
                     {"downloadedAt", QDateTime::currentDateTime().toString(Qt::ISODate)}});
@@ -998,6 +1022,7 @@ QVariantMap NexusModsController::libraryMetadata(const QVariantMap& entry) const
             {"updateTarget", entry.value("updateTarget")},
             {"sourceUrl", entry.value("sourceUrl")},
             {"purpose", entry.value("purpose")},
+            {"sizeBytes", entry.value("sizeBytes")},
             {"name", entry.value("fileName").toString().isEmpty() ? entry.value("name")
                                                                   : entry.value("fileName")}};
 }
@@ -1032,6 +1057,53 @@ bool NexusModsController::deleteLibraryDownload(const QString& entryId) {
         return true;
     }
     return false;
+}
+
+bool NexusModsController::markLibraryArchiveInstalled(const QString& entryId) {
+    if (entryId.isEmpty())
+        return false;
+    for (QVariant& value : m_libraryEntries) {
+        QVariantMap entry = value.toMap();
+        if (entry.value("id").toString() != entryId ||
+            entry.value("state").toString() != QStringLiteral("downloaded") ||
+            entry.value("purpose").toString() == QStringLiteral("dependency"))
+            continue;
+        if (entry.value("installed").toBool())
+            return true;
+        entry.insert("installed", true);
+        value = entry;
+        saveDownloadLibrary();
+        emit downloadStateChanged();
+        return true;
+    }
+    return false;
+}
+
+QVariantMap NexusModsController::cleanupInstalledArchives() {
+    int count = 0;
+    qint64 bytes = 0;
+    for (qsizetype index = m_libraryEntries.size() - 1; index >= 0; --index) {
+        const QVariantMap entry = m_libraryEntries.at(index).toMap();
+        const bool installedModArchive =
+            entry.value("installed").toBool() &&
+            entry.value("state").toString() == QStringLiteral("downloaded") &&
+            entry.value("purpose").toString() != QStringLiteral("dependency");
+        if (!installedModArchive)
+            continue;
+        const QString path = entry.value("path").toString();
+        if (!path.isEmpty()) {
+            const QString fullPath = QDir(downloadLibraryDir()).filePath(path);
+            bytes += QFileInfo(fullPath).size();
+            QFile::remove(fullPath);
+        }
+        m_libraryEntries.removeAt(index);
+        ++count;
+    }
+    if (count > 0) {
+        saveDownloadLibrary();
+        emit downloadStateChanged();
+    }
+    return {{QStringLiteral("count"), count}, {QStringLiteral("bytes"), bytes}};
 }
 
 void NexusModsController::retryLibraryDownload(const QString& entryId) {
