@@ -14,15 +14,44 @@ ColumnLayout {
     signal deleteRequested(string presetId)
     signal stateChangeRequested(string presetId, bool enable)
 
+    property var expandedPresets: ({})
+    readonly property int collapsedMemberLimit: 5
+
+    function memberInfo(item) {
+        const mod = list.host.mods.find(entry => entry.key === item.modKey);
+        const component = mod ? (mod.components || []).find(entry => entry.key === item.componentKey) : null;
+        if (component) {
+            return {
+                found: true,
+                displayName: mod.name + " · " + component.type,
+                state: component.state || (component.enabled ? "enabled" : "disabled")
+            };
+        }
+        return {
+            found: false,
+            displayName: item.name || item.componentKey || "",
+            state: "missing"
+        };
+    }
+
+    function visibleMembers(preset) {
+        return list.expandedPresets[preset.id] === true ? preset.items : preset.items.slice(0, list.collapsedMemberLimit);
+    }
+
+    function togglePresetExpanded(presetId) {
+        const next = Object.assign({}, list.expandedPresets);
+        next[presetId] = list.expandedPresets[presetId] !== true;
+        list.expandedPresets = next;
+    }
+
     function presetInfo(preset) {
         let enabled = 0;
         let found = 0;
         for (const item of preset.items) {
-            const mod = list.host.mods.find(entry => entry.key === item.modKey);
-            const component = mod ? (mod.components || []).find(entry => entry.key === item.componentKey) : null;
-            if (component) {
+            const info = list.memberInfo(item);
+            if (info.found) {
                 found++;
-                if (component.state === "enabled")
+                if (info.state === "enabled")
                     enabled++;
             }
         }
@@ -110,6 +139,43 @@ ColumnLayout {
                         text: presetRow.modelData.items.length + (presetRow.modelData.items.length === 1 ? " mod" : " mods") + (presetRow.info.conflict ? " · Conflict found" : "")
                         color: list.theme.muted
                         font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: list.visibleMembers(presetRow.modelData)
+                        delegate: RowLayout {
+                            id: memberRow
+                            required property var modelData
+                            readonly property var info: list.memberInfo(modelData)
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label {
+                                Layout.fillWidth: true
+                                text: memberRow.info.displayName
+                                textFormat: Text.PlainText
+                                color: memberRow.info.found ? list.theme.text : list.theme.muted
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
+                            Tag {
+                                text: memberRow.info.state === "enabled" ? "Enabled" : memberRow.info.state === "disabled" ? "Disabled" : memberRow.info.state === "unlisted" ? "Unlisted" : memberRow.info.state === "unknown" ? "Unknown" : "Missing"
+                                ink: memberRow.info.state === "enabled" ? list.theme.green : memberRow.info.state === "disabled" ? list.theme.muted : list.theme.gold
+                            }
+                        }
+                    }
+                    RowLayout {
+                        visible: presetRow.modelData.items.length > list.collapsedMemberLimit
+                        Layout.fillWidth: true
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                        ActionButton {
+                            objectName: "presetMembersToggle_" + presetRow.modelData.id
+                            text: list.expandedPresets[presetRow.modelData.id] === true ? "Show fewer" : "Show more (" + (presetRow.modelData.items.length - list.collapsedMemberLimit) + " more)"
+                            quiet: true
+                            implicitHeight: 28
+                            Accessible.name: list.expandedPresets[presetRow.modelData.id] === true ? "Show fewer mods in " + presetRow.modelData.name + " preset" : "Show all " + presetRow.modelData.items.length + " mods in " + presetRow.modelData.name + " preset"
+                            onClicked: list.togglePresetExpanded(presetRow.modelData.id)
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true

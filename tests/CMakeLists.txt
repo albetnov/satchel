@@ -179,6 +179,9 @@ set_source_files_properties(
 set_source_files_properties(
     ../src/app/components/Tag.qml PROPERTIES QT_RESOURCE_ALIAS Tag.qml
 )
+set_source_files_properties(
+    ../src/app/pages/inventory/components/PresetList.qml PROPERTIES QT_RESOURCE_ALIAS PresetList.qml
+)
 qt_add_qml_module(conflict-scanner-page-quick-tests
     URI Rdr2ModManager
     VERSION 1.0
@@ -193,6 +196,7 @@ qt_add_qml_module(conflict-scanner-page-quick-tests
         ../src/app/pages/conflicts/components/ConflictFindingRow.qml
         ../src/app/pages/conflicts/components/ConflictFindingDetail.qml
         ../src/app/pages/conflicts/components/ConflictWarningList.qml
+        ../src/app/pages/inventory/components/PresetList.qml
 )
 target_link_libraries(conflict-scanner-page-quick-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(conflict-scanner-page-quick-tests PRIVATE
