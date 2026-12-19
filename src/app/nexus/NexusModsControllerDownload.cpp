@@ -945,7 +945,7 @@ void NexusModsController::cancelQueuedDownload(const QString& jobId) {
 QString NexusModsController::downloadLibraryDir() const {
     QString override = qEnvironmentVariable("SATCHEL_DOWNLOAD_LIBRARY_DIR");
     if (!override.isEmpty())
-        return std::move(override);
+        return override;
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
         .filePath(QStringLiteral("downloads"));
 }
