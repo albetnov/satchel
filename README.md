@@ -23,12 +23,16 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
   - Reverting restores replaced files and removes added ones. Neither a plugin with applied targets nor a target mod with applied plugins can be deleted until reverted.
 - **Discovery & Nexus:** Browse without a key, or paste a Nexus Mods API key at the top of **Discovery** and click **Save and check** (stored locally in Satchel's config folder). Otherwise download in your browser and pick the archive from the listing. Downloads run one at a time in **Downloads** (kept in `downloads` under app-data, with Retry on failure). Use **Check for updates** there, or **Update** in Inventory for one mod.
 
-## OptiScaler
+## Dependencies
 
-**Dependencies** lets you fetch and install the latest OptiScaler for Vulkan or DirectX (backing up existing files first):
+**Dependencies** installs the modding foundations (backing up existing files first):
 
-- **Vulkan:** Installs `OptiScaler.asi` and puts `OptiPatcher.asi` in `plugins/`. Requires an ASI loader at `RDR2/dinput8.dll` (e.g. Ultimate ASI Loader or ScriptHook V2 mod loader), which Satchel checks first.
-- **DirectX:** Installs `dxgi.dll`.
+- **Ultimate ASI Loader:** Fetches `dinput8-x64.zip` from [ThirteenAG/Ultimate-ASI-Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases) or installs a selected archive, writing `dinput8.dll`. Installing it replaces an existing `dinput8.dll` after backing it up.
+- **ScriptHook V2:** Installs `ScriptHookRDR2.dll` and, when included in the archive, its bundled `dinput8.dll` ASI loader only if no `dinput8.dll` exists yet. An existing Ultimate ASI Loader is never replaced.
+- **Lenny's Mod Loader:** Installs the contents of the archive's `ModLoader` folder.
+- **OptiScaler:** Fetches the latest release for Vulkan or DirectX.
+  - **Vulkan:** Installs `OptiScaler.asi` and puts `OptiPatcher.asi` in `plugins/`. Requires an ASI loader at `RDR2/dinput8.dll` (install Ultimate ASI Loader or ScriptHook V2 here first); Satchel blocks the install and explains the requirement when none is found.
+  - **DirectX:** Installs `dxgi.dll`.
 
 ## Diagnostics (Experimental)
 

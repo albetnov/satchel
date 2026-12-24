@@ -4,6 +4,7 @@ import QtQuick
 
 Item {
     id: page
+    objectName: "dependenciesPage"
 
     property string gamePath
     property bool gameFolderSelected: false
@@ -39,6 +40,7 @@ Item {
         downloadStage: dependencyInstaller.downloadStage
         graphicsApi: installFlow.graphicsApi
         onFetchLatestRequested: installFlow.fetchOptiScaler()
+        onFetchAsiLoaderRequested: installFlow.fetchUltimateAsiLoader()
         onInstallArchiveRequested: toolIndex => installFlow.openArchivePicker(toolIndex)
         onNexusDownloadRequested: nexusModsController.downloadScriptHook()
         onAddNexusApiKeyRequested: page.addNexusApiKeyRequested()

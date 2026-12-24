@@ -23,6 +23,8 @@ DependencyKind dependencyKind(int value) {
         return DependencyKind::OptiScaler;
     case 1:
         return DependencyKind::ScriptHook;
+    case 3:
+        return DependencyKind::UltimateAsiLoader;
     default:
         return DependencyKind::LennyModLoader;
     }
@@ -36,6 +38,8 @@ QString dependencyName(DependencyKind kind) {
         return "ScriptHook V2";
     case DependencyKind::LennyModLoader:
         return "Lenny's Mod Loader";
+    case DependencyKind::UltimateAsiLoader:
+        return "Ultimate ASI Loader";
     }
     return {};
 }
@@ -79,6 +83,25 @@ DependencyInstaller::DependencyInstaller(QObject* parent) : QObject(parent) {
             });
     connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::progress, this,
             &DependencyInstaller::downloadProgress);
+    connect(&m_asiLoaderDownloader, &UltimateAsiLoaderDownloader::archiveReady, this,
+            [this](const QString& path) {
+                finishOperation();
+                emit archiveDownloaded(path, {}, {});
+            });
+    connect(&m_asiLoaderDownloader, &UltimateAsiLoaderDownloader::failed, this,
+            [this](const QString& message) {
+                finishOperation();
+                setError(message);
+                emit installFailed(message);
+            });
+    connect(&m_asiLoaderDownloader, &UltimateAsiLoaderDownloader::progress, this,
+            &DependencyInstaller::downloadProgress);
+    connect(&m_asiLoaderDownloader, &UltimateAsiLoaderDownloader::stageChanged, this,
+            [this](const QString& stage) {
+                m_downloadStage = stage;
+                emit downloadProgress(0, 0);
+                emit stateChanged();
+            });
     connect(&m_releaseDownloader, &OptiScalerReleaseDownloader::stageChanged, this,
             [this](const QString& stage) {
                 m_downloadStage = stage;
@@ -100,6 +123,7 @@ DependencyInstaller::DependencyInstaller(QObject* parent) : QObject(parent) {
         }
         finishOperation();
         setError(result.error);
+        setInstallNotice(result.success ? result.notice : QString{});
         if (result.success)
             emit installCompleted(tool, result.backupPath);
         else
@@ -150,16 +174,39 @@ void DependencyInstaller::setError(const QString& message) {
     emit errorChanged();
 }
 
+void DependencyInstaller::setInstallNotice(const QString& notice) {
+    if (m_installNotice == notice)
+        return;
+    m_installNotice = notice;
+    emit installNoticeChanged();
+}
+
+QString DependencyInstaller::installNotice() const { return m_installNotice; }
+
 void DependencyInstaller::downloadOptiScaler(const QString& graphicsApi) {
     if (m_busy)
         return;
     setError({});
+    setInstallNotice({});
     m_busy = true;
     m_downloading = true;
     m_downloadStage = "Checking the latest OptiScaler release";
     m_activeTool = 0;
     emit stateChanged();
     m_releaseDownloader.start(graphicsApi == "Vulkan");
+}
+
+void DependencyInstaller::downloadUltimateAsiLoader() {
+    if (m_busy)
+        return;
+    setError({});
+    setInstallNotice({});
+    m_busy = true;
+    m_downloading = true;
+    m_downloadStage = "Downloading Ultimate ASI Loader";
+    m_activeTool = 3;
+    emit stateChanged();
+    m_asiLoaderDownloader.start();
 }
 
 void DependencyInstaller::checkOptiScalerUpdate(const QString& installedVersion) {
@@ -182,12 +229,13 @@ void DependencyInstaller::installArchive(
     const QString& releaseVersion, const QString& optiPatcherPath) {
     if (m_busy)
         return;
-    if (tool < 0 || tool > 2 || (graphicsApi != "Vulkan" && graphicsApi != "DirectX")) {
+    if (tool < 0 || tool > 3 || (graphicsApi != "Vulkan" && graphicsApi != "DirectX")) {
         setError("Unknown dependency or graphics API selection.");
         emit installFailed(m_error);
         return;
     }
     setError({});
+    setInstallNotice({});
     m_busy = true;
     m_activeTool = tool;
     m_operationGamePath = gamePath;
@@ -209,7 +257,7 @@ void DependencyInstaller::installArchive(
 
 DependencyInstaller::InstallResult
 DependencyInstaller::performInstall(const InstallRequest& request) {
-    const auto fail = [](const QString& message) { return InstallResult{false, message, {}}; };
+    const auto fail = [](const QString& message) { return InstallResult{false, message, {}, {}}; };
     const QFileInfo source(request.archivePath);
     const QDir gameDirectory(request.gamePath);
     if (!source.isFile() || !gameDirectory.exists())
@@ -219,7 +267,7 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
     if (request.kind == DependencyKind::OptiScaler && request.graphicsApi == GraphicsApi::Vulkan) {
         if (!QFileInfo(gameDirectory.filePath("dinput8.dll")).isFile())
             return fail("Vulkan OptiScaler needs an ASI loader at RDR2/dinput8.dll. Install "
-                        "Ultimate ASI Loader or ScriptHookRDR2 V2's mod loader, then try again.");
+                        "Ultimate ASI Loader or ScriptHook V2 first, then try again.");
         if (!QFileInfo(request.optiPatcherPath).isFile())
             return fail("Vulkan OptiScaler also needs OptiPatcher.asi. Fetch the latest package "
                         "again to download it.");
@@ -241,6 +289,24 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
                                                  request.graphicsApi, operationError);
     if (plan.isEmpty())
         return fail(operationError);
+
+    QString notice;
+    const bool hasExistingLoader = QFileInfo(gameDirectory.filePath("dinput8.dll")).isFile();
+    if (request.kind == DependencyKind::ScriptHook && hasExistingLoader) {
+        InstallPlan preserved;
+        for (const InstallFile& file : plan) {
+            if (file.destinationPath.compare("dinput8.dll", Qt::CaseInsensitive) == 0) {
+                notice = QStringLiteral("Existing dinput8.dll was kept; ScriptHook V2's bundled "
+                                        "ASI loader was not installed.");
+                continue;
+            }
+            preserved.append(file);
+        }
+        plan = preserved;
+    } else if (request.kind == DependencyKind::UltimateAsiLoader && hasExistingLoader) {
+        notice = QStringLiteral("Previous dinput8.dll was backed up and replaced; ScriptHook V2 "
+                                "installs will keep this ASI loader.");
+    }
 
     if (request.kind == DependencyKind::OptiScaler && request.graphicsApi == GraphicsApi::Vulkan) {
         const QString iniPath = QDir(staging.path()).filePath("OptiScaler.ini");
@@ -277,5 +343,5 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
     }
 
     const auto result = FileTransaction::apply(gameDirectory, plan, request.backupRoot);
-    return {result.success, result.error, result.backupPath};
+    return {result.success, result.error, result.backupPath, notice};
 }

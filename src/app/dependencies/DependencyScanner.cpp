@@ -30,11 +30,16 @@ DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
         scriptHook << "ScriptHookRDR2.dll";
     if (exists("ScriptHookConfig.ini"))
         scriptHook << "ScriptHookConfig.ini";
+    QStringList dinput8Loader;
+    if (exists("dinput8.dll"))
+        dinput8Loader << "dinput8.dll";
     return {QDateTime::currentDateTime().toString(Qt::ISODate),
             optiscaler.contains("OptiScaler.ini") || optiscaler.contains("OptiScaler.asi"),
             optiscaler,
             lml.contains("lml/") && lml.contains("vfs.asi"),
             lml,
             scriptHook.contains("ScriptHookRDR2.dll"),
-            scriptHook};
+            scriptHook,
+            dinput8Loader.contains("dinput8.dll"),
+            dinput8Loader};
 }

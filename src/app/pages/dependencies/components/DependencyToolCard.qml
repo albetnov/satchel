@@ -21,12 +21,15 @@ ColumnLayout {
     required property double downloadTotal
     property string downloadStage: ""
     property bool supportsGraphicsApi: false
+    property bool supportsFetchLatest: false
     property string graphicsApi: "Vulkan"
     property string installedVersion: ""
     property string latestVersion: ""
     property string updateStatus: ""
     property bool updateAvailable: false
     property bool updateChecking: false
+    property bool installBlocked: false
+    property string blockReason: ""
     property double bytesPerSecond: 0
     property double lastProgressAt: 0
     property double previousReceived: 0
@@ -78,7 +81,7 @@ ColumnLayout {
     Timer {
         interval: 1000
         repeat: true
-        running: card.downloading && card.toolIndex === 0
+        running: card.downloading && card.supportsFetchLatest
         onTriggered: {
             card.elapsedSeconds++;
             if (Date.now() - card.lastProgressAt > 10000)
@@ -87,15 +90,18 @@ ColumnLayout {
     }
 
     function installActionText() {
-        if (card.installIndex === 0)
-            return card.downloading ? "Fetching OptiScaler…" : "Installing OptiScaler…";
-        if (card.updateChecking)
-            return "Checking for updates…";
-        if (!card.detected)
-            return "Fetch latest & install";
-        if (card.updateAvailable)
-            return "Update to " + card.latestVersion;
-        return card.installedVersion.length > 0 ? "Reinstall latest" : "Update to latest";
+        if (card.installIndex >= 0 && card.supportsFetchLatest)
+            return card.downloading ? "Fetching " + card.name + "…" : "Installing " + card.name + "…";
+        if (card.supportsFetchLatest) {
+            if (card.updateChecking)
+                return "Checking for updates…";
+            if (!card.detected)
+                return "Fetch latest & install";
+            if (card.updateAvailable)
+                return "Update to " + card.latestVersion;
+            return card.installedVersion.length > 0 ? "Reinstall latest" : "Update to latest";
+        }
+        return "";
     }
 
     function nexusActionText() {
@@ -165,10 +171,11 @@ ColumnLayout {
                     onClicked: Qt.openUrlExternally(card.officialUrl)
                 }
                 ActionButton {
-                    visible: card.toolIndex === 0
+                    visible: card.supportsFetchLatest
                     text: card.installActionText()
                     primary: true
-                    enabled: card.installIndex < 0 && card.gameFolderSelected && !card.updateChecking
+                    enabled: card.installIndex < 0 && card.gameFolderSelected && !card.installBlocked && (card.toolIndex !== 0 || !card.updateChecking)
+                    Accessible.description: card.installBlocked ? card.blockReason : ""
                     onClicked: card.fetchLatestRequested()
                 }
                 ActionButton {
@@ -179,14 +186,22 @@ ColumnLayout {
                     onClicked: card.nexusKeyAvailable ? card.nexusDownloadRequested() : card.nexusKeyRequested()
                 }
                 ActionButton {
-                    visible: card.toolIndex !== 0
+                    visible: !card.supportsFetchLatest || card.toolIndex === 3
                     text: "Install from archive"
-                    primary: !card.supportsNexusDownload
+                    primary: !card.supportsNexusDownload && !card.supportsFetchLatest
                     enabled: card.installIndex < 0 && card.gameFolderSelected && !card.nexusDownloading
                     onClicked: card.installArchiveRequested()
                 }
             }
         }
+    }
+    Caption {
+        visible: card.installBlocked && card.blockReason.length > 0
+        text: card.blockReason
+        color: theme.gold
+        Layout.leftMargin: 32
+        Layout.rightMargin: 32
+        Layout.fillWidth: true
     }
     Caption {
         visible: card.toolIndex === 0 && card.detected && card.updateStatus.length > 0
@@ -232,7 +247,7 @@ ColumnLayout {
         }
     }
     ColumnLayout {
-        visible: card.installIndex === card.toolIndex && card.toolIndex === 0 && card.downloading
+        visible: card.installIndex === card.toolIndex && card.supportsFetchLatest && card.downloading
         Layout.fillWidth: true
         spacing: 4
         Label {

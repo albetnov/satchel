@@ -2,6 +2,7 @@
 
 #include "DependencyInstallPlan.h"
 #include "OptiScalerReleaseDownloader.h"
+#include "UltimateAsiLoaderDownloader.h"
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -22,6 +23,7 @@ class DependencyInstaller final : public QObject {
         bool optiScalerUpdateAvailable READ optiScalerUpdateAvailable NOTIFY updateStateChanged)
     Q_PROPERTY(
         bool checkingOptiScalerUpdate READ checkingOptiScalerUpdate NOTIFY updateStateChanged)
+    Q_PROPERTY(QString installNotice READ installNotice NOTIFY installNoticeChanged)
 
   public:
     explicit DependencyInstaller(QObject* parent = nullptr);
@@ -36,15 +38,18 @@ class DependencyInstaller final : public QObject {
     QString optiScalerLatestVersion() const;
     bool optiScalerUpdateAvailable() const;
     bool checkingOptiScalerUpdate() const;
+    QString installNotice() const;
     void setSettingsFilePath(const QString& path);
     Q_INVOKABLE void installArchive(int tool, const QString& archivePath, const QString& gamePath,
                                     const QString& graphicsApi, const QString& releaseVersion = {},
                                     const QString& optiPatcherPath = {});
     Q_INVOKABLE void downloadOptiScaler(const QString& graphicsApi);
+    Q_INVOKABLE void downloadUltimateAsiLoader();
     Q_INVOKABLE void checkOptiScalerUpdate(const QString& installedVersion);
 
   signals:
     void errorChanged();
+    void installNoticeChanged();
     void stateChanged();
     void updateStateChanged();
     void installCompleted(const QString& tool, const QString& backupPath);
@@ -55,11 +60,13 @@ class DependencyInstaller final : public QObject {
 
   private:
     void setError(const QString& message);
+    void setInstallNotice(const QString& notice);
 
     struct InstallResult {
         bool success = false;
         QString error;
         QString backupPath;
+        QString notice;
     };
     struct InstallRequest {
         DependencyKind kind;
@@ -74,6 +81,7 @@ class DependencyInstaller final : public QObject {
     void finishOperation();
 
     QString m_error;
+    QString m_installNotice;
     QString m_settingsFilePath;
     QString m_operationReleaseVersion;
     QString m_installedOptiScalerVersion;
@@ -88,4 +96,5 @@ class DependencyInstaller final : public QObject {
     QString m_operationGamePath;
     QFutureWatcher<InstallResult> m_installWatcher;
     OptiScalerReleaseDownloader m_releaseDownloader;
+    UltimateAsiLoaderDownloader m_asiLoaderDownloader;
 };

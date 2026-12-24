@@ -12,6 +12,8 @@ struct DependencyScanResult final {
     QStringList lmlEvidence;
     bool scripthook = false;
     QStringList scripthookEvidence;
+    bool dinput8Loader = false;
+    QStringList dinput8LoaderEvidence;
 
     QVariantMap toVariantMap() const;
     static DependencyScanResult fromVariantMap(const QVariantMap& value);

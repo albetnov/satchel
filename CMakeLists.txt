@@ -92,6 +92,7 @@ set(APP_CPP_SOURCES
     src/app/dependencies/ArchiveExtractor.h
     src/app/dependencies/FileTransaction.h
     src/app/dependencies/OptiScalerReleaseDownloader.h
+    src/app/dependencies/UltimateAsiLoaderDownloader.h
     src/app/dependencies/PackageLayout.h
     src/app/dependencies/ArchiveExtractor.cpp
     src/app/dependencies/DependencyScanResult.cpp
@@ -100,6 +101,7 @@ set(APP_CPP_SOURCES
     src/app/dependencies/DependencyScanner.h
     src/app/dependencies/FileTransaction.cpp
     src/app/dependencies/OptiScalerReleaseDownloader.cpp
+    src/app/dependencies/UltimateAsiLoaderDownloader.cpp
     src/app/dependencies/PackageLayout.cpp
     src/app/mods/ModComponents.h
     src/app/mods/ModController.cpp
@@ -214,6 +216,7 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/dependencies/components/LmlCard.qml
         src/app/pages/dependencies/components/OptiScalerCard.qml
         src/app/pages/dependencies/components/ScriptHookCard.qml
+        src/app/pages/dependencies/components/UltimateAsiLoaderCard.qml
         src/app/pages/inventory/components/Configuration.qml
         src/app/pages/inventory/components/BrowseModule.qml
         src/app/pages/inventory/components/DeleteModAction.qml

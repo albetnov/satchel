@@ -9,7 +9,9 @@ QVariantMap DependencyScanResult::toVariantMap() const {
             {"lml", lml},
             {"lmlEvidence", lmlEvidence},
             {"scripthook", scripthook},
-            {"scripthookEvidence", scripthookEvidence}};
+            {"scripthookEvidence", scripthookEvidence},
+            {"dinput8Loader", dinput8Loader},
+            {"dinput8LoaderEvidence", dinput8LoaderEvidence}};
 }
 
 DependencyScanResult DependencyScanResult::fromVariantMap(const QVariantMap& value) {
@@ -21,5 +23,7 @@ DependencyScanResult DependencyScanResult::fromVariantMap(const QVariantMap& val
     result.lmlEvidence = value.value("lmlEvidence").toStringList();
     result.scripthook = value.value("scripthook").toBool();
     result.scripthookEvidence = value.value("scripthookEvidence").toStringList();
+    result.dinput8Loader = value.value("dinput8Loader").toBool();
+    result.dinput8LoaderEvidence = value.value("dinput8LoaderEvidence").toStringList();
     return result;
 }

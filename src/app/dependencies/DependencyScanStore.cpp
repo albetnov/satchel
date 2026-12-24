@@ -18,8 +18,16 @@ QVariantMap DependencyScanStore::load(const QString& gamePath) const {
         return {};
 
     QVariantMap result;
-    const QStringList keys{"scannedAt",   "optiscaler", "optiscalerEvidence", "lml",
-                           "lmlEvidence", "scripthook", "scripthookEvidence", "optiscalerVersion"};
+    const QStringList keys{"scannedAt",
+                           "optiscaler",
+                           "optiscalerEvidence",
+                           "lml",
+                           "lmlEvidence",
+                           "scripthook",
+                           "scripthookEvidence",
+                           "dinput8Loader",
+                           "dinput8LoaderEvidence",
+                           "optiscalerVersion"};
     for (const QString& key : keys) {
         const QVariant value = settings.value("Dependencies/" + key);
         if (value.isValid())

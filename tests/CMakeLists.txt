@@ -29,6 +29,8 @@ qt_add_executable(dependency-installer-tests
     ../src/app/dependencies/DependencyInstaller.h
     ../src/app/dependencies/OptiScalerReleaseDownloader.cpp
     ../src/app/dependencies/OptiScalerReleaseDownloader.h
+    ../src/app/dependencies/UltimateAsiLoaderDownloader.cpp
+    ../src/app/dependencies/UltimateAsiLoaderDownloader.h
     ../src/app/dependencies/ArchiveExtractor.cpp
     ../src/app/dependencies/FileTransaction.cpp
     ../src/app/dependencies/PackageLayout.cpp

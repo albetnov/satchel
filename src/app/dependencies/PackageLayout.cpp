@@ -2,6 +2,8 @@
 
 #include <QFileInfo>
 
+#include <algorithm>
+
 InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& extractedFiles,
                                       const QString& stagingPath, GraphicsApi graphicsApi,
                                       QString& error) {
@@ -21,10 +23,15 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
                 destination = graphicsApi == GraphicsApi::DirectX ? "dxgi.dll" : "OptiScaler.asi";
             break;
         case DependencyKind::ScriptHook:
-            if (fileName.compare("ScriptHookRDR2.dll", Qt::CaseInsensitive) != 0)
-                continue;
-            destination = "ScriptHookRDR2.dll";
-            break;
+            if (fileName.compare("ScriptHookRDR2.dll", Qt::CaseInsensitive) == 0) {
+                destination = "ScriptHookRDR2.dll";
+                break;
+            }
+            if (fileName.compare("dinput8.dll", Qt::CaseInsensitive) == 0) {
+                destination = "dinput8.dll";
+                break;
+            }
+            continue;
         case DependencyKind::LennyModLoader: {
             const QString prefixedPath = "/" + relativePath;
             const QString marker = "/ModLoader/";
@@ -34,14 +41,29 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
             destination = prefixedPath.mid(markerAt + marker.size());
             break;
         }
+        case DependencyKind::UltimateAsiLoader:
+            if (fileName.compare("dinput8.dll", Qt::CaseInsensitive) != 0)
+                continue;
+            destination = "dinput8.dll";
+            break;
         }
         plan.append({stagingPath + "/" + relativePath, destination});
     }
 
     if (kind == DependencyKind::OptiScaler && graphicsApi == GraphicsApi::Vulkan && !plan.isEmpty())
         plan.append({stagingPath + "/OptiPatcher.asi", "plugins/OptiPatcher.asi"});
-    if (!plan.isEmpty())
-        return plan;
+    InstallPlan unique;
+    for (const InstallFile& file : plan) {
+        const bool duplicate =
+            std::any_of(unique.cbegin(), unique.cend(), [&](const InstallFile& existing) {
+                return existing.destinationPath.compare(file.destinationPath,
+                                                        Qt::CaseInsensitive) == 0;
+            });
+        if (!duplicate)
+            unique.append(file);
+    }
+    if (!unique.isEmpty())
+        return unique;
     switch (kind) {
     case DependencyKind::ScriptHook:
         error = "ScriptHookRDR2.dll was not found in the archive.";
@@ -51,6 +73,9 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
         break;
     case DependencyKind::OptiScaler:
         error = "No installable OptiScaler files were found.";
+        break;
+    case DependencyKind::UltimateAsiLoader:
+        error = "dinput8.dll was not found in the archive.";
         break;
     }
     return {};

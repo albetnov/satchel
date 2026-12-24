@@ -224,8 +224,27 @@ void runVisualReviewCaptures(QGuiApplication& app, QQmlApplicationEngine& engine
             window->grabWindow().save(directory + "/logs.png");
             window->setProperty("page", 1);
         });
-        QTimer::singleShot(1900, &app, [window, directory, &nexusModsController] {
+        QTimer::singleShot(1900, &app, [&app, window, directory, &nexusModsController] {
             window->grabWindow().save(directory + "/dependencies.png");
+            // Capture-only sample scan with no dinput8.dll ASI loader to show the
+            // Vulkan OptiScaler block and its recovery guidance.
+            if (QObject* dependenciesPage = window->findChild<QObject*>("dependenciesPage")) {
+                dependenciesPage->setProperty("gameFolderSelected", true);
+                if (QObject* catalog = dependenciesPage->findChild<QObject*>("dependencyCatalog")) {
+                    catalog->setProperty(
+                        "scan",
+                        QVariantMap{{"scannedAt", QStringLiteral("Sample scan · visual preview")},
+                                    {"optiscaler", false},
+                                    {"optiscalerEvidence", QStringList{}},
+                                    {"scripthook", false},
+                                    {"scripthookEvidence", QStringList{}},
+                                    {"lml", false},
+                                    {"lmlEvidence", QStringList{}},
+                                    {"dinput8Loader", false},
+                                    {"dinput8LoaderEvidence", QStringList{}}});
+                }
+            }
+            window->grabWindow().save(directory + "/dependencies-blocked.png");
             const QVariantList mods = window->property("mods").toList();
             for (int index = 0; index < mods.size(); ++index) {
                 const QVariantMap mod = mods.at(index).toMap();

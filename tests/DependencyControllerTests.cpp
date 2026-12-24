@@ -83,6 +83,33 @@ class DependencyControllerTests final : public QObject {
         QCOMPARE(controller.scanResult(), rescanned);
     }
 
+    void detectsAndPersistsDinput8AsiLoader() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString settingsPath = QDir(root.path()).filePath("satchel.ini");
+        const QString gamePath = QDir(root.path()).filePath("game");
+        QVERIFY(QDir().mkpath(gamePath));
+        QFile executable(QDir(gamePath).filePath("RDR2.exe"));
+        QVERIFY(executable.open(QIODevice::WriteOnly));
+        executable.close();
+        QFile loader(QDir(gamePath).filePath("dinput8.dll"));
+        QVERIFY(loader.open(QIODevice::WriteOnly));
+        loader.close();
+
+        DependencyController controller(settingsPath);
+        const QVariantMap result = controller.scan(gamePath);
+        QVERIFY(result.value("dinput8Loader").toBool());
+        QCOMPARE(result.value("dinput8LoaderEvidence").toStringList(),
+                 QStringList{QStringLiteral("dinput8.dll")});
+        QCOMPARE(controller.savedScan(gamePath).value("dinput8Loader"), QVariant(true));
+
+        DependencyController reopened(settingsPath);
+        reopened.setGamePath(gamePath);
+        QVERIFY(reopened.scanResult().value("dinput8Loader").toBool());
+        QCOMPARE(reopened.scanResult().value("dinput8LoaderEvidence").toStringList(),
+                 QStringList{QStringLiteral("dinput8.dll")});
+    }
+
     void invalidScanClearsVisibleResult() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

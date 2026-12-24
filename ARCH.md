@@ -16,7 +16,8 @@ src/app/
     inventory/components/  Mod item tile, Overview, Configuration, and Logs
     DependenciesPage.qml   Dependency workflow and install coordination
     dependencies/components/
-                            OptiScaler, ScriptHook V2, LML, shared card layout
+                            Ultimate ASI Loader, OptiScaler, ScriptHook V2, LML,
+                            shared card layout
   game/                    Game discovery, setup, validation, and related settings
   dependencies/            Dependency detection, installation, and file operations
 ```
@@ -42,7 +43,7 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 
 - `DependencyController` owns the selected dependency scan and reports errors. `DependencyScanStore` persists the cache using an injected settings path. Game setup does not own dependency state.
 - `DependencyScanner` reads known game-folder files and returns detection plus evidence. It must not install, modify, or remove game files.
-- `DependencyInstaller` coordinates dependency installation. Download, archive extraction, package layout, and replacement transactions remain focused helpers in this feature. Extraction and file transactions run through Qt Concurrent; backend busy state prevents overlapping operations and inputs are captured before dispatch. Closing the application waits for an active transaction to finish.
+- `DependencyInstaller` coordinates dependency installation. Download (`OptiScalerReleaseDownloader`, `UltimateAsiLoaderDownloader`), archive extraction, package layout, and replacement transactions remain focused helpers in this feature. ScriptHook archive installs preserve an existing root `dinput8.dll` so Ultimate ASI Loader is not replaced by ScriptHook's bundled ASI loader. Extraction and file transactions run through Qt Concurrent; backend busy state prevents overlapping operations and inputs are captured before dispatch. Closing the application waits for an active transaction to finish.
 - `FileTransaction` returns success, backup location, and recovery status. Rollback failures must be reported as requiring manual recovery. Injectable file operations allow deterministic failure tests.
 - Keep detected presence, installation performed by Satchel, and runtime compatibility as separate facts. A scan does not prove a dependency loads successfully.
 
@@ -70,7 +71,7 @@ Add persistent behavior-focused checks under `tests/` when backend behavior beco
 
 ## Dependency scan contract
 
-OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `vfs.asi`; `lml.ini` is optional evidence. ScriptHook is detected through `ScriptHookRDR2.dll`; `ScriptHookConfig.ini` is optional evidence. Results are cached in QSettings for the selected game path, reused on later launches, and refreshed through the Dependencies page. A scan for one game path must never be reused for another.
+OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `vfs.asi`; `lml.ini` is optional evidence. ScriptHook is detected through `ScriptHookRDR2.dll`; `ScriptHookConfig.ini` is optional evidence. The `dinput8.dll` ASI loader slot is detected through `dinput8.dll` without identifying which loader provided it. Results are cached in QSettings for the selected game path, reused on later launches, and refreshed through the Dependencies page. A scan for one game path must never be reused for another.
 
 ## Documentation and style
 

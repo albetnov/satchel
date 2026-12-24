@@ -17,6 +17,21 @@ Item {
     property string graphicsApi: "Vulkan"
     property double downloadReceived: 0
     property double downloadTotal: 0
+    readonly property string installConfirmText: {
+        const target = "Satchel will install into:\n" + flow.installGamePath + "\n\n";
+        const backup = "Existing files are copied to Satchel's backup folder before they are replaced.";
+        switch (flow.pendingInstall) {
+        case 0:
+            return target + "For Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader (install Ultimate ASI Loader or ScriptHook V2 first). " + backup;
+        case 1:
+            return target + "ScriptHookRDR2.dll is installed. If the archive includes dinput8.dll, its bundled ASI loader is only installed when no dinput8.dll exists yet, so an existing Ultimate ASI Loader is never replaced. " + backup;
+        case 2:
+            return target + "Files from the archive's ModLoader folder are installed into the game root. " + backup;
+        case 3:
+            return target + "Ultimate ASI Loader's dinput8.dll replaces any existing dinput8.dll (including ScriptHook V2's bundled ASI loader) after backing it up. Only one dinput8.dll ASI loader can be active; ScriptHook V2 installs keep the loader you choose here.";
+        }
+        return target + backup;
+    }
 
     signal message(string text)
     signal rescanRequested
@@ -46,6 +61,16 @@ Item {
         dependencyInstaller.downloadOptiScaler(flow.graphicsApi);
     }
 
+    function fetchUltimateAsiLoader() {
+        flow.pendingInstall = 3;
+        flow.installGamePath = flow.gamePath;
+        flow.selectedReleaseVersion = "";
+        flow.selectedOptiPatcher = "";
+        flow.downloadReceived = 0;
+        flow.downloadTotal = 0;
+        dependencyInstaller.downloadUltimateAsiLoader();
+    }
+
     FileDialog {
         id: archivePicker
         title: "Choose the downloaded dependency archive"
@@ -63,7 +88,7 @@ Item {
         width: Math.min(500, flow.width - 32)
         height: Math.min(300, flow.height - 32)
         modal: true
-        title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader"][flow.pendingInstall]
+        title: "Install " + ["OptiScaler", "ScriptHook V2", "Lenny's Mod Loader", "Ultimate ASI Loader"][flow.pendingInstall]
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: flow.installSelectedArchive()
         onRejected: {}
@@ -72,7 +97,7 @@ Item {
             contentWidth: availableWidth
             Label {
                 width: parent.width
-                text: "Satchel will install the selected package into:\n" + flow.installGamePath + "\n\nFor Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader. Existing files are copied to Satchel's backup folder before they are replaced."
+                text: flow.installConfirmText
                 color: t.text
                 wrapMode: Text.WordWrap
             }
@@ -94,7 +119,7 @@ Item {
             flow.selectedReleaseVersion = "";
             if (flow.gamePath === dependencyInstaller.operationGamePath)
                 flow.rescanRequested();
-            flow.message(tool + " installed." + (backupPath ? " Backup: " + backupPath : ""));
+            flow.message(tool + " installed." + (backupPath ? " Backup: " + backupPath : "") + (dependencyInstaller.installNotice ? " " + dependencyInstaller.installNotice : ""));
         }
         function onInstallFailed(errorText) {
             flow.message(errorText);

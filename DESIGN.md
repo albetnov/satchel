@@ -120,7 +120,7 @@ components:
 
 The frontier workshop: a restrained RDR2-inspired desktop environment built from charcoal surfaces, warm off-white text, deliberate red accents, and condensed headings. Familiar Qt controls carry the work; the game influence lives in palette and typography rather than decorative weathering.
 
-The inventory, configuration editor, and log viewer operate on the selected game folder; visual-review captures use fictional sample data. ASI and LML enabled states are surfaced in the inventory, where changes apply on the next game launch. The Dependencies page fetches OptiScaler from GitHub and installs selected ScriptHook/LML archives into the chosen game folder with backups. Installation status is not a compatibility check. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar represent native controls for documentation and previews, not shipping application code.
+The inventory, configuration editor, and log viewer operate on the selected game folder; visual-review captures use fictional sample data. ASI and LML enabled states are surfaced in the inventory, where changes apply on the next game launch. The Dependencies page fetches Ultimate ASI Loader (`dinput8.dll`) and OptiScaler from GitHub and installs selected Ultimate ASI Loader/ScriptHook/LML archives into the chosen game folder with backups; ScriptHook installs keep an existing `dinput8.dll`. Installation status is not a compatibility check. The native QML implementation is authoritative; HTML/CSS snippets in the sidecar represent native controls for documentation and previews, not shipping application code.
 
 **Key Characteristics:**
 
@@ -210,7 +210,7 @@ Each settings row puts a label and explanation to the left and its control to th
 
 ### Read-only logs and dependency rows
 
-Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, source guidance, current-session status, and install action. OptiScaler exposes a Vulkan/DirectX selector, defaulting to Vulkan. Nexus and RDR2Mods downloads are user-initiated in a browser, then selected as archives; OptiScaler is fetched from its latest GitHub release. Progress and failures use native Qt controls. Do not invent a card grid.
+Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, source guidance, current-session status, and install action. OptiScaler exposes a Vulkan/DirectX selector, defaulting to Vulkan; the Vulkan install action is disabled with a gold explanation and recovery step when no `dinput8.dll` ASI loader is detected, and the backend rejects the install as well. Nexus and RDR2Mods downloads are user-initiated in a browser, then selected as archives; OptiScaler is fetched from its latest GitHub release. Progress and failures use native Qt controls. Do not invent a card grid.
 
 ### Save Manager
 
