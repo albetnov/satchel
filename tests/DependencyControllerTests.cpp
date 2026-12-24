@@ -95,19 +95,53 @@ class DependencyControllerTests final : public QObject {
         QFile loader(QDir(gamePath).filePath("dinput8.dll"));
         QVERIFY(loader.open(QIODevice::WriteOnly));
         loader.close();
+        QFile scriptHook(QDir(gamePath).filePath("ScriptHookRDR2.dll"));
+        QVERIFY(scriptHook.open(QIODevice::WriteOnly));
+        scriptHook.close();
 
         DependencyController controller(settingsPath);
         const QVariantMap result = controller.scan(gamePath);
+        QVERIFY(result.value("scripthook").toBool());
         QVERIFY(result.value("dinput8Loader").toBool());
         QCOMPARE(result.value("dinput8LoaderEvidence").toStringList(),
                  QStringList{QStringLiteral("dinput8.dll")});
         QCOMPARE(controller.savedScan(gamePath).value("dinput8Loader"), QVariant(true));
+        QVERIFY(controller.dinput8LoaderPresent());
 
         DependencyController reopened(settingsPath);
         reopened.setGamePath(gamePath);
         QVERIFY(reopened.scanResult().value("dinput8Loader").toBool());
         QCOMPARE(reopened.scanResult().value("dinput8LoaderEvidence").toStringList(),
                  QStringList{QStringLiteral("dinput8.dll")});
+        QVERIFY(reopened.dinput8LoaderPresent());
+    }
+
+    void refreshesDinput8LoaderCaseInsensitively() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString gamePath = QDir(root.path()).filePath("game");
+        QVERIFY(QDir().mkpath(gamePath));
+        QFile executable(QDir(gamePath).filePath("RDR2.exe"));
+        QVERIFY(executable.open(QIODevice::WriteOnly));
+        executable.close();
+
+        DependencyController controller(QDir(root.path()).filePath("satchel.ini"));
+        QSignalSpy presentChanged(&controller, &DependencyController::dinput8LoaderPresentChanged);
+        controller.setGamePath(gamePath);
+        QVERIFY(!controller.dinput8LoaderPresent());
+        QVERIFY(controller.scan(gamePath).value("dinput8Loader").toBool() == false);
+
+        QFile loader(QDir(gamePath).filePath("DINPUT8.DLL"));
+        QVERIFY(loader.open(QIODevice::WriteOnly));
+        loader.close();
+        controller.refreshDinput8Loader();
+        QVERIFY(controller.dinput8LoaderPresent());
+        QCOMPARE(presentChanged.count(), 1);
+
+        const QVariantMap rescanned = controller.scan(gamePath);
+        QVERIFY(rescanned.value("dinput8Loader").toBool());
+        QCOMPARE(rescanned.value("dinput8LoaderEvidence").toStringList(),
+                 QStringList{QStringLiteral("DINPUT8.DLL")});
     }
 
     void invalidScanClearsVisibleResult() {

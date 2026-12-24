@@ -32,6 +32,8 @@ qt_add_executable(dependency-installer-tests
     ../src/app/dependencies/UltimateAsiLoaderDownloader.cpp
     ../src/app/dependencies/UltimateAsiLoaderDownloader.h
     ../src/app/dependencies/ArchiveExtractor.cpp
+    ../src/app/dependencies/DependencyScanner.cpp
+    ../src/app/dependencies/DependencyScanResult.cpp
     ../src/app/dependencies/FileTransaction.cpp
     ../src/app/dependencies/PackageLayout.cpp
 )

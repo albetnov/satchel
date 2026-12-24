@@ -210,7 +210,7 @@ Each settings row puts a label and explanation to the left and its control to th
 
 ### Read-only logs and dependency rows
 
-Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, source guidance, current-session status, and install action. OptiScaler exposes a Vulkan/DirectX selector, defaulting to Vulkan; the Vulkan install action is disabled with a gold explanation and recovery step when no `dinput8.dll` ASI loader is detected, and the backend rejects the install as well. Nexus and RDR2Mods downloads are user-initiated in a browser, then selected as archives; OptiScaler is fetched from its latest GitHub release. Progress and failures use native Qt controls. Do not invent a card grid.
+Logs use the log-pane token, selectable monospace text, search, and an explicit read-only/sample caption. Dependencies are flat divided rows with a condensed name, source guidance, current-session status, and install action. OptiScaler exposes a Vulkan/DirectX selector, defaulting to Vulkan; the Vulkan install action is disabled with a gold explanation and recovery step when no `dinput8.dll` ASI loader (Ultimate ASI Loader or ScriptHook V2's bundled loader) is detected, and the backend rejects the install as well. Nexus and RDR2Mods downloads are user-initiated in a browser, then selected as archives; OptiScaler is fetched from its latest GitHub release. Progress and failures use native Qt controls. Do not invent a card grid.
 
 ### Save Manager
 

@@ -1,6 +1,7 @@
 #include "DependencyInstaller.h"
 
 #include "ArchiveExtractor.h"
+#include "DependencyScanner.h"
 #include "FileTransaction.h"
 #include "PackageLayout.h"
 
@@ -264,10 +265,11 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
         return fail("Choose a downloaded archive and a valid RDR 2 game folder.");
     if (!QFileInfo(gameDirectory.absoluteFilePath("RDR2.exe")).isFile())
         return fail("The selected folder does not contain RDR2.exe.");
+    const bool hasExistingLoader = DependencyScanner::hasDinput8Loader(request.gamePath);
     if (request.kind == DependencyKind::OptiScaler && request.graphicsApi == GraphicsApi::Vulkan) {
-        if (!QFileInfo(gameDirectory.filePath("dinput8.dll")).isFile())
+        if (!hasExistingLoader)
             return fail("Vulkan OptiScaler needs an ASI loader at RDR2/dinput8.dll. Install "
-                        "Ultimate ASI Loader or ScriptHook V2 first, then try again.");
+                        "ScriptHook V2 or Ultimate ASI Loader first, then try again.");
         if (!QFileInfo(request.optiPatcherPath).isFile())
             return fail("Vulkan OptiScaler also needs OptiPatcher.asi. Fetch the latest package "
                         "again to download it.");
@@ -291,7 +293,6 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
         return fail(operationError);
 
     QString notice;
-    const bool hasExistingLoader = QFileInfo(gameDirectory.filePath("dinput8.dll")).isFile();
     if (request.kind == DependencyKind::ScriptHook && hasExistingLoader) {
         InstallPlan preserved;
         for (const InstallFile& file : plan) {

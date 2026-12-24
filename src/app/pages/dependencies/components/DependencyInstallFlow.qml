@@ -22,7 +22,7 @@ Item {
         const backup = "Existing files are copied to Satchel's backup folder before they are replaced.";
         switch (flow.pendingInstall) {
         case 0:
-            return target + "For Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader (install Ultimate ASI Loader or ScriptHook V2 first). " + backup;
+            return target + "For Vulkan, OptiScaler is installed as OptiScaler.asi, OptiPatcher goes in the game-root plugins folder, and dinput8.dll must already provide an ASI loader (from ScriptHook V2 or Ultimate ASI Loader). " + backup;
         case 1:
             return target + "ScriptHookRDR2.dll is installed. If the archive includes dinput8.dll, its bundled ASI loader is only installed when no dinput8.dll exists yet, so an existing Ultimate ASI Loader is never replaced. " + backup;
         case 2:

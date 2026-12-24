@@ -36,7 +36,7 @@ Item {
     }
 
     function optiScalerAsiBlocked() {
-        return catalog.graphicsApi === "Vulkan" && catalog.gameFolderSelected && !!catalog.scan && Object.keys(catalog.scan).length > 0 && !catalog.scan.dinput8Loader;
+        return catalog.graphicsApi === "Vulkan" && catalog.gameFolderSelected && !!catalog.scan && Object.keys(catalog.scan).length > 0 && !dependencyController.dinput8LoaderPresent;
     }
 
     Theme {
@@ -155,7 +155,7 @@ Item {
                 updateAvailable: dependencyInstaller.optiScalerUpdateAvailable
                 updateChecking: dependencyInstaller.checkingOptiScalerUpdate
                 installBlocked: catalog.optiScalerAsiBlocked()
-                blockReason: "Vulkan OptiScaler installs OptiScaler.asi and needs an ASI loader at dinput8.dll. Install Ultimate ASI Loader or ScriptHook V2 first."
+                blockReason: "Vulkan OptiScaler installs OptiScaler.asi and needs an ASI loader at dinput8.dll. Install ScriptHook V2 or Ultimate ASI Loader first — either supplies dinput8.dll — or click Rescan if it is already present."
                 graphicsApi: catalog.graphicsApi
                 onGraphicsApiChanged: catalog.graphicsApiSelected(graphicsApi)
                 onFetchLatestRequested: catalog.fetchLatestRequested()

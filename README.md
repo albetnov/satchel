@@ -27,11 +27,11 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
 
 **Dependencies** installs the modding foundations (backing up existing files first):
 
-- **Ultimate ASI Loader:** Fetches `dinput8-x64.zip` from [ThirteenAG/Ultimate-ASI-Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases) or installs a selected archive, writing `dinput8.dll`. Installing it replaces an existing `dinput8.dll` after backing it up.
+- **Ultimate ASI Loader:** Fetches `dinput8-x64.zip` from [ThirteenAG/Ultimate-ASI-Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases) or installs a selected archive, writing `dinput8.dll`. ScriptHook V2's bundled `dinput8.dll` provides the same ASI loader; installing Ultimate ASI Loader replaces it after backing it up.
 - **ScriptHook V2:** Installs `ScriptHookRDR2.dll` and, when included in the archive, its bundled `dinput8.dll` ASI loader only if no `dinput8.dll` exists yet. An existing Ultimate ASI Loader is never replaced.
 - **Lenny's Mod Loader:** Installs the contents of the archive's `ModLoader` folder.
 - **OptiScaler:** Fetches the latest release for Vulkan or DirectX.
-  - **Vulkan:** Installs `OptiScaler.asi` and puts `OptiPatcher.asi` in `plugins/`. Requires an ASI loader at `RDR2/dinput8.dll` (install Ultimate ASI Loader or ScriptHook V2 here first); Satchel blocks the install and explains the requirement when none is found.
+  - **Vulkan:** Installs `OptiScaler.asi` and puts `OptiPatcher.asi` in `plugins/`. Requires a `dinput8.dll` ASI loader at the game root, supplied by either Ultimate ASI Loader or ScriptHook V2's bundled loader; Satchel blocks the install and explains the requirement when none is found.
   - **DirectX:** Installs `dxgi.dll`.
 
 ## Diagnostics (Experimental)

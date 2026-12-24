@@ -219,6 +219,54 @@ class DependencyInstallerTests final : public QObject {
         QVERIFY(readFile(game + "/OptiScaler.ini").contains("LoadAsiPlugins=true"));
     }
 
+    void scriptHookBundledLoaderSatisfiesVulkanOptiScaler() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString game = createGame(temp);
+
+        const QString scriptHookArchive = temp.filePath("scripthook.zip");
+        QVERIFY(writeZip(scriptHookArchive, {{"ScriptHookRDR2.dll", "scripthook"},
+                                             {"dinput8.dll", "bundled-loader"}}));
+        DependencyInstaller installer;
+        QSignalSpy completed(&installer, &DependencyInstaller::installCompleted);
+        installer.installArchive(1, scriptHookArchive, game, "Vulkan");
+        QTRY_COMPARE(completed.count(), 1);
+        QCOMPARE(readFile(game + "/dinput8.dll"), QByteArray("bundled-loader"));
+
+        const QString optiScalerArchive = temp.filePath("optiscaler.zip");
+        QVERIFY(
+            writeZip(optiScalerArchive, {{"OptiScaler.dll", "scaler"},
+                                         {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"}}));
+        const QString patcherPath = temp.filePath("OptiPatcher.asi");
+        QVERIFY(writeFile(patcherPath, "patcher"));
+
+        installer.installArchive(0, optiScalerArchive, game, "Vulkan", {}, patcherPath);
+        QTRY_COMPARE(completed.count(), 2);
+        QCOMPARE(readFile(game + "/dinput8.dll"), QByteArray("bundled-loader"));
+        QCOMPARE(readFile(game + "/OptiScaler.asi"), QByteArray("scaler"));
+        QCOMPARE(readFile(game + "/plugins/OptiPatcher.asi"), QByteArray("patcher"));
+        QVERIFY(readFile(game + "/OptiScaler.ini").contains("LoadAsiPlugins=true"));
+    }
+
+    void acceptsUppercaseDinput8LoaderForVulkanOptiScaler() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString game = createGame(temp);
+        QVERIFY(writeFile(game + "/DINPUT8.DLL", "bundled-loader"));
+        const QString archivePath = temp.filePath("optiscaler.zip");
+        QVERIFY(writeZip(archivePath, {{"OptiScaler.dll", "scaler"},
+                                       {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"}}));
+        const QString patcherPath = temp.filePath("OptiPatcher.asi");
+        QVERIFY(writeFile(patcherPath, "patcher"));
+
+        DependencyInstaller installer;
+        QSignalSpy completed(&installer, &DependencyInstaller::installCompleted);
+        installer.installArchive(0, archivePath, game, "Vulkan", {}, patcherPath);
+        QTRY_COMPARE(completed.count(), 1);
+        QCOMPARE(readFile(game + "/DINPUT8.DLL"), QByteArray("bundled-loader"));
+        QCOMPARE(readFile(game + "/OptiScaler.asi"), QByteArray("scaler"));
+    }
+
     void allowsDirectXOptiScalerWithoutAsiLoader() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());

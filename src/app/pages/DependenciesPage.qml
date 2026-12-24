@@ -14,16 +14,23 @@ Item {
 
     Component.onCompleted: {
         dependencyController.gamePath = gamePath;
+        dependencyController.refreshDinput8Loader();
         if (gameFolderSelected && Object.keys(dependencyController.savedScan(gamePath)).length === 0)
             rescan();
     }
     onGamePathChanged: {
         dependencyController.gamePath = gamePath;
+        dependencyController.refreshDinput8Loader();
         if (Object.keys(dependencyController.savedScan(gamePath)).length === 0 && gameFolderSelected)
             rescan();
     }
+    onVisibleChanged: {
+        if (visible)
+            dependencyController.refreshDinput8Loader();
+    }
 
     function rescan() {
+        dependencyController.refreshDinput8Loader();
         dependencyController.scanAsync(gamePath);
     }
 

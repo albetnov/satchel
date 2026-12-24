@@ -4,6 +4,20 @@
 #include <QDir>
 #include <QFileInfo>
 
+QString DependencyScanner::dinput8LoaderFile(const QString& gamePath) {
+    const QDir gameDir(QDir::fromNativeSeparators(gamePath.trimmed()));
+    const QStringList entries = gameDir.entryList(QDir::Files);
+    for (const QString& entry : entries) {
+        if (entry.compare(QStringLiteral("dinput8.dll"), Qt::CaseInsensitive) == 0)
+            return entry;
+    }
+    return {};
+}
+
+bool DependencyScanner::hasDinput8Loader(const QString& gamePath) {
+    return !dinput8LoaderFile(gamePath).isEmpty();
+}
+
 DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
     const QDir gameDir(QDir::fromNativeSeparators(gamePath.trimmed()));
     const auto exists = [&gameDir](const QString& relative) {
@@ -31,8 +45,9 @@ DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
     if (exists("ScriptHookConfig.ini"))
         scriptHook << "ScriptHookConfig.ini";
     QStringList dinput8Loader;
-    if (exists("dinput8.dll"))
-        dinput8Loader << "dinput8.dll";
+    const QString loaderFile = dinput8LoaderFile(gamePath);
+    if (!loaderFile.isEmpty())
+        dinput8Loader << loaderFile;
     return {QDateTime::currentDateTime().toString(Qt::ISODate),
             optiscaler.contains("OptiScaler.ini") || optiscaler.contains("OptiScaler.asi"),
             optiscaler,
@@ -40,6 +55,6 @@ DependencyScanResult DependencyScanner::scan(const QString& gamePath) {
             lml,
             scriptHook.contains("ScriptHookRDR2.dll"),
             scriptHook,
-            dinput8Loader.contains("dinput8.dll"),
+            !loaderFile.isEmpty(),
             dinput8Loader};
 }

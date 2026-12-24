@@ -19,6 +19,7 @@ DependencyController::DependencyController(QString settingsFilePath, QObject* pa
                 setError(error);
                 m_scanResult = scanResult;
                 emit scanResultChanged();
+                refreshDinput8Loader();
                 setScanning(false);
             });
 }
@@ -35,6 +36,15 @@ QVariantMap DependencyController::scanResult() const {
 QString DependencyController::gamePath() const { return m_gamePath; }
 QString DependencyController::error() const { return m_error; }
 bool DependencyController::scanning() const { return m_scanning; }
+bool DependencyController::dinput8LoaderPresent() const { return m_dinput8LoaderPresent; }
+
+void DependencyController::refreshDinput8Loader() {
+    const bool present = DependencyScanner::hasDinput8Loader(m_gamePath);
+    if (present == m_dinput8LoaderPresent)
+        return;
+    m_dinput8LoaderPresent = present;
+    emit dinput8LoaderPresentChanged();
+}
 
 void DependencyController::setGamePath(const QString& path) {
     if (m_gamePath == path)
@@ -44,6 +54,7 @@ void DependencyController::setGamePath(const QString& path) {
     emit gamePathChanged();
     m_scanResult = DependencyScanResult::fromVariantMap(savedScan(path));
     emit scanResultChanged();
+    refreshDinput8Loader();
 }
 
 QVariantMap DependencyController::savedScan(const QString& path) const {
@@ -68,6 +79,7 @@ QVariantMap DependencyController::scan(const QString& path) {
         setError({});
     m_scanResult = scanned;
     emit scanResultChanged();
+    refreshDinput8Loader();
     return scanResult();
 }
 
@@ -76,6 +88,7 @@ void DependencyController::scanAsync(const QString& path) {
         return;
     setGamePath(path);
     m_scanPath = path;
+    refreshDinput8Loader();
     setScanning(true);
     m_scanWatcher.setFuture(QtConcurrent::run([path]() {
         const QString validationError = GameLocator::validateGamePath(path);
