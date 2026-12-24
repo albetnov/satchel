@@ -5,6 +5,7 @@
 CMakeUserPresets.json
 compile_commands.json
 .qmlls.ini
+/vcpkg_installed/
 
 # Developer-specific IDE settings
 *.user

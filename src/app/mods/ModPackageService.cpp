@@ -24,7 +24,7 @@
 namespace {
 bool isSafeRelativePath(const QString& path) {
     const QString normalized = QDir::fromNativeSeparators(path);
-    const QString clean = QDir::cleanPath(normalized);
+    const QString clean = QDir::fromNativeSeparators(QDir::cleanPath(normalized));
     return !normalized.isEmpty() && !QDir::isAbsolutePath(normalized) && clean == normalized &&
            clean != "." && clean != ".." && !clean.startsWith(QStringLiteral("../"));
 }
@@ -46,9 +46,10 @@ bool isSafeStagedFile(const QString& rootPath, const QString& relativePath) {
             return false;
     }
     const QFileInfo target(current);
-    return target.isFile() && QFileInfo(root.absolutePath()).canonicalFilePath().size() > 0 &&
-           target.canonicalFilePath().startsWith(
-               QFileInfo(root.absolutePath()).canonicalFilePath() + QDir::separator());
+    const QString canonicalRoot =
+        QDir::fromNativeSeparators(QFileInfo(root.absolutePath()).canonicalFilePath());
+    return target.isFile() && !canonicalRoot.isEmpty() &&
+           QDir::fromNativeSeparators(target.canonicalFilePath()).startsWith(canonicalRoot + '/');
 }
 
 QString lmlFolderKey(const QString& folder) {

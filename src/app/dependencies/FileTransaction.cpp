@@ -6,8 +6,8 @@
 namespace {
 bool containsSymlink(const QDir& root, const QString& target) {
     QString currentPath = root.absolutePath();
-    const QString relativePath = root.relativeFilePath(target);
-    const QStringList parts = relativePath.split(QDir::separator(), Qt::SkipEmptyParts);
+    const QString relativePath = QDir::fromNativeSeparators(root.relativeFilePath(target));
+    const QStringList parts = relativePath.split('/', Qt::SkipEmptyParts);
     for (const QString& part : parts) {
         currentPath = QDir(currentPath).filePath(part);
         if (QFileInfo(currentPath).isSymLink())
@@ -67,11 +67,11 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
         return result;
     };
 
-    const QString root = QDir::cleanPath(gameDirectory.absolutePath());
+    const QString root = QDir::fromNativeSeparators(QDir::cleanPath(gameDirectory.absolutePath()));
     for (const InstallFile& file : plan) {
-        const QString target =
-            QDir::cleanPath(gameDirectory.absoluteFilePath(file.destinationPath));
-        if (!target.startsWith(root + QDir::separator()))
+        const QString target = QDir::fromNativeSeparators(
+            QDir::cleanPath(gameDirectory.absoluteFilePath(file.destinationPath)));
+        if (!target.startsWith(root + '/'))
             return fail("The package maps a file outside the game folder.");
         if (containsSymlink(QDir(root), target))
             return fail("An install path contains a symbolic link. Remove or replace it before "
@@ -80,8 +80,8 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
         const QFileInfo existing(target);
         QString backup;
         if (existing.exists()) {
-            backup = QDir::cleanPath(
-                QDir(backupRoot).absoluteFilePath(QDir(root).relativeFilePath(target)));
+            backup = QDir::cleanPath(QDir(backupRoot).absoluteFilePath(
+                QDir::fromNativeSeparators(QDir(root).relativeFilePath(target))));
             if (!operations.makePath(QFileInfo(backup).absolutePath()) ||
                 !operations.copy(target, backup))
                 return fail("Could not back up an existing file. Installation stopped.");

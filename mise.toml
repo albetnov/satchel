@@ -1,21 +1,24 @@
 [tools]
 ccache = "latest"
 cmake = "4.4.5"
-mold = "latest"
+mold = { version = "latest", platforms = ["linux", "darwin"] }
 ninja = "1.13.2"
 
 [tasks.configure]
 description = "Configure the desktop development build"
 run = "cmake --preset dev"
+run_windows = "cmake --preset dev-windows"
 
 [tasks.build]
 description = "Build the application into bin/"
 depends = ["configure"]
 run = "cmake --build --preset dev"
+run_windows = "cmake --build --preset dev-windows"
 
 [tasks."build:release"]
 description = "Build the optimized application into bin/"
 run = ["cmake --preset release", "cmake --build --preset release --clean-first"]
+run_windows = ["cmake --preset release-windows", "cmake --build --preset release-windows --clean-first"]
 
 [tasks."build:appimage"]
 description = "Build a local Linux AppImage at satchel-x86_64.AppImage (requires ImageMagick)"
@@ -42,21 +45,25 @@ echo "Built $PWD/satchel-x86_64.AppImage"
 description = "Build and launch the application"
 depends = ["build"]
 run = "cmake --build --preset dev --target run-app"
+run_windows = "cmake --build --preset dev-windows --target run-app"
 
 [tasks."lint:cpp"]
 description = "Analyze application C++ with clang-tidy"
 depends = ["build"]
 run = "cmake --build --preset dev --target lint-cpp"
+run_windows = "cmake --build --preset dev-windows --target lint-cpp"
 
 [tasks."lint:cpp:full"]
 description = "Run clang-tidy on all application sources without using the cache"
 depends = ["build"]
 run = "cmake --build --preset dev --target lint-cpp-full"
+run_windows = "cmake --build --preset dev-windows --target lint-cpp-full"
 
 [tasks."lint:qml"]
 description = "Check QML types, bindings, and deprecated features"
 depends = ["build"]
 run = "cmake --build --preset dev --target all_qmllint"
+run_windows = "cmake --build --preset dev-windows --target all_qmllint"
 
 [tasks.lint]
 description = "Run C++ and QML lint checks in sequence"
@@ -66,11 +73,13 @@ run = [{ task = "lint:cpp" }, { task = "lint:qml" }]
 description = "Format application C++ and QML in place"
 depends = ["configure"]
 run = "cmake --build --preset dev --target format"
+run_windows = "cmake --build --preset dev-windows --target format"
 
 [tasks."format:check"]
 description = "Check C++ and QML formatting without editing files"
 depends = ["configure"]
 run = "cmake --build --preset dev --target format-check"
+run_windows = "cmake --build --preset dev-windows --target format-check"
 
 [tasks.test]
 description = "Run backend behavior tests"
@@ -89,3 +98,4 @@ run = [{ task = "lint" }, { task = "test" }, { task = "format:check" }]
 description = "Capture sample-data screens using the offscreen software renderer"
 depends = ["build"]
 run = "cmake --build --preset dev --target capture"
+run_windows = "cmake --build --preset dev-windows --target capture"

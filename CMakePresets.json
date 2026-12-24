@@ -1,27 +1,82 @@
 {
   "version": 5,
-  "configurePresets": [{
-    "name": "dev", "displayName": "Desktop development", "generator": "Ninja",
-    "binaryDir": "${sourceDir}/build/dev",
-    "cacheVariables": {
-      "CMAKE_BUILD_TYPE": "Debug",
-      "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
-      "CMAKE_LINKER_TYPE": "MOLD",
-      "CMAKE_EXPORT_COMPILE_COMMANDS": true
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Desktop development",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true
+      }
+    },
+    {
+      "name": "dev-windows",
+      "displayName": "Desktop development (Windows/MSVC alias)",
+      "inherits": "dev",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "CMAKE_LINKER_TYPE": "",
+        "CMAKE_PREFIX_PATH": "$env{QT_DIR}",
+        "VCPKG_TARGET_TRIPLET": "x64-windows",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "inherits": "dev",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_LINKER_TYPE": "LLD"
+      }
+    },
+    {
+      "name": "release-windows",
+      "displayName": "Release (Windows/MSVC alias)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/release",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_LINKER_TYPE": "",
+        "CMAKE_PREFIX_PATH": "$env{QT_DIR}",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
+      }
+    },
+    {
+      "name": "asan",
+      "displayName": "AddressSanitizer",
+      "inherits": "dev",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "binaryDir": "${sourceDir}/build/asan",
+      "cacheVariables": {
+        "ENABLE_ASAN": true,
+        "CMAKE_LINKER_TYPE": "MOLD"
+      }
     }
-  }, {
-    "name": "release", "displayName": "Release", "inherits": "dev",
-    "binaryDir": "${sourceDir}/build/release",
-    "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "CMAKE_LINKER_TYPE": "LLD"}
-  }, {
-    "name": "asan", "displayName": "AddressSanitizer", "inherits": "dev",
-    "binaryDir": "${sourceDir}/build/asan",
-    "cacheVariables": {"ENABLE_ASAN": true}
-  }],
+  ],
   "buildPresets": [
     {"name": "dev", "configurePreset": "dev"},
+    {"name": "dev-windows", "configurePreset": "dev-windows"},
     {"name": "release", "configurePreset": "release"},
+    {"name": "release-windows", "configurePreset": "release-windows"},
     {"name": "asan-tests", "configurePreset": "asan", "targets": ["tests/all"]}
   ],
-  "testPresets": [{"name": "asan", "configurePreset": "asan", "output": {"outputOnFailure": true}}]
+  "testPresets": [
+    {"name": "asan", "configurePreset": "asan", "output": {"outputOnFailure": true}}
+  ]
 }

@@ -164,53 +164,54 @@ qt_add_executable(conflict-scanner-page-quick-tests
     ConflictScannerPageQuickTests.cpp
 )
 set_source_files_properties(
-    ../src/app/Theme.qml PROPERTIES QT_RESOURCE_ALIAS Theme.qml
+    "${CMAKE_SOURCE_DIR}/src/app/Theme.qml" PROPERTIES QT_RESOURCE_ALIAS Theme.qml
 )
 set_source_files_properties(
-    ../src/app/components/ActionButton.qml PROPERTIES QT_RESOURCE_ALIAS ActionButton.qml
+    "${CMAKE_SOURCE_DIR}/src/app/components/ActionButton.qml" PROPERTIES QT_RESOURCE_ALIAS ActionButton.qml
 )
 set_source_files_properties(
-    ../src/app/components/Caption.qml PROPERTIES QT_RESOURCE_ALIAS Caption.qml
+    "${CMAKE_SOURCE_DIR}/src/app/components/Caption.qml" PROPERTIES QT_RESOURCE_ALIAS Caption.qml
 )
 set_source_files_properties(
-    ../src/app/pages/ConflictScannerPage.qml PROPERTIES QT_RESOURCE_ALIAS ConflictScannerPage.qml
+    "${CMAKE_SOURCE_DIR}/src/app/pages/ConflictScannerPage.qml" PROPERTIES QT_RESOURCE_ALIAS ConflictScannerPage.qml
 )
 set_source_files_properties(
-    ../src/app/pages/conflicts/components/ConflictFindingRow.qml
+    "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictFindingRow.qml"
     PROPERTIES QT_RESOURCE_ALIAS ConflictFindingRow.qml
 )
 set_source_files_properties(
-    ../src/app/pages/conflicts/components/ConflictFindingDetail.qml
+    "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictFindingDetail.qml"
     PROPERTIES QT_RESOURCE_ALIAS ConflictFindingDetail.qml
 )
 set_source_files_properties(
-    ../src/app/pages/conflicts/components/ConflictWarningList.qml
+    "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictWarningList.qml"
     PROPERTIES QT_RESOURCE_ALIAS ConflictWarningList.qml
 )
 set_source_files_properties(
-    ../src/app/components/Rule.qml PROPERTIES QT_RESOURCE_ALIAS Rule.qml
+    "${CMAKE_SOURCE_DIR}/src/app/components/Rule.qml" PROPERTIES QT_RESOURCE_ALIAS Rule.qml
 )
 set_source_files_properties(
-    ../src/app/components/Tag.qml PROPERTIES QT_RESOURCE_ALIAS Tag.qml
+    "${CMAKE_SOURCE_DIR}/src/app/components/Tag.qml" PROPERTIES QT_RESOURCE_ALIAS Tag.qml
 )
 set_source_files_properties(
-    ../src/app/pages/inventory/components/PresetList.qml PROPERTIES QT_RESOURCE_ALIAS PresetList.qml
+    "${CMAKE_SOURCE_DIR}/src/app/pages/inventory/components/PresetList.qml" PROPERTIES QT_RESOURCE_ALIAS PresetList.qml
 )
 qt_add_qml_module(conflict-scanner-page-quick-tests
     URI Rdr2ModManager
     VERSION 1.0
+    NO_CACHEGEN
     NO_IMPORT_SCAN
     QML_FILES
-        ../src/app/Theme.qml
-        ../src/app/components/ActionButton.qml
-        ../src/app/components/Caption.qml
-        ../src/app/components/Rule.qml
-        ../src/app/components/Tag.qml
-        ../src/app/pages/ConflictScannerPage.qml
-        ../src/app/pages/conflicts/components/ConflictFindingRow.qml
-        ../src/app/pages/conflicts/components/ConflictFindingDetail.qml
-        ../src/app/pages/conflicts/components/ConflictWarningList.qml
-        ../src/app/pages/inventory/components/PresetList.qml
+        "${CMAKE_SOURCE_DIR}/src/app/Theme.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/components/ActionButton.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/components/Caption.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/components/Rule.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/components/Tag.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/pages/ConflictScannerPage.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictFindingRow.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictFindingDetail.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/pages/conflicts/components/ConflictWarningList.qml"
+        "${CMAKE_SOURCE_DIR}/src/app/pages/inventory/components/PresetList.qml"
 )
 target_link_libraries(conflict-scanner-page-quick-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(conflict-scanner-page-quick-tests PRIVATE

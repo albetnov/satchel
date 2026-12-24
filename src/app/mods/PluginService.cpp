@@ -16,7 +16,7 @@
 namespace {
 bool isSafeRelativePath(const QString& path) {
     const QString normalized = QDir::fromNativeSeparators(path);
-    const QString clean = QDir::cleanPath(normalized);
+    const QString clean = QDir::fromNativeSeparators(QDir::cleanPath(normalized));
     return !normalized.isEmpty() && !QDir::isAbsolutePath(normalized) && clean == normalized &&
            clean != "." && clean != ".." && !clean.startsWith(QStringLiteral("../"));
 }
@@ -178,9 +178,11 @@ bool buildPlan(const QVariantMap& plugin, const QString& targetRootPath, QVector
             }
             destinations.insert(folded);
             const QFileInfo sourceInfo(QDir(payloadRoot).filePath(entry.source));
+            const QString canonicalPayloadRoot =
+                QDir::fromNativeSeparators(QFileInfo(payloadRoot).canonicalFilePath());
             if (!sourceInfo.isFile() || sourceInfo.isSymLink() ||
-                !sourceInfo.canonicalFilePath().startsWith(
-                    QFileInfo(payloadRoot).canonicalFilePath() + QDir::separator())) {
+                !QDir::fromNativeSeparators(sourceInfo.canonicalFilePath())
+                     .startsWith(canonicalPayloadRoot + '/')) {
                 error = QStringLiteral("A mapped source file is missing or unsafe: %1")
                             .arg(entry.source);
                 return false;
@@ -229,9 +231,10 @@ bool revertInternal(QVariantMap& plugin, const QString& targetRootAbsolute,
                 }
             }
             QDir parent = QFileInfo(destinationPath).dir();
-            while (
-                parent.absolutePath().startsWith(targetRoot.absolutePath() + QDir::separator()) &&
-                parent.absolutePath() != targetRoot.absolutePath() &&
+            const QString targetRootPath = QDir::fromNativeSeparators(targetRoot.absolutePath());
+            while (QDir::fromNativeSeparators(parent.absolutePath())
+                       .startsWith(targetRootPath + '/') &&
+                   QDir::fromNativeSeparators(parent.absolutePath()) != targetRootPath &&
                 parent.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)
                     .isEmpty()) {
                 const QString parentPath = parent.absolutePath();

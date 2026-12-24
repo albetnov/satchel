@@ -45,3 +45,18 @@ mise run run        # build and launch
 mise run build      # output in bin/
 mise run build:release
 mise run build:appimage # requires ImageMagick (convert); writes satchel-x86_64.AppImage
+```
+
+**Windows:** set `QT_DIR` to your Qt 6.8+ MSVC install prefix and ensure
+`VCPKG_ROOT` points at your vcpkg checkout (both are consumed by the
+`dev-windows`/`release-windows` presets: Qt via `CMAKE_PREFIX_PATH`, vcpkg via
+its toolchain file, which applies `vcpkg.json` — LibArchive + libwebp — in
+manifest mode). Also install Qt's optional **Qt Image Formats** addon
+(MaintenanceTool) — it provides `qwebp.dll`, without which WebP thumbnails
+fail to load. Then `mise run build` (or `cmake --preset dev-windows`) works —
+mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`); libwebp is
+optional at configure time. To package a runnable folder,
+run `packaging\windows\deploy.ps1` — it runs `windeployqt`, copies
+`imageformats\qwebp.dll`, and copies `libwebp*.dll` / `libwebpmux*.dll` /
+`libwebpdemux*.dll`, without which Discovery/FOMOD WebP thumbnails fail at
+runtime.

@@ -76,25 +76,28 @@ jobs:
           asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QML2_IMPORT_PATH -u QML_IMPORT_PATH APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "./$asset" --capture "$RUNNER_TEMP/satchel-capture"
           test -n "$(find "$RUNNER_TEMP/satchel-capture" -name '*.png' -print -quit)"
-      - name: Download corresponding Qt source
-        run: |
-          curl -fL --retry 3 -o qt-everywhere-src-6.8.3.tar.xz https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz
-          echo 'cdd3a69967208276bb01af7ace7dba0ba53e679f886a4cbe624225c60fb73f2c  qt-everywhere-src-6.8.3.tar.xz' | sha256sum -c -
       - name: Upload Linux release assets
         uses: actions/upload-artifact@v4
         with:
           name: linux-release
           path: |
             satchel-*-x86_64.AppImage
-            qt-everywhere-src-6.8.3.tar.xz
             appimage-runtime-source.tar.gz
-          retention-days: 7
+          retention-days: 1
 
   windows-build:
     name: Windows build
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'albetnov/satchel' &&
+      github.actor == github.repository_owner &&
+      github.ref_type == 'tag' &&
+      github.ref_protected &&
+      !github.event.repository.private
     needs: asan
     runs-on: windows-latest
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
@@ -102,46 +105,94 @@ jobs:
         with:
           version: '6.8.3'
           arch: 'win64_msvc2022_64'
-      - name: Install LibArchive (vcpkg)
+          archives: 'qtimageformats'
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}\vcpkg-cache
+          key: ${{ runner.os }}-vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'triplets/x64-windows-release.cmake', '.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-
+      - name: Ensure vcpkg binary cache directory exists
         shell: bash
-        run: '"$(cygpath -u "$VCPKG_ROOT")/vcpkg.exe" install libarchive:x64-windows'
+        run: mkdir -p "$(cygpath -u "${VCPKG_DEFAULT_BINARY_CACHE}")"
       - name: Configure
         shell: bash
-        run: cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$(cygpath -w "$VCPKG_ROOT")/scripts/buildsystems/vcpkg.cmake"
+        run: cmake --preset release-windows
       - name: Build application and tests
         shell: bash
         run: |
-          cmake --build build/windows --target rdr2-mod-manager
-          cmake --build build/windows --target tests/all
+          cmake --build --preset release-windows --target rdr2-mod-manager
+          cmake --build --preset release-windows --target tests/all
       - name: Run tests
         shell: bash
-        run: ctest --test-dir build/windows --output-on-failure
+        run: ctest --test-dir build/release --output-on-failure
       - name: Package Windows distribution
         shell: bash
         run: |
           mkdir -p dist
           cp bin/rdr2-mod-manager.exe dist/
           "$(cygpath -u "$QT_ROOT_DIR")/bin/windeployqt.exe" --release --compiler-runtime --no-translations --qmldir src/app dist/rdr2-mod-manager.exe
-          cp "$(cygpath -u "$VCPKG_ROOT")/installed/x64-windows/bin/libarchive.dll" dist/
+          cp bin/*.dll dist/
+          # archive.dll is libarchive's runtime (linked directly by the exe);
+          # it imports its codec DLLs, which windeployqt does not ship either.
+          # Copy the whole set from vcpkg and fail if any is absent.
+          found_archive=0
+          for d in vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin; do
+            if [ -f "$d/archive.dll" ]; then
+              for n in archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll; do
+                [ -f "$d/$n" ] && cp "$d/$n" dist/
+              done
+              found_archive=1; break
+            fi
+          done
+          if [ "$found_archive" != 1 ]; then
+            echo "ERROR: archive.dll not found under vcpkg_installed (vcpkg.json must include libarchive)" >&2
+            exit 1
+          fi
+          for dll in archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll; do
+            test -f "dist/$dll" || { echo "ERROR: dist/$dll missing -- archive.dll's import chain needs it at runtime" >&2; exit 1; }
+          done
+          # Qt's qwebp plugin (from the qtimageformats addon installed above)
+          # imports plain libwebp.dll/libwebpmux.dll/libwebpdemux.dll at
+          # runtime, and libwebp.dll itself imports libsharpyuv.dll;
+          # windeployqt ships none of them. Copy the vcpkg-built runtimes
+          # (packaging/windows/deploy.ps1 does the same) and fail if absent.
+          found_webp=0
+          for d in vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin bin; do
+            if [ -d "$d" ]; then
+              for f in "$d"/libwebp*.dll "$d"/libwebpmux*.dll "$d"/libwebpdemux*.dll "$d"/libsharpyuv*.dll "$d"/libwebpdecoder*.dll; do
+                [ -e "$f" ] || continue
+                cp "$f" dist/
+                found_webp=1
+              done
+            fi
+          done
+          if [ "$found_webp" != 1 ]; then
+            echo "ERROR: libwebp*.dll not found under vcpkg_installed (vcpkg.json must include libwebp)" >&2
+            exit 1
+          fi
+          test -f dist/imageformats/qwebp.dll || { echo "ERROR: imageformats/qwebp.dll not deployed -- is the qtimageformats addon installed?" >&2; exit 1; }
+          for dll in libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll; do
+            test -f "dist/$dll" || { echo "ERROR: dist/$dll missing -- qwebp.dll's import chain needs it at runtime" >&2; exit 1; }
+          done
       - name: Smoke test Windows binary
         shell: bash
         run: |
           QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./dist/rdr2-mod-manager.exe --capture build/windows-capture
           test -n "$(find build/windows-capture -name '*.png' -print -quit)"
       - name: Zip Windows distribution
-        if: github.ref_type == 'tag'
         shell: bash
         run: |
           asset="satchel-${GITHUB_REF_NAME//\//-}-windows-x64.zip"
           (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../$asset" . >/dev/null)
           echo "ASSET=$asset" >> "$GITHUB_ENV"
       - name: Upload Windows distribution
-        if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: ${{ env.ASSET }}
-          retention-days: 7
+          retention-days: 1
 
   publish:
     name: Publish release
@@ -168,6 +219,10 @@ jobs:
         with:
           name: windows-release
           path: windows-assets
+      - name: Download corresponding Qt source
+        run: |
+          curl -fL --retry 3 -o qt-everywhere-src-6.8.3.tar.xz https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz
+          echo 'cdd3a69967208276bb01af7ace7dba0ba53e679f886a4cbe624225c60fb73f2c  qt-everywhere-src-6.8.3.tar.xz' | sha256sum -c -
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -176,4 +231,4 @@ jobs:
           asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           windows_asset="satchel-${RELEASE_TAG//\//-}-windows-x64.zip"
           python3 .github/scripts/release-notes.py > release-notes.md
-          gh release create "$RELEASE_TAG" "linux-assets/$asset" "linux-assets/qt-everywhere-src-6.8.3.tar.xz" "linux-assets/appimage-runtime-source.tar.gz" "windows-assets/$windows_asset" --verify-tag --title "satchel-$RELEASE_TAG" --notes-file release-notes.md
+          gh release create "$RELEASE_TAG" "linux-assets/$asset" "qt-everywhere-src-6.8.3.tar.xz" "linux-assets/appimage-runtime-source.tar.gz" "windows-assets/$windows_asset" --verify-tag --title "satchel-$RELEASE_TAG" --notes-file release-notes.md

@@ -6,6 +6,7 @@
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 class ExceptionReporterControllerTests : public QObject {
     Q_OBJECT
@@ -32,11 +33,18 @@ void ExceptionReporterControllerTests::collectsAsynchronouslyAndExportsRedactedJ
             return session;
         });
     controller.setGamePath(game.path());
-    controller.setLmlLogPaths({QStringLiteral("file:///tmp/lml.log")});
+#ifdef Q_OS_WIN
+    const QString logUrl = QUrl::fromLocalFile(game.filePath(QStringLiteral("lml.log"))).toString();
+    const QString expectedLogPath = game.filePath(QStringLiteral("lml.log"));
+#else
+    const QString logUrl = QStringLiteral("file:///tmp/lml.log");
+    const QString expectedLogPath = QStringLiteral("/tmp/lml.log");
+#endif
+    controller.setLmlLogPaths({logUrl});
     controller.collectAsync();
     QTRY_VERIFY_WITH_TIMEOUT(controller.hasResult(), 5000);
     QVERIFY(!controller.collecting());
-    QCOMPARE(receivedLogs, QStringList{QStringLiteral("/tmp/lml.log")});
+    QCOMPARE(receivedLogs, QStringList{expectedLogPath});
     QCOMPARE(controller.result().value(QStringLiteral("reportId")).toString(),
              QStringLiteral("test-report"));
 

@@ -67,20 +67,49 @@ Item {
             overlayParent: page
             onBackRequested: page.compactDetail = false
         }
-        ColumnLayout {
+        Item {
             SplitView.fillWidth: true
             visible: page.host.mods.length === 0 && (!page.host.compact || page.compactDetail)
-            Layout.alignment: Qt.AlignCenter
-            Layout.leftMargin: 32
-            Layout.rightMargin: 32
-            Heading {
-                text: "No mods detected"
-                font.pixelSize: 28
-            }
-            Caption {
-                text: modController.scannedAt ? "No root ASI plugins or LML mod folders were found. Rescan after changing the game folder." : "Rescan the selected game folder to look for ASI plugins and LML mod folders."
-                Layout.fillWidth: true
-                Layout.maximumWidth: 420
+            Accessible.name: "No mods detected"
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 420)
+                spacing: 0
+                Heading {
+                    text: "No mods detected"
+                    font.pixelSize: 36
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                }
+                Caption {
+                    text: modController.error ? modController.error : modController.scannedAt ? "No root ASI plugins or LML mod folders were found here." : "Rescan the selected game folder to look for ASI plugins and LML mod folders."
+                    color: modController.error ? page.theme.gold : page.theme.muted
+                    font.pixelSize: 13
+                    lineHeight: 1.5
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                    Layout.topMargin: 12
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 24
+                    spacing: 8
+                    ActionButton {
+                        visible: !modController.error
+                        text: modController.scanning || dependencyController.scanning ? "Rescanning…" : "Rescan"
+                        primary: true
+                        enabled: page.host.gameFolderSelected && !modController.scanning && !dependencyController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty
+                        Accessible.name: "Rescan the selected game folder for ASI plugins and LML mod folders"
+                        onClicked: page.host.rescanAll()
+                    }
+                    ActionButton {
+                        visible: !modController.error
+                        text: "Add mod"
+                        enabled: page.host.gameFolderSelected && !modController.importing && !modController.inspecting && !modController.scanning && !modController.deleting && !dependencyInstaller.busy && !modFileController.iniDirty
+                        Accessible.name: "Add a mod from a local directory or archive"
+                        onClicked: packageImport.openArchivePicker()
+                    }
+                }
             }
         }
     }

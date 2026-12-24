@@ -51,8 +51,9 @@ class ModFileControllerTests final : public QObject {
         QTRY_VERIFY(!controller.iniLoading());
         QVERIFY(!controller.iniError().isEmpty());
         std::error_code error;
-        std::filesystem::create_directory_symlink(root.filePath("outside").toStdString(),
-                                                  root.filePath("game/link").toStdString(), error);
+        std::filesystem::create_directory_symlink(
+            QDir::toNativeSeparators(root.filePath("outside")).toStdString(),
+            QDir::toNativeSeparators(root.filePath("game/link")).toStdString(), error);
         if (error)
             QSKIP("Directory symlinks are unavailable");
         controller.loadIni(root.filePath("game"), "link/settings.ini");

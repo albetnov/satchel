@@ -147,9 +147,10 @@ class ConflictScannerTests final : public QObject {
         const auto result = ConflictScanner::scan(dir.path());
         QCOMPARE(result.claims.size(), 1);
         QCOMPARE(result.claims.constFirst().resolution, conflicts::Resolution::Resolved);
-        QCOMPARE(result.claims.constFirst().physicalPath,
-                 QFileInfo(QDir(dir.path()).filePath("lml/case/x64/mp009/content.xml"))
-                     .canonicalFilePath());
+        QCOMPARE(QDir::fromNativeSeparators(result.claims.constFirst().physicalPath),
+                 QDir::fromNativeSeparators(
+                     QFileInfo(QDir(dir.path()).filePath("lml/case/x64/mp009/content.xml"))
+                         .canonicalFilePath()));
         QVERIFY(!hasWarning(result, QStringLiteral("missing_resource")));
         QVERIFY(!hasWarning(result, QStringLiteral("ambiguous_source_path")));
     }
@@ -172,7 +173,8 @@ class ConflictScannerTests final : public QObject {
         bool fullPathReported = false;
         for (const auto& warning : result.warnings) {
             if (warning.category == QLatin1String("missing_resource") &&
-                warning.path.endsWith(QStringLiteral("/replace/not-installed/deep/asset.ytd")))
+                QDir::fromNativeSeparators(warning.path)
+                    .endsWith(QStringLiteral("/replace/not-installed/deep/asset.ytd")))
                 fullPathReported = true;
         }
         QVERIFY(fullPathReported);

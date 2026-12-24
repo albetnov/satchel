@@ -115,9 +115,11 @@ class FileTransactionTests final : public QObject {
 
         QVERIFY(QDir().mkpath(game));
         std::error_code symlinkError;
-        std::filesystem::create_directory_symlink(outside.toStdString(),
-                                                  (game + "/linked").toStdString(), symlinkError);
-        QVERIFY(!symlinkError);
+        std::filesystem::create_directory_symlink(
+            QDir::toNativeSeparators(outside).toStdString(),
+            QDir::toNativeSeparators(game + "/linked").toStdString(), symlinkError);
+        if (symlinkError)
+            QSKIP("Directory symlinks are unavailable");
         const auto linked = FileTransaction::apply(QDir(game), {{source, "linked/target.dll"}},
                                                    temp.filePath("backup2"));
         QVERIFY(!linked.success);

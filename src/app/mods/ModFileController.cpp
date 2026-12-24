@@ -20,9 +20,10 @@ QString fileReadError(const QString& path, const QString& detail) {
 }
 
 QString resolveFile(const QString& gamePath, const QString& relativePath, QString* error) {
-    const QString cleanedRelative = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
+    const QString normalizedRelative = QDir::fromNativeSeparators(relativePath);
+    const QString cleanedRelative = QDir::fromNativeSeparators(QDir::cleanPath(normalizedRelative));
     if (gamePath.isEmpty() || QDir::isAbsolutePath(cleanedRelative) ||
-        cleanedRelative != relativePath || cleanedRelative == QStringLiteral("..") ||
+        cleanedRelative != normalizedRelative || cleanedRelative == QStringLiteral("..") ||
         cleanedRelative.startsWith(QStringLiteral("../"))) {
         *error = QStringLiteral("The selected file path is invalid.");
         return {};
@@ -210,13 +211,25 @@ bool ModFileController::saveIni() {
         emit iniChanged();
         return false;
     }
-    QFile currentFile(m_iniAbsolutePath);
-    if (!currentFile.open(QIODevice::ReadOnly)) {
-        m_iniError = fileReadError(m_iniPath, currentFile.errorString());
-        emit iniChanged();
-        return false;
+    QByteArray currentBytes;
+    {
+        QFile currentFile(m_iniAbsolutePath);
+        if (!currentFile.open(QIODevice::ReadOnly)) {
+            m_iniError = fileReadError(m_iniPath, currentFile.errorString());
+            emit iniChanged();
+            return false;
+        }
+        if (currentFile.size() > MaximumIniBytes) {
+            m_iniError =
+                QStringLiteral("This file changed outside Satchel. Reload it before saving.");
+            emit iniChanged();
+            return false;
+        }
+        currentBytes = currentFile.readAll();
     }
-    if (currentFile.size() > MaximumIniBytes || currentFile.readAll() != m_iniOriginalBytes) {
+    // Close the read handle before QSaveFile replaces the file: Windows
+    // blocks the rename while the target is open.
+    if (currentBytes != m_iniOriginalBytes) {
         m_iniError = QStringLiteral("This file changed outside Satchel. Reload it before saving.");
         emit iniChanged();
         return false;

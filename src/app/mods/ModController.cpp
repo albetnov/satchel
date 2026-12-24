@@ -36,7 +36,7 @@ QString cleanPath(const QString& path) {
 
 bool isSafeRelativePath(const QString& path) {
     const QString normalized = QDir::fromNativeSeparators(path);
-    const QString clean = QDir::cleanPath(normalized);
+    const QString clean = QDir::fromNativeSeparators(QDir::cleanPath(normalized));
     return !normalized.isEmpty() && !QDir::isAbsolutePath(normalized) && clean == normalized &&
            clean != "." && clean != ".." && !clean.startsWith(QStringLiteral("../"));
 }

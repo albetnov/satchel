@@ -15,9 +15,9 @@ constexpr int MaxLegacyDepth = 64;
 constexpr int MaxCaseLookupEntries = 10000;
 
 bool isWithin(const QString& path, const QString& root) {
-    const QString cleanPath = QDir::cleanPath(path);
-    const QString cleanRoot = QDir::cleanPath(root);
-    return cleanPath == cleanRoot || cleanPath.startsWith(cleanRoot + QDir::separator());
+    const QString cleanPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
+    const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
+    return cleanPath == cleanRoot || cleanPath.startsWith(cleanRoot + '/');
 }
 
 QString relativeTo(const QString& root, const QString& path) {
@@ -84,7 +84,11 @@ bool ResourceResolver::resolveSourcePath(const QString& root, const QString& rel
         const QString& requested = components.at(index);
         QString candidate = QDir(current).filePath(requested);
         QFileInfo info(candidate);
-        if (!info.exists() && !info.isSymLink()) {
+        // On case-insensitive filesystems exists() succeeds with the manifest's
+        // casing and QFileInfo::fileName() echoes the requested casing, so
+        // always resolve against the directory listing to snap components to
+        // their on-disk names.
+        if (!info.isSymLink()) {
             QStringList matches;
             QDirIterator entries(current, QDir::AllEntries | QDir::Hidden | QDir::System |
                                               QDir::NoDotAndDotDot);
@@ -108,6 +112,9 @@ bool ResourceResolver::resolveSourcePath(const QString& root, const QString& rel
             if (matches.size() == 1) {
                 candidate = QDir(current).filePath(matches.constFirst());
                 info.setFile(candidate);
+            } else if (matches.isEmpty() && info.exists()) {
+                // Exact-case entry exists but no case-insensitive match was
+                // found (should not happen); keep the original candidate.
             }
         }
         current = candidate;

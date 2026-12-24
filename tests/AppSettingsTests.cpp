@@ -18,6 +18,13 @@ class AppSettingsTests final : public QObject {
     bool m_hadXdgConfigHome = false;
 
     QString expectedPath() const {
+#ifdef Q_OS_WIN
+        // QStandardPaths ignores XDG_CONFIG_HOME on Windows; AppConfigLocation is
+        // %LOCALAPPDATA%/<organization>/<application> (organization is unset here).
+        const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+        if (!localAppData.isEmpty())
+            return QDir(localAppData).filePath(QStringLiteral("Satchel/satchel.ini"));
+#endif
         return QDir(m_configHome.path()).filePath(QStringLiteral("Satchel/satchel.ini"));
     }
 
@@ -51,8 +58,9 @@ class AppSettingsTests final : public QObject {
 
     void defaultPathLivesInConfigFolderAndPersists() {
         const QString path = AppSettings::defaultFilePath();
-        QCOMPARE(path, expectedPath());
-        QVERIFY(!path.startsWith(QCoreApplication::applicationDirPath()));
+        QCOMPARE(QDir::fromNativeSeparators(path), QDir::fromNativeSeparators(expectedPath()));
+        QVERIFY(!QDir::fromNativeSeparators(path)
+                     .startsWith(QDir::fromNativeSeparators(QCoreApplication::applicationDirPath())));
         QVERIFY(QDir().exists(QFileInfo(path).absolutePath()));
 
         AppSettings settings(path);
@@ -73,7 +81,7 @@ class AppSettingsTests final : public QObject {
 
         const QString path = AppSettings::defaultFilePath();
         QVERIFY(QFile::remove(legacy));
-        QCOMPARE(path, expectedPath());
+        QCOMPARE(QDir::fromNativeSeparators(path), QDir::fromNativeSeparators(expectedPath()));
         QCOMPARE(AppSettings(path).gamePath(), QStringLiteral("/legacy/game"));
     }
 
@@ -86,7 +94,7 @@ class AppSettingsTests final : public QObject {
 
         const QString path = AppSettings::defaultFilePath();
         QVERIFY(QFile::remove(legacy));
-        QCOMPARE(path, expectedPath());
+        QCOMPARE(QDir::fromNativeSeparators(path), QDir::fromNativeSeparators(expectedPath()));
         QCOMPARE(AppSettings(path).gamePath(), QStringLiteral("/legacy/game"));
     }
 

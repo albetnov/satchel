@@ -1,8 +1,27 @@
 cmake_minimum_required(VERSION 3.29)
+# The linker type is consumed during project()'s compiler test, before any
+# post-project() guard can run. A build tree configured on Unix caches
+# CMAKE_LINKER_TYPE=MOLD; reusing it with MSVC (e.g. `cmake --preset
+# dev-windows` in build/dev) then fails inside CMakeTestCXXCompiler with
+# "LINKER_TYPE 'MOLD' is unknown". Clear that poisoned cache entry here,
+# before project(), and default the type per-compiler when unset.
+if(CMAKE_LINKER_TYPE STREQUAL "MOLD" AND (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows"))
+    unset(CMAKE_LINKER_TYPE CACHE)
+    message(STATUS "Cleared cached CMAKE_LINKER_TYPE=MOLD (unsupported by MSVC); using default linker")
+endif()
 project(Rdr2ModManager VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+if((NOT DEFINED CACHE{CMAKE_LINKER_TYPE} OR CMAKE_LINKER_TYPE STREQUAL "") AND NOT MSVC)
+    set(CMAKE_LINKER_TYPE MOLD CACHE STRING "Linker type; unset/empty defaults to MOLD off MSVC, empty on MSVC")
+endif()
+if(MSVC AND CMAKE_LINKER_TYPE STREQUAL "MOLD")
+    message(FATAL_ERROR
+        "CMAKE_LINKER_TYPE=MOLD is not supported for MSVC (mold is an ELF linker). "
+        "Use a preset without MOLD (dev, release, dev-windows, release-windows), "
+        "or set CMAKE_LINKER_TYPE to empty for the default link.exe.")
+endif()
 option(ENABLE_ASAN "Build with AddressSanitizer" OFF)
 if(ENABLE_ASAN)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR MSVC)
@@ -11,7 +30,19 @@ if(ENABLE_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
 endif()
+if(WIN32 AND NOT Qt6_FOUND AND NOT DEFINED ENV{QT_DIR} AND NOT DEFINED ENV{CMAKE_PREFIX_PATH})
+    message(FATAL_ERROR
+        "Qt 6.8+ not found and QT_DIR is unset. The dev-windows/release-windows presets "
+        "pass CMAKE_PREFIX_PATH=$env{QT_DIR}; set QT_DIR to your Qt install prefix "
+        "(e.g. C:\\Qt\\6.8.3\\msvc2022_64) and re-run, or pass -DCMAKE_PREFIX_PATH=<prefix>.")
+endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml)
+# Qt's WebP image plugin (qwebp) dynamically loads libwebp at runtime; nothing
+# in this target links it, so CMake cannot know to deploy it. Optional at
+# configure time: when found (e.g. via vcpkg) it is linked below so
+# libwebp*.dll ships beside the exe; when absent the build still succeeds
+# and packaging/windows/deploy.ps1 / CI copy the runtime at deploy time.
+find_package(WebP)
 find_package(LibArchive REQUIRED)
 if(NOT TARGET LibArchive::LibArchive AND TARGET libarchive::libarchive)
     # vcpkg names its imported target libarchive::libarchive.
@@ -204,6 +235,36 @@ qt_add_qml_module(rdr2-mod-manager
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
 target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
+if(TARGET WebP::webp)
+    # Link (but never call) so libwebp*.dll is deployed alongside the exe and
+    # Qt's qwebp plugin can load it at runtime. qwebp.dll itself comes from
+    # the Qt Image Formats addon (see packaging/windows/deploy.ps1 and CI).
+    target_link_libraries(rdr2-mod-manager PRIVATE WebP::webp)
+    if(TARGET WebP::mux)
+        target_link_libraries(rdr2-mod-manager PRIVATE WebP::mux)
+    endif()
+    if(TARGET WebP::demux)
+        target_link_libraries(rdr2-mod-manager PRIVATE WebP::demux)
+    endif()
+endif()
+if(WIN32)
+    # vcpkg runtimes imported by the exe's transitive closure (archive.dll +
+    # its codecs, WebP for qwebp) are not shipped by windeployqt and nothing
+    # copies them next to the exe. Copy the whole set at build time so
+    # in-tree runs from bin/ work; packaging still copies explicitly -- see
+    # packaging/windows/. Names are vcpkg MSVC spellings (z.dll, not zlib1.dll).
+    cmake_path(GET LibArchive_LIBRARY PARENT_PATH _vcpkg_bin)
+    foreach(_runtime_dll IN ITEMS
+            archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll
+            libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll libwebpdecoder.dll)
+        if(EXISTS "${_vcpkg_bin}/${_runtime_dll}")
+            add_custom_command(TARGET rdr2-mod-manager POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${_vcpkg_bin}/${_runtime_dll}" "$<TARGET_FILE_DIR:rdr2-mod-manager>"
+                VERBATIM)
+        endif()
+    endforeach()
+endif()
 include(cmake/DeveloperTools.cmake)
 
 include(CTest)

@@ -193,19 +193,21 @@ bool ExceptionReporterController::exportJson(const QString& selectedPath) {
     } else if (path.isEmpty()) {
         failure = QStringLiteral("Choose a file path for the report.");
     } else {
-        const QString gameRoot = QFileInfo(m_gamePath).canonicalFilePath();
+        const QString gameRoot = QDir::fromNativeSeparators(QFileInfo(m_gamePath).canonicalFilePath());
         const QFileInfo target(path);
-        const QString canonicalTarget = target.canonicalFilePath();
-        const QString canonicalParent = QFileInfo(target.absolutePath()).canonicalFilePath();
+        const QString canonicalTarget = QDir::fromNativeSeparators(target.canonicalFilePath());
+        const QString canonicalParent =
+            QDir::fromNativeSeparators(QFileInfo(target.absolutePath()).canonicalFilePath());
         const QString targetPath =
             canonicalTarget.isEmpty()
-                ? (canonicalParent.isEmpty() ? QDir::cleanPath(target.absoluteFilePath())
-                                             : QDir(canonicalParent).filePath(target.fileName()))
+                ? (canonicalParent.isEmpty()
+                       ? QDir::fromNativeSeparators(QDir::cleanPath(target.absoluteFilePath()))
+                       : QDir::fromNativeSeparators(
+                             QDir(canonicalParent).filePath(target.fileName())))
                 : canonicalTarget;
-        const QString rootPrefix =
-            gameRoot.isEmpty()
-                ? QString{}
-                : (gameRoot.endsWith(QDir::separator()) ? gameRoot : gameRoot + QDir::separator());
+        const QString rootPrefix = gameRoot.isEmpty()
+                                       ? QString{}
+                                       : (gameRoot.endsWith('/') ? gameRoot : gameRoot + '/');
         if (!gameRoot.isEmpty() && (targetPath == gameRoot || targetPath.startsWith(rootPrefix))) {
             failure = QStringLiteral("Choose a report location outside the game folder.");
         } else if (!QDir().mkpath(target.absolutePath())) {

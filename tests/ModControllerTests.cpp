@@ -12,6 +12,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QSet>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -65,6 +66,12 @@ class ModControllerTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // AppLocalDataLocation/AppDataLocation must resolve under a temp dir on
+        // every platform (XDG_DATA_HOME is ignored by Qt on Windows).
+        QStandardPaths::setTestModeEnabled(true);
+    }
+
     void catalogStoreRoundTripsOverrides() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -243,6 +250,8 @@ class ModControllerTests final : public QObject {
             QVERIFY(!component.toMap().value("enabled").toBool());
             QCOMPARE(component.toMap().value("state").toString(), QStringLiteral("disabled"));
         }
+        // Windows blocks QSaveFile's rename while mods.xml is open.
+        xml.close();
 
         QVERIFY(controller.setModEnabled(modKey, true));
         QVERIFY(QFileInfo::exists(game + "/plugin.asi"));
@@ -340,6 +349,8 @@ class ModControllerTests final : public QObject {
         QCOMPARE(document.elementsByTagName("Enabled").at(0).toElement().text(),
                  QStringLiteral("false"));
         QVERIFY(QFileInfo::exists(game + "/NA/map.ydr"));
+        // Windows blocks QSaveFile's rename while mods.xml is open.
+        xml.close();
 
         QVERIFY(controller.setModEnabled(modKey, true));
         QVERIFY(QFileInfo::exists(game + "/" + replacePath));
@@ -350,6 +361,8 @@ class ModControllerTests final : public QObject {
         QVERIFY(restoredDocument.setContent(&restoredXml));
         QCOMPARE(restoredDocument.elementsByTagName("Enabled").at(0).toElement().text(),
                  QStringLiteral("true"));
+        // Windows blocks QSaveFile's rename while mods.xml is open.
+        restoredXml.close();
 
         QSignalSpy deleted(&controller, &ModController::deleteFinished);
         QVERIFY(controller.deleteMod(modKey, {}));
