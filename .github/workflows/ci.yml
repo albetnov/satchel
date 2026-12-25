@@ -244,4 +244,11 @@ jobs:
           asset="satchel-${RELEASE_TAG//\//-}-x86_64.AppImage"
           windows_asset="satchel-${RELEASE_TAG//\//-}-windows-x64.zip"
           python3 .github/scripts/release-notes.py > release-notes.md
-          gh release create "$RELEASE_TAG" "linux-assets/$asset" "qt-everywhere-src-6.8.3.tar.xz" "linux-assets/appimage-runtime-source.tar.gz" "windows-assets/$windows_asset" --verify-tag --title "satchel-$RELEASE_TAG" --notes-file release-notes.md
+          # Title: "initial satchel release" for the first tag, then "satchel <tag>".
+          # The first-tag case is detected by having no preceding tag.
+          if git describe --tags --abbrev=0 "${RELEASE_TAG}^" >/dev/null 2>&1; then
+            title="satchel $RELEASE_TAG"
+          else
+            title="initial satchel release - $RELEASE_TAG"
+          fi
+          gh release create "$RELEASE_TAG" "linux-assets/$asset" "qt-everywhere-src-6.8.3.tar.xz" "linux-assets/appimage-runtime-source.tar.gz" "windows-assets/$windows_asset" --verify-tag --title "$title" --notes-file release-notes.md
