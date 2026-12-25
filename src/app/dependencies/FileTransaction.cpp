@@ -80,8 +80,9 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
         const QFileInfo existing(target);
         QString backup;
         if (existing.exists()) {
-            backup = QDir::cleanPath(QDir(backupRoot).absoluteFilePath(
-                QDir::fromNativeSeparators(QDir(root).relativeFilePath(target))));
+            backup = QDir::cleanPath(QDir(backupRoot)
+                                         .absoluteFilePath(QDir::fromNativeSeparators(
+                                             QDir(root).relativeFilePath(target))));
             if (!operations.makePath(QFileInfo(backup).absolutePath()) ||
                 !operations.copy(target, backup))
                 return fail("Could not back up an existing file. Installation stopped.");

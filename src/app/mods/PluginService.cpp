@@ -235,8 +235,8 @@ bool revertInternal(QVariantMap& plugin, const QString& targetRootAbsolute,
             while (QDir::fromNativeSeparators(parent.absolutePath())
                        .startsWith(targetRootPath + '/') &&
                    QDir::fromNativeSeparators(parent.absolutePath()) != targetRootPath &&
-                parent.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)
-                    .isEmpty()) {
+                   parent.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)
+                       .isEmpty()) {
                 const QString parentPath = parent.absolutePath();
                 if (!QDir().rmdir(parentPath))
                     break;

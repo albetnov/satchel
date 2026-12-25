@@ -21,8 +21,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <Windows.h>
 #include <TlHelp32.h>
+#include <Windows.h>
 #endif
 
 GameLaunchController::GameLaunchController(QObject* parent) : QObject(parent) {

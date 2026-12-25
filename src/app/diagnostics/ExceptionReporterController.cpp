@@ -193,7 +193,8 @@ bool ExceptionReporterController::exportJson(const QString& selectedPath) {
     } else if (path.isEmpty()) {
         failure = QStringLiteral("Choose a file path for the report.");
     } else {
-        const QString gameRoot = QDir::fromNativeSeparators(QFileInfo(m_gamePath).canonicalFilePath());
+        const QString gameRoot =
+            QDir::fromNativeSeparators(QFileInfo(m_gamePath).canonicalFilePath());
         const QFileInfo target(path);
         const QString canonicalTarget = QDir::fromNativeSeparators(target.canonicalFilePath());
         const QString canonicalParent =
@@ -205,9 +206,8 @@ bool ExceptionReporterController::exportJson(const QString& selectedPath) {
                        : QDir::fromNativeSeparators(
                              QDir(canonicalParent).filePath(target.fileName())))
                 : canonicalTarget;
-        const QString rootPrefix = gameRoot.isEmpty()
-                                       ? QString{}
-                                       : (gameRoot.endsWith('/') ? gameRoot : gameRoot + '/');
+        const QString rootPrefix =
+            gameRoot.isEmpty() ? QString{} : (gameRoot.endsWith('/') ? gameRoot : gameRoot + '/');
         if (!gameRoot.isEmpty() && (targetPath == gameRoot || targetPath.startsWith(rootPrefix))) {
             failure = QStringLiteral("Choose a report location outside the game folder.");
         } else if (!QDir().mkpath(target.absolutePath())) {
