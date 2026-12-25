@@ -119,7 +119,14 @@ export QMAKE="$qmake_wrapper"
 export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 export QML_SOURCES_PATHS="$root/src/app"
-export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland.so"
+# Only force-deploy platform plugins that survived the filter above; on CI
+# runners libqwayland.so is excluded when its Wayland dependencies are absent,
+# and linuxdeploy aborts if asked to deploy a removed plugin.
+extra_platform_plugins="libqoffscreen.so"
+if [[ -f "$filtered_plugins/platforms/libqwayland.so" ]]; then
+    extra_platform_plugins="libqoffscreen.so;libqwayland.so"
+fi
+export EXTRA_PLATFORM_PLUGINS="$extra_platform_plugins"
 export LDAI_OUTPUT="$output"
 "$linuxdeploy" --appdir "$appdir" --executable "$root/bin/satchel" \
     --desktop-file "$root/packaging/linux/satchel.desktop" \

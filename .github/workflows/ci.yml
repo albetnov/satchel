@@ -105,7 +105,7 @@ jobs:
         with:
           version: '6.8.3'
           arch: 'win64_msvc2022_64'
-          archives: 'qtimageformats'
+          modules: 'qtimageformats'
       - name: Cache vcpkg binary packages
         uses: actions/cache@v4
         with:
