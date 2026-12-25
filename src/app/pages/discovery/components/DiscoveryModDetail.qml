@@ -90,8 +90,11 @@ Item {
         interval: 80
         repeat: false
         onTriggered: {
+            // ScrollView's contentItem is a Flickable at runtime; qmllint sees QQuickItem.
+            // qmllint disable missing-property
             const flickable = detailScroll.contentItem;
             flickable.contentY = Math.max(0, flickable.contentHeight - flickable.height);
+            // qmllint enable missing-property
         }
     }
 

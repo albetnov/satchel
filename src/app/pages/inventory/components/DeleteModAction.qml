@@ -1,15 +1,14 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
 Item {
-    id: action
+    id: deleteAction
     required property var theme
     required property var selectedMod
     required property var overlayParent
     property bool editing: false
-    visible: !action.editing
+    visible: !deleteAction.editing
 
     signal deletionComplete(string message)
     signal deletionFailed(string message)
@@ -23,17 +22,17 @@ Item {
         enabled: !modController.scanning && !modController.importing && !modController.inspecting && !modController.deleting && !modFileController.iniDirty
         text: "Delete"
         quiet: true
-        onClicked: deleteDialog.openForMod(action.selectedMod)
-        Accessible.name: "Delete " + action.selectedMod.name
+        onClicked: deleteDialog.openForMod(deleteAction.selectedMod)
+        Accessible.name: "Delete " + deleteAction.selectedMod.name
     }
 
     DeleteModDialog {
         id: deleteDialog
-        parent: action.overlayParent
+        parent: deleteAction.overlayParent
         anchors.fill: parent
         z: 1001
-        theme: action.theme
-        onDeletionComplete: message => action.deletionComplete(message)
-        onDeletionFailed: message => action.deletionFailed(message)
+        theme: deleteAction.theme
+        onDeletionComplete: message => deleteAction.deletionComplete(message)
+        onDeletionFailed: message => deleteAction.deletionFailed(message)
     }
 }
