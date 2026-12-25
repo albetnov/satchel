@@ -151,7 +151,9 @@ jobs:
           # it imports its codec DLLs, which windeployqt does not ship either.
           # Copy the whole set from vcpkg and fail if any is absent.
           found_archive=0
-          for d in vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin; do
+          # vcpkg manifest mode installs into the build tree
+          # (build/release/vcpkg_installed), not the repo root.
+          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin; do
             if [ -f "$d/archive.dll" ]; then
               for n in archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll; do
                 [ -f "$d/$n" ] && cp "$d/$n" dist/
@@ -172,7 +174,7 @@ jobs:
           # windeployqt ships none of them. Copy the vcpkg-built runtimes
           # (packaging/windows/deploy.ps1 does the same) and fail if absent.
           found_webp=0
-          for d in vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin bin; do
+          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin bin; do
             if [ -d "$d" ]; then
               for f in "$d"/libwebp*.dll "$d"/libwebpmux*.dll "$d"/libwebpdemux*.dll "$d"/libsharpyuv*.dll "$d"/libwebpdecoder*.dll; do
                 [ -e "$f" ] || continue

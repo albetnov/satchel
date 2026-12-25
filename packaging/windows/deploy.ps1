@@ -81,8 +81,10 @@ Write-Host "copied imageformats\qwebp.dll"
 # libarchive features (vcpkg.json: bzip2/lz4/lzma/xar/zstd, defaults off) do
 # NOT pull iconv-2.dll/libxml2.dll -- do not re-add them to the required set;
 # generic libarchive builds that enable them are a different configuration.
+# vcpkg manifest mode installs under the build tree (build\*\vcpkg_installed),
+# not the repo root -- search there first.
 $archiveDlls = @()
-foreach ($dir in @("vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", $SourceDir, $QtBin)) {
+foreach ($dir in @("build\release\vcpkg_installed\x64-windows-release\bin", "build\release\vcpkg_installed\x64-windows\bin", "build\dev\vcpkg_installed\x64-windows\bin", "vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", $SourceDir, $QtBin)) {
     if ($dir -and (Test-Path (Join-Path $dir "archive.dll"))) {
         foreach ($n in @("archive.dll", "z.dll", "bz2.dll", "liblzma.dll", "lz4.dll", "zstd.dll")) {
             if (Test-Path (Join-Path $dir $n)) { $archiveDlls += Join-Path $dir $n }
@@ -106,9 +108,9 @@ foreach ($name in @("archive.dll", "z.dll", "bz2.dll", "liblzma.dll", "lz4.dll",
 # libwebp runtime for qwebp.dll. qwebp.dll imports plain libwebp.dll /
 # libwebpmux.dll / libwebpdemux.dll (no version suffix -- vcpkg/MSVC naming),
 # and libwebp.dll itself imports libsharpyuv.dll. Search every plausible
-# location: vcpkg manifest dirs, the build bin dir, the Qt bin dir.
+# location: vcpkg manifest dirs (build tree first), the build bin dir, Qt bin dir.
 $webpDlls = @()
-foreach ($dir in @("vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", $SourceDir, $QtBin)) {
+foreach ($dir in @("build\release\vcpkg_installed\x64-windows-release\bin", "build\release\vcpkg_installed\x64-windows\bin", "build\dev\vcpkg_installed\x64-windows\bin", "vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", $SourceDir, $QtBin)) {
     if ($dir -and (Test-Path $dir)) {
         foreach ($pat in @("libwebp*.dll", "libwebpmux*.dll", "libwebpdemux*.dll", "libsharpyuv*.dll", "libwebpdecoder*.dll")) {
             $webpDlls += Get-ChildItem $dir -Filter $pat -ErrorAction SilentlyContinue
