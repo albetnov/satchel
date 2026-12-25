@@ -21,8 +21,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <TlHelp32.h>
+// clang-format off
+// TlHelp32.h depends on types defined by Windows.h, so this order is required on MSVC.
 #include <Windows.h>
+#include <TlHelp32.h>
+// clang-format on
 #endif
 
 GameLaunchController::GameLaunchController(QObject* parent) : QObject(parent) {
