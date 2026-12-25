@@ -97,7 +97,8 @@ jobs:
       github.ref_type == 'tag' &&
       github.ref_protected &&
       !github.event.repository.private
-    needs: asan
+    # No `needs: asan`: the tagged SHA already passed ASan on its branch push
+    # (see the asan job's `if:`); re-running it here would double the compute.
     runs-on: windows-latest
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
