@@ -13,7 +13,11 @@ permissions:
 jobs:
   asan:
     name: AddressSanitizer tests
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    # The same SHA already ran ASan on its branch push; skip the redundant tag run.
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref_type == 'branch')) &&
+      (!github.event.repository.private || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +42,6 @@ jobs:
       github.ref_type == 'tag' &&
       github.ref_protected &&
       !github.event.repository.private
-    needs: asan
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +109,15 @@ jobs:
           version: '6.8.3'
           arch: 'win64_msvc2022_64'
           modules: 'qtimageformats'
+      - name: Export preset environment variables
+        shell: bash
+        run: |
+          # The *-windows presets expand $env{QT_DIR} and $env{VCPKG_ROOT};
+          # install-qt-action exports QT_ROOT_DIR instead and the runner
+          # image's preinstalled vcpkg lives at VCPKG_INSTALLATION_ROOT.
+          # Map them into the environment for all later steps.
+          echo "QT_DIR=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
       - name: Cache vcpkg binary packages
         uses: actions/cache@v4
         with:

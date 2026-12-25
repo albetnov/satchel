@@ -33,7 +33,7 @@ endif()
 if(WIN32 AND NOT Qt6_FOUND AND NOT DEFINED ENV{QT_DIR} AND NOT DEFINED ENV{CMAKE_PREFIX_PATH})
     message(FATAL_ERROR
         "Qt 6.8+ not found and QT_DIR is unset. The dev-windows/release-windows presets "
-        "pass CMAKE_PREFIX_PATH=$env{QT_DIR}; set QT_DIR to your Qt install prefix "
+        "pass CMAKE_PREFIX_PATH=\$env{QT_DIR}; set QT_DIR to your Qt install prefix "
         "(e.g. C:\\Qt\\6.8.3\\msvc2022_64) and re-run, or pass -DCMAKE_PREFIX_PATH=<prefix>.")
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml)
