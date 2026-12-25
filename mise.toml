@@ -82,9 +82,9 @@ run = "cmake --build --preset dev --target format-check"
 run_windows = "cmake --build --preset dev-windows --target format-check"
 
 [tasks.test]
-description = "Run backend behavior tests"
+description = "Build and run backend behavior tests"
 depends = ["build"]
-run = "ctest --test-dir build/dev --output-on-failure"
+run = ["cmake --build --preset dev --target tests/all", "ctest --test-dir build/dev --output-on-failure"]
 
 [tasks."test:asan"]
 description = "Build and run backend tests with AddressSanitizer"
