@@ -50,7 +50,7 @@ jobs:
       - name: Build release executable
         run: |
           cmake --preset release -DCMAKE_SKIP_RPATH=ON
-          cmake --build --preset release --target rdr2-mod-manager
+          cmake --build --preset release --target satchel
       - name: Download and verify packaging tools
         run: |
           mkdir -p build/appimage-tools
@@ -122,7 +122,7 @@ jobs:
       - name: Build application and tests
         shell: bash
         run: |
-          cmake --build --preset release-windows --target rdr2-mod-manager
+          cmake --build --preset release-windows --target satchel
           cmake --build --preset release-windows --target tests/all
       - name: Run tests
         shell: bash
@@ -131,8 +131,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp bin/rdr2-mod-manager.exe dist/
-          "$(cygpath -u "$QT_ROOT_DIR")/bin/windeployqt.exe" --release --compiler-runtime --no-translations --qmldir src/app dist/rdr2-mod-manager.exe
+          cp bin/satchel.exe dist/
+          "$(cygpath -u "$QT_ROOT_DIR")/bin/windeployqt.exe" --release --compiler-runtime --no-translations --qmldir src/app dist/satchel.exe
           cp bin/*.dll dist/
           # archive.dll is libarchive's runtime (linked directly by the exe);
           # it imports its codec DLLs, which windeployqt does not ship either.
@@ -179,7 +179,7 @@ jobs:
       - name: Smoke test Windows binary
         shell: bash
         run: |
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./dist/rdr2-mod-manager.exe --capture build/windows-capture
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./dist/satchel.exe --capture build/windows-capture
           test -n "$(find build/windows-capture -name '*.png' -print -quit)"
       - name: Zip Windows distribution
         shell: bash

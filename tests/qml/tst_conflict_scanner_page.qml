@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
-import Rdr2ModManager 1.0
+import Satchel 1.0
 
 TestCase {
     id: testCase

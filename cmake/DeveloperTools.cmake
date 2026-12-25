@@ -1,7 +1,7 @@
 # Keep platform-specific executable paths inside CMake, not task shell commands.
 add_custom_target(run-app
-    COMMAND "$<TARGET_FILE:rdr2-mod-manager>"
-    DEPENDS rdr2-mod-manager
+    COMMAND "$<TARGET_FILE:satchel>"
+    DEPENDS satchel
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     USES_TERMINAL
     VERBATIM
@@ -10,11 +10,11 @@ add_custom_target(run-app
 add_custom_target(capture
     COMMAND "${CMAKE_COMMAND}" -E env
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-        "$<TARGET_FILE:rdr2-mod-manager>" --capture "${PROJECT_SOURCE_DIR}/.impeccable/review"
+        "$<TARGET_FILE:satchel>" --capture "${PROJECT_SOURCE_DIR}/.impeccable/review"
     COMMAND "${CMAKE_COMMAND}" -E env
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-        "$<TARGET_FILE:rdr2-mod-manager>" --capture-downloads "${PROJECT_SOURCE_DIR}/.impeccable/review"
-    DEPENDS rdr2-mod-manager
+        "$<TARGET_FILE:satchel>" --capture-downloads "${PROJECT_SOURCE_DIR}/.impeccable/review"
+    DEPENDS satchel
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     USES_TERMINAL
     VERBATIM
@@ -33,7 +33,7 @@ foreach(lint_mode IN ITEMS incremental full)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/LintCpp.py"
             --source-dir "${PROJECT_SOURCE_DIR}" --build-dir "${PROJECT_BINARY_DIR}"
             ${lint_flags} --sources ${APP_CPP_SOURCES}
-        DEPENDS rdr2-mod-manager
+        DEPENDS satchel
         USES_TERMINAL
         VERBATIM
     )

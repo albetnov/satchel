@@ -27,7 +27,7 @@ if (-not $QtBin -or -not (Test-Path (Join-Path $QtBin "windeployqt.exe"))) {
     throw "windeployqt.exe not found. Pass -QtBin <Qt bin dir> (e.g. C:\Qt\6.8.3\msvc2022_64\bin)."
 }
 
-$exe = Join-Path $SourceDir "rdr2-mod-manager.exe"
+$exe = Join-Path $SourceDir "satchel.exe"
 if (-not (Test-Path $exe)) { throw "Not found: $exe (build first: cmake --preset dev-windows or release-windows)" }
 
 # Detect Debug vs Release from the exe's Qt imports (Qt6Cored.dll => Debug).
@@ -49,9 +49,9 @@ if ($isDebug) {
 }
 
 New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
-Copy-Item $exe (Join-Path $DestDir "rdr2-mod-manager.exe") -Force
+Copy-Item $exe (Join-Path $DestDir "satchel.exe") -Force
 & (Join-Path $QtBin "windeployqt.exe") $configFlag --compiler-runtime --no-translations `
-    --qmldir src/app (Join-Path $DestDir "rdr2-mod-manager.exe")
+    --qmldir src/app (Join-Path $DestDir "satchel.exe")
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed ($LASTEXITCODE)" }
 
 # Fail loudly if the exe's Qt flavor wasn't actually deployed (e.g. debug DLLs
@@ -128,4 +128,4 @@ foreach ($name in @("libwebp.dll", "libwebpmux.dll", "libwebpdemux.dll", "libsha
         throw "$name missing after copy -- qwebp.dll's import chain needs it at runtime."
     }
 }
-Write-Host "OK: $DestDir\rdr2-mod-manager.exe + archive.dll + qwebp plugin + libwebp runtime deployed."
+Write-Host "OK: $DestDir\satchel.exe + archive.dll + qwebp plugin + libwebp runtime deployed."

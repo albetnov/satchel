@@ -156,10 +156,9 @@ int main(int argc, char* argv[]) {
         return 0;
     if (nxmStart == NxmLinkServer::StartResult::Failed)
         return 1;
-    app.setWindowIcon(QIcon(":/qt/qml/Rdr2ModManager/assets/icon.png"));
+    app.setWindowIcon(QIcon(":/qt/qml/Satchel/assets/icon.png"));
     QQuickStyle::setStyle("Basic");
-    QFontDatabase::addApplicationFont(
-        ":/qt/qml/Rdr2ModManager/assets/fonts/FiraSansCondensed-Bold.ttf");
+    QFontDatabase::addApplicationFont(":/qt/qml/Satchel/assets/fonts/FiraSansCondensed-Bold.ttf");
     GameSetup gameSetup;
     DependencyInstaller dependencyInstaller;
     dependencyInstaller.setSettingsFilePath(gameSetup.settingsFilePath());
@@ -174,18 +173,18 @@ int main(int argc, char* argv[]) {
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;
     QQmlApplicationEngine engine;
-    QFile satchelLicense(":/qt/qml/Rdr2ModManager/LICENSE");
+    QFile satchelLicense(":/qt/qml/Satchel/LICENSE");
     const QString satchelLicenseText = satchelLicense.open(QIODevice::ReadOnly)
                                            ? QString::fromUtf8(satchelLicense.readAll())
                                            : QStringLiteral("License text could not be loaded.");
     engine.rootContext()->setContextProperty("satchelLicenseText", satchelLicenseText);
-    QFile fontLicense(":/qt/qml/Rdr2ModManager/assets/fonts/OFL.txt");
+    QFile fontLicense(":/qt/qml/Satchel/assets/fonts/OFL.txt");
     const QString fontLicenseText = fontLicense.open(QIODevice::ReadOnly)
                                         ? QString::fromUtf8(fontLicense.readAll())
                                         : QStringLiteral("License text could not be loaded.");
     engine.rootContext()->setContextProperty("fontLicenseText", fontLicenseText);
     QVariantList licenseNotices;
-    QDirIterator licenseFiles(":/qt/qml/Rdr2ModManager/assets/licenses", {"*.txt"}, QDir::Files,
+    QDirIterator licenseFiles(":/qt/qml/Satchel/assets/licenses", {"*.txt"}, QDir::Files,
                               QDirIterator::Subdirectories);
     while (licenseFiles.hasNext()) {
         const QString path = licenseFiles.next();
@@ -213,7 +212,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule("Rdr2ModManager", "Main");
+    engine.loadFromModule("Satchel", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
     auto* mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().first());

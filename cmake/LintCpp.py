@@ -99,7 +99,7 @@ def main():
             source = str((Path(item["directory"]) / item["file"]).resolve())
             output = item.get("output", "").replace("\\", "/")
             command = item.get("command", " ".join(item.get("arguments", [])))
-            marker = "CMakeFiles/rdr2-mod-manager.dir/"
+            marker = "CMakeFiles/satchel.dir/"
             if source in sources and marker in (output or command.replace("\\", "/")):
                 if source in entries:
                     raise ValueError(f"Multiple application compile commands for {source}")

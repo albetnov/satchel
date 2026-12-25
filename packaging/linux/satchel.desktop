@@ -2,7 +2,7 @@
 Type=Application
 Name=Satchel
 Comment=Manage Red Dead Redemption 2 mods
-Exec=rdr2-mod-manager
+Exec=satchel
 Icon=satchel
 Categories=Utility;Game;
 Terminal=false

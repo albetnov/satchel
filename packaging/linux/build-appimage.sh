@@ -121,6 +121,6 @@ export NO_STRIP=1
 export QML_SOURCES_PATHS="$root/src/app"
 export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland.so"
 export LDAI_OUTPUT="$output"
-"$linuxdeploy" --appdir "$appdir" --executable "$root/bin/rdr2-mod-manager" \
+"$linuxdeploy" --appdir "$appdir" --executable "$root/bin/satchel" \
     --desktop-file "$root/packaging/linux/satchel.desktop" \
     --icon-file "$icon" --custom-apprun "$root/packaging/linux/AppRun" --plugin qt --output appimage

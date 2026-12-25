@@ -10,7 +10,7 @@ int runDiagnosticReport(int argc, char* argv[]) {
     QTextStream err(stderr);
     const auto args = app.arguments();
     if (args.size() < 3 || !QFileInfo(args.at(2)).isDir() || QFileInfo(args.at(2)).isSymLink()) {
-        err << "Usage: rdr2-mod-manager --diagnostic-report <game-directory> [--lml-log <path>] "
+        err << "Usage: satchel --diagnostic-report <game-directory> [--lml-log <path>] "
                "[--proton-log <path>] [--crash-file <path>] [--proton-log-dir <path>] "
                "[--proton-crash-dir <path>]\n";
         return 2;

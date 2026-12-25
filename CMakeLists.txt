@@ -9,7 +9,7 @@ if(CMAKE_LINKER_TYPE STREQUAL "MOLD" AND (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" 
     unset(CMAKE_LINKER_TYPE CACHE)
     message(STATUS "Cleared cached CMAKE_LINKER_TYPE=MOLD (unsupported by MSVC); using default linker")
 endif()
-project(Rdr2ModManager VERSION 0.1.0 LANGUAGES CXX)
+project(Satchel VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -148,16 +148,16 @@ set(APP_CPP_SOURCES
     src/app/saves/SaveManagerController.cpp
     src/app/saves/SaveManagerController.h
 )
-qt_add_executable(rdr2-mod-manager ${APP_CPP_SOURCES})
-target_compile_definitions(rdr2-mod-manager PRIVATE SATCHEL_VERSION="${PROJECT_VERSION}")
+qt_add_executable(satchel ${APP_CPP_SOURCES})
+target_compile_definitions(satchel PRIVATE SATCHEL_VERSION="${PROJECT_VERSION}")
 if(MSVC)
-    target_compile_options(rdr2-mod-manager PRIVATE /W4 /we4996)
+    target_compile_options(satchel PRIVATE /W4 /we4996)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(rdr2-mod-manager PRIVATE
+    target_compile_options(satchel PRIVATE
         -Wall -Wextra -Wpedantic -Werror=deprecated-declarations
     )
 endif()
-set_target_properties(rdr2-mod-manager PROPERTIES
+set_target_properties(satchel PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/$<0:>"
     WIN32_EXECUTABLE TRUE
 )
@@ -173,8 +173,8 @@ foreach(required_notice IN ITEMS
         message(FATAL_ERROR "Missing bundled license notice: ${required_notice}")
     endif()
 endforeach()
-qt_add_qml_module(rdr2-mod-manager
-    URI Rdr2ModManager
+qt_add_qml_module(satchel
+    URI Satchel
     VERSION 1.0
     NO_IMPORT_SCAN
     QML_FILES
@@ -237,17 +237,17 @@ qt_add_qml_module(rdr2-mod-manager
         src/app/pages/inventory/components/PluginMappingEditor.qml
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
-target_link_libraries(rdr2-mod-manager PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
+target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
 if(TARGET WebP::webp)
     # Link (but never call) so libwebp*.dll is deployed alongside the exe and
     # Qt's qwebp plugin can load it at runtime. qwebp.dll itself comes from
     # the Qt Image Formats addon (see packaging/windows/deploy.ps1 and CI).
-    target_link_libraries(rdr2-mod-manager PRIVATE WebP::webp)
+    target_link_libraries(satchel PRIVATE WebP::webp)
     if(TARGET WebP::mux)
-        target_link_libraries(rdr2-mod-manager PRIVATE WebP::mux)
+        target_link_libraries(satchel PRIVATE WebP::mux)
     endif()
     if(TARGET WebP::demux)
-        target_link_libraries(rdr2-mod-manager PRIVATE WebP::demux)
+        target_link_libraries(satchel PRIVATE WebP::demux)
     endif()
 endif()
 if(WIN32)
@@ -261,9 +261,9 @@ if(WIN32)
             archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll
             libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll libwebpdecoder.dll)
         if(EXISTS "${_vcpkg_bin}/${_runtime_dll}")
-            add_custom_command(TARGET rdr2-mod-manager POST_BUILD
+            add_custom_command(TARGET satchel POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${_vcpkg_bin}/${_runtime_dll}" "$<TARGET_FILE_DIR:rdr2-mod-manager>"
+                    "${_vcpkg_bin}/${_runtime_dll}" "$<TARGET_FILE_DIR:satchel>"
                 VERBATIM)
         endif()
     endforeach()

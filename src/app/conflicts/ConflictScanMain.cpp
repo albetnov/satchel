@@ -9,7 +9,7 @@ int runConflictScan(int argc, char* argv[]) {
     QTextStream out(stdout);
     QTextStream err(stderr);
     if (app.arguments().size() != 3) {
-        err << "Usage: rdr2-mod-manager --scan-conflicts <game-directory>\n";
+        err << "Usage: satchel --scan-conflicts <game-directory>\n";
         return 2;
     }
     const auto result = ConflictScanner::scan(app.arguments().at(2));

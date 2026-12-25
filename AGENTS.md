@@ -10,7 +10,7 @@ Introduce backend modules under `src/` and persistent automated checks under `te
 
 Use C++20 with Qt 6 Quick and QML. Compile the application as one executable into this repository's `bin/` directory, including on multi-configuration builds. Embed application QML and bundled assets in the executable. Dynamically linked Qt libraries are allowed; a fully static or self-contained distribution is not required. Keep intermediate build files in `build/` and exclude both generated directories from version control.
 
-Run `mise install`, then `mise run build` or `mise run run`. Alternatively, use `cmake --preset dev` and `cmake --build --preset dev`. The executable is `bin/rdr2-mod-manager` (`.exe` on Windows). Qt 6.8+ and a compatible system compiler are required separately.
+Run `mise install`, then `mise run build` or `mise run run`. Alternatively, use `cmake --preset dev` and `cmake --build --preset dev`. The executable is `bin/satchel` (`.exe` on Windows). Qt 6.8+ and a compatible system compiler are required separately.
 
 Use `mise run check` before submitting changes: it builds, runs clang-tidy and qmllint, and checks formatting without editing source. `mise run lint:cpp` and `mise run lint:qml` run individual linters; `mise run capture` generates review screenshots. Update the README when visitor-facing setup or usage changes; keep implementation details in developer documentation. CMake helper scripts live in `cmake/`.
 

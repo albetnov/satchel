@@ -36,7 +36,7 @@ echo '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  build/ap
 echo 'e27ea3c837e9c660e1a9a2993b673ae93bbb53077330efba8654031e302d4e8e  build/appimage-tools/appimage-runtime-source.tar.gz' | sha256sum -c -
 chmod +x build/appimage-tools/linuxdeploy-x86_64.AppImage build/appimage-tools/linuxdeploy-plugin-qt-x86_64.AppImage
 cmake --preset release -DCMAKE_SKIP_RPATH=ON
-cmake --build --preset release --target rdr2-mod-manager
+cmake --build --preset release --target satchel
 LINUXDEPLOY="$PWD/build/appimage-tools/linuxdeploy-x86_64.AppImage" LDAI_RUNTIME_FILE="$PWD/build/appimage-tools/runtime-x86_64" APPIMAGE_RUNTIME_SOURCE="$PWD/build/appimage-tools/appimage-runtime-source.tar.gz" QMAKE="$(command -v qmake6 || command -v qmake)" bash packaging/linux/build-appimage.sh "$PWD/satchel-x86_64.AppImage"
 echo "Built $PWD/satchel-x86_64.AppImage"
 """

@@ -29,7 +29,7 @@ Item {
             RowLayout {
                 spacing: 22
                 Image {
-                    source: "qrc:/qt/qml/Rdr2ModManager/assets/icon.png"
+                    source: "qrc:/qt/qml/Satchel/assets/icon.png"
                     sourceSize.width: 96
                     sourceSize.height: 96
                     Layout.preferredWidth: 96

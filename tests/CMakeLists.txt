@@ -201,7 +201,7 @@ set_source_files_properties(
     "${CMAKE_SOURCE_DIR}/src/app/pages/inventory/components/PresetList.qml" PROPERTIES QT_RESOURCE_ALIAS PresetList.qml
 )
 qt_add_qml_module(conflict-scanner-page-quick-tests
-    URI Rdr2ModManager
+    URI Satchel
     VERSION 1.0
     NO_CACHEGEN
     NO_IMPORT_SCAN

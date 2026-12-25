@@ -33,7 +33,7 @@ class LintCppTests(unittest.TestCase):
         self.database = []
         for name in ("one.cpp", "two.cpp"):
             source = self.src / name
-            output = self.build / "CMakeFiles" / "rdr2-mod-manager.dir" / (name + ".o")
+            output = self.build / "CMakeFiles" / "satchel.dir" / (name + ".o")
             self.database.append({"directory": str(self.build), "file": str(source),
                                   "output": str(output),
                                   "arguments": [compiler, "-c", str(source), "-o", str(output)]})

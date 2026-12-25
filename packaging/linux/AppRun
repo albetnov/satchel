@@ -4,4 +4,4 @@ appdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export QT_PLUGIN_PATH="$appdir/usr/plugins"
 export QML_IMPORT_PATH="$appdir/usr/qml"
 export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$appdir/usr/bin/rdr2-mod-manager" "$@"
+exec "$appdir/usr/bin/satchel" "$@"
