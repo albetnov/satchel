@@ -1,7 +1,6 @@
 #include "../src/app/dependencies/DependencyInstaller.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
@@ -54,16 +53,6 @@ QString createGame(QTemporaryDir& temp) {
     QDir().mkpath(game);
     writeFile(game + "/RDR2.exe", "exe");
     return game;
-}
-
-QString findBackup(const QString& root, const QByteArray& contents) {
-    QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString path = it.next();
-        if (path.contains("/backups/") && readFile(path) == contents)
-            return path;
-    }
-    return {};
 }
 } // namespace
 
@@ -119,12 +108,14 @@ class DependencyInstallerTests final : public QObject {
         QSignalSpy completed(&installer, &DependencyInstaller::installCompleted);
         installer.installArchive(3, archivePath, game, "Vulkan");
         QTRY_COMPARE(completed.count(), 1);
-        QCOMPARE(completed.takeFirst().at(0).toString(), QStringLiteral("Ultimate ASI Loader"));
+        const QVariantList result = completed.takeFirst();
+        QCOMPARE(result.at(0).toString(), QStringLiteral("Ultimate ASI Loader"));
+        const QString backupRoot = result.at(1).toString();
+        QVERIFY(!backupRoot.isEmpty());
         QCOMPARE(readFile(game + "/dinput8.dll"), QByteArray("ultimate-asi-loader"));
         QVERIFY(!QFileInfo::exists(game + "/dinput8-x64.SHA512"));
         QVERIFY(!QFileInfo::exists(game + "/dinput8-x64.zip"));
-        const QString backup = findBackup(temp.path(), "old-loader");
-        QVERIFY(!backup.isEmpty());
+        QCOMPARE(readFile(backupRoot + "/dinput8.dll"), QByteArray("old-loader"));
         QVERIFY(installer.installNotice().contains("ScriptHook V2"));
     }
 
