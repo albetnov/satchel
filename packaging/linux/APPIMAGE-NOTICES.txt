@@ -3,12 +3,17 @@ LibArchive. Applicable license texts are in this directory and in the app's
 About page. Qt and other bundled components can contain additional third-party
 code; refer to the license and copyright information in their source packages.
 
-The release includes the corresponding Qt 6.8.3 source archive alongside the
-AppImage. To use compatible modified Qt libraries, extract the AppImage with
+The corresponding Qt 6.8.3 source archive is available from
+https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz
+To use compatible modified Qt libraries, extract the AppImage with
 --appimage-extract, replace the libraries in squashfs-root/usr/lib and any
 related plugins or QML modules, then launch squashfs-root/AppRun. Modified Qt
 libraries and plugins must be binary compatible with the bundled application.
 
 The AppImage launcher includes the type2-runtime and its statically linked
-dependencies. See appimage-runtime-LICENSE.txt and the runtime source archive
-provided with the release for details.
+dependencies. See appimage-runtime-LICENSE.txt in this directory and the
+type2-runtime source archive
+fedfad51acc2860b2916a1eef32ba4a500ff31ef.tar.gz (commit
+fedfad51acc2860b2916a1eef32ba4a500ff31ef) from
+https://github.com/AppImage/type2-runtime
+for details.

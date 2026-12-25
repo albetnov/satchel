@@ -83,9 +83,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-release
-          path: |
-            satchel-*-x86_64.AppImage
-            appimage-runtime-source.tar.gz
+          path: satchel-*-x86_64.AppImage
           retention-days: 1
 
   windows-build:
@@ -234,10 +232,10 @@ jobs:
         with:
           name: windows-release
           path: windows-assets
-      - name: Download corresponding Qt source
-        run: |
-          curl -fL --retry 3 -o qt-everywhere-src-6.8.3.tar.xz https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz
-          echo 'cdd3a69967208276bb01af7ace7dba0ba53e679f886a4cbe624225c60fb73f2c  qt-everywhere-src-6.8.3.tar.xz' | sha256sum -c -
+      # No bundled dependency sources on the release: the unmodified Qt 6.8.3
+      # and type2-runtime sources are available from their upstream URLs
+      # (linked from packaging/linux/APPIMAGE-NOTICES.txt). This keeps the
+      # 900 MB qt-everywhere tarball out of GitHub artifact/release storage.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -253,4 +251,4 @@ jobs:
           else
             title="initial satchel release - $RELEASE_TAG"
           fi
-          gh release create "$RELEASE_TAG" "linux-assets/$asset" "qt-everywhere-src-6.8.3.tar.xz" "linux-assets/appimage-runtime-source.tar.gz" "windows-assets/$windows_asset" --verify-tag --title "$title" --notes-file release-notes.md
+          gh release create "$RELEASE_TAG" "linux-assets/$asset" "windows-assets/$windows_asset" --verify-tag --title "$title" --notes-file release-notes.md
