@@ -41,7 +41,7 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
 
 ## Building
 
-Requires Qt 6.8+ (`Quick`, `Quick Controls`, `Dialogs`, `Network`, `XML`, `Concurrent`, `Sql`), QtKeychain (system package or fetched automatically by CMake), a C++20 compiler, CMake, Ninja, LibArchive, Python 3 (for C++ lint), and the tools in `mise.toml`.
+Requires Qt 6.8+ (`Quick`, `Quick Controls`, `Dialogs`, `Network`, `XML`, `Concurrent`, `Sql`), QtKeychain (system package such as `qtkeychain-qt6-dev` on Debian/Ubuntu, or fetched automatically by CMake), a C++20 compiler, CMake, Ninja, LibArchive, Python 3 (for C++ lint), and the tools in `mise.toml`.
 
 ```sh
 mise install
