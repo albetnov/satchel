@@ -1,7 +1,13 @@
 #include "KeychainSecretStore.h"
 
 #include <QEventLoop>
+#if __has_include(<qt6keychain/keychain.h>)
 #include <qt6keychain/keychain.h>
+#elif __has_include(<qtkeychain/keychain.h>)
+#include <qtkeychain/keychain.h>
+#else
+#error "QtKeychain headers were not found"
+#endif
 
 namespace {
 QString serviceName() { return QStringLiteral("Satchel"); }
