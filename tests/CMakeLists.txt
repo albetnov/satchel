@@ -1,5 +1,9 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Test Quick QuickControls2 QuickTest Sql)
 
+# Test executables must stay console subsystem so CTest captures stdout/stderr
+# on Windows even if a parent build sets CMAKE_WIN32_EXECUTABLE.
+set(CMAKE_WIN32_EXECUTABLE OFF)
+
 add_library(satchel-storage STATIC
     ../src/app/storage/AppDatabase.cpp
     ../src/app/storage/AppDatabase.h

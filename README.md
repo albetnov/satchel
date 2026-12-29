@@ -58,9 +58,9 @@ its toolchain file, which applies `vcpkg.json` — LibArchive + libwebp — in
 manifest mode; QtKeychain is fetched automatically by CMake). Also install Qt's optional **Qt Image Formats** addon
 (MaintenanceTool) — it provides `qwebp.dll`, without which WebP thumbnails
 fail to load. Then `mise run build` (or `cmake --preset dev-windows`) works —
-mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`); libwebp is
-optional at configure time. To package a runnable folder,
-run `packaging\windows\deploy.ps1` — it runs `windeployqt`, copies
-`imageformats\qwebp.dll`, and copies `libwebp*.dll` / `libwebpmux*.dll` /
-`libwebpdemux*.dll`, without which Discovery/FOMOD WebP thumbnails fail at
-runtime.
+mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`). Windows builds
+output under `build/<preset>/bin`. To package a runnable folder, run
+`cmake --install build/release --prefix dist` (or
+`packaging\windows\deploy.ps1`): the install step deploys Qt, installs non-Qt
+runtime dependencies, and verifies that every installed binary resolves its
+runtime DLLs.

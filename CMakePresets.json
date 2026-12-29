@@ -20,6 +20,7 @@
       "cacheVariables": {
         "CMAKE_LINKER_TYPE": "",
         "CMAKE_PREFIX_PATH": "$env{QT_DIR}",
+        "VCPKG_APPLOCAL_DEPS": true,
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
       }
@@ -49,6 +50,7 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_LINKER_TYPE": "",
         "CMAKE_PREFIX_PATH": "$env{QT_DIR}",
+        "VCPKG_APPLOCAL_DEPS": true,
         "VCPKG_TARGET_TRIPLET": "x64-windows-release",
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
       }

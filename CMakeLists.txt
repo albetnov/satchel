@@ -200,9 +200,17 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     )
 endif()
 set_target_properties(satchel PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/$<0:>"
     WIN32_EXECUTABLE TRUE
 )
+if(WIN32)
+    set_target_properties(satchel PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+else()
+    set_target_properties(satchel PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/$<0:>"
+    )
+endif()
 file(GLOB_RECURSE THIRD_PARTY_LICENSES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
     "assets/licenses/*.txt")
 foreach(required_notice IN ITEMS
@@ -282,20 +290,19 @@ qt_add_qml_module(satchel
 )
 target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Sql Qt6Keychain::Qt6Keychain LibArchive::LibArchive)
 if(TARGET WebP::webp)
-    # Link (but never call) so libwebp*.dll is deployed alongside the exe and
-    # Qt's qwebp plugin can load it at runtime. qwebp.dll itself comes from
-    # the Qt Image Formats addon (see packaging/windows/deploy.ps1 and CI).
+    # Link (but never call) so libwebp*.dll is installed alongside the exe and
+    # Qt's qwebp plugin can load it at runtime.
     target_link_libraries(satchel PRIVATE WebP::webp)
-    if(TARGET WebP::mux)
-        target_link_libraries(satchel PRIVATE WebP::mux)
-    endif()
-    if(TARGET WebP::demux)
-        target_link_libraries(satchel PRIVATE WebP::demux)
-    endif()
+    foreach(_satchel_webp_target IN ITEMS WebP::libwebpmux WebP::webpdemux)
+        if(TARGET ${_satchel_webp_target})
+            target_link_libraries(satchel PRIVATE ${_satchel_webp_target})
+        endif()
+    endforeach()
 endif()
 if(WIN32)
     # QtKeychain is built from source when no system package exists; copy its
-    # DLL beside the executable for in-tree runs.
+    # DLL beside the executable for in-tree runs. Packaging uses the install
+    # rules below.
     if(TARGET qt6keychain)
         set(_satchel_qtkeychain_target qt6keychain)
     elseif(TARGET Qt6Keychain::Qt6Keychain)
@@ -307,22 +314,50 @@ if(WIN32)
                 "$<TARGET_FILE:${_satchel_qtkeychain_target}>" "$<TARGET_FILE_DIR:satchel>"
             VERBATIM)
     endif()
-    # vcpkg runtimes imported by the exe's transitive closure (archive.dll +
-    # its codecs, WebP for qwebp) are not shipped by windeployqt and nothing
-    # copies them next to the exe. Copy the whole set at build time so
-    # in-tree runs from bin/ work; packaging still copies explicitly -- see
-    # packaging/windows/. Names are vcpkg MSVC spellings (z.dll, not zlib1.dll).
-    cmake_path(GET LibArchive_LIBRARY PARENT_PATH _vcpkg_bin)
-    foreach(_runtime_dll IN ITEMS
-            archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll
-            libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll libwebpdecoder.dll)
-        if(EXISTS "${_vcpkg_bin}/${_runtime_dll}")
-            add_custom_command(TARGET satchel POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${_vcpkg_bin}/${_runtime_dll}" "$<TARGET_FILE_DIR:satchel>"
-                VERBATIM)
-        endif()
-    endforeach()
+
+    install(TARGETS satchel
+        RUNTIME_DEPENDENCY_SET satchel_runtime
+        RUNTIME DESTINATION .)
+    if(TARGET qt6keychain)
+        install(TARGETS qt6keychain
+            RUNTIME_DEPENDENCY_SET satchel_runtime
+            RUNTIME DESTINATION .)
+    elseif(TARGET Qt6Keychain::Qt6Keychain)
+        install(IMPORTED_RUNTIME_ARTIFACTS Qt6Keychain::Qt6Keychain
+            RUNTIME DESTINATION .)
+    endif()
+
+    set(_satchel_vcpkg_bin "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/bin")
+    if(VCPKG_INSTALLED_DIR)
+        set(_satchel_vcpkg_bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
+    endif()
+    set(_satchel_runtime_directories
+        "${_satchel_vcpkg_bin}"
+        "$<TARGET_FILE_DIR:satchel>"
+    )
+    if(TARGET qt6keychain)
+        list(APPEND _satchel_runtime_directories "$<TARGET_FILE_DIR:qt6keychain>")
+    endif()
+    install(RUNTIME_DEPENDENCY_SET satchel_runtime
+        PRE_EXCLUDE_REGEXES
+            "api-ms-.*"
+            "ext-ms-.*"
+            "^[Qq][Tt]6.*"
+        POST_EXCLUDE_REGEXES
+            ".*[Ww]indows.*"
+        DIRECTORIES
+            ${_satchel_runtime_directories}
+    )
+
+    qt_generate_deploy_qml_app_script(
+        TARGET satchel
+        OUTPUT_SCRIPT satchel_deploy_script
+        NO_TRANSLATIONS
+    )
+    install(SCRIPT ${satchel_deploy_script})
+    install(SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyRuntimeDependencies.cmake")
+else()
+    install(TARGETS satchel RUNTIME DESTINATION .)
 endif()
 include(cmake/DeveloperTools.cmake)
 

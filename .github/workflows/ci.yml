@@ -89,12 +89,10 @@ jobs:
   windows-build:
     name: Windows build
     if: >-
-      github.event_name == 'push' &&
-      github.repository == 'albetnov/satchel' &&
-      github.actor == github.repository_owner &&
-      github.ref_type == 'tag' &&
-      github.ref_protected &&
-      !github.event.repository.private
+      (!github.event.repository.private || github.event_name == 'workflow_dispatch') &&
+      (github.event_name == 'pull_request' ||
+       github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'push')
     # No `needs: asan`: the tagged SHA already passed ASan on its branch push
     # (see the asan job's `if:`); re-running it here would double the compute.
     runs-on: windows-latest
@@ -138,86 +136,26 @@ jobs:
           cmake --build --preset release-windows --target tests/all
       - name: Run tests
         shell: bash
-        run: ctest --test-dir build/release --output-on-failure --timeout 120
-      - name: Package Windows distribution
-        shell: bash
+        env:
+          QT_ASSUME_STDERR_HAS_CONSOLE: "1"
         run: |
-          mkdir -p dist
-          cp bin/satchel.exe dist/
-          # Copy non-Qt runtimes (QtKeychain, archive, WebP) first so
-          # windeployqt's dependency scan finds them beside the exe.
-          cp bin/*.dll dist/
-          "$(cygpath -u "$QT_ROOT_DIR")/bin/windeployqt.exe" --release --compiler-runtime --no-translations --qmldir src/app dist/satchel.exe
-          # archive.dll is libarchive's runtime (linked directly by the exe);
-          # it imports its codec DLLs, which windeployqt does not ship either.
-          # Copy the whole set from vcpkg and fail if any is absent.
-          found_archive=0
-          # vcpkg manifest mode installs into the build tree
-          # (build/release/vcpkg_installed), not the repo root.
-          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin; do
-            if [ -f "$d/archive.dll" ]; then
-              for n in archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll; do
-                [ -f "$d/$n" ] && cp "$d/$n" dist/
-              done
-              found_archive=1; break
-            fi
-          done
-          if [ "$found_archive" != 1 ]; then
-            echo "ERROR: archive.dll not found under vcpkg_installed (vcpkg.json must include libarchive)" >&2
-            exit 1
-          fi
-          for dll in archive.dll z.dll bz2.dll liblzma.dll lz4.dll zstd.dll; do
-            test -f "dist/$dll" || { echo "ERROR: dist/$dll missing -- archive.dll's import chain needs it at runtime" >&2; exit 1; }
-          done
-          # Qt's qwebp plugin (from the qtimageformats addon installed above)
-          # imports plain libwebp.dll/libwebpmux.dll/libwebpdemux.dll at
-          # runtime, and libwebp.dll itself imports libsharpyuv.dll;
-          # windeployqt ships none of them. Copy the vcpkg-built runtimes
-          # (packaging/windows/deploy.ps1 does the same) and fail if absent.
-          found_webp=0
-          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin bin; do
-            if [ -d "$d" ]; then
-              for f in "$d"/libwebp*.dll "$d"/libwebpmux*.dll "$d"/libwebpdemux*.dll "$d"/libsharpyuv*.dll "$d"/libwebpdecoder*.dll; do
-                [ -e "$f" ] || continue
-                cp "$f" dist/
-                found_webp=1
-              done
-            fi
-          done
-          if [ "$found_webp" != 1 ]; then
-            echo "ERROR: libwebp*.dll not found under vcpkg_installed (vcpkg.json must include libwebp)" >&2
-            exit 1
-          fi
-          test -f dist/imageformats/qwebp.dll || { echo "ERROR: imageformats/qwebp.dll not deployed -- is the qtimageformats addon installed?" >&2; exit 1; }
-          for dll in libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll; do
-            test -f "dist/$dll" || { echo "ERROR: dist/$dll missing -- qwebp.dll's import chain needs it at runtime" >&2; exit 1; }
-          done
-          # QtKeychain runtime (linked directly by the exe for OS keychain access).
-          found_keychain=0
-          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin build/release/bin bin; do
-            if [ -d "$d" ]; then
-              for f in "$d"/*[Kk]eychain*.dll; do
-                [ -e "$f" ] || continue
-                cp "$f" dist/
-                found_keychain=1
-              done
-            fi
-          done
-          if [ "$found_keychain" != 1 ]; then
-            echo "ERROR: *Keychain*.dll not found in the build tree or bin" >&2
-            exit 1
-          fi
-          ls dist/*[Kk]eychain*.dll >/dev/null || { echo "ERROR: *Keychain*.dll missing from dist" >&2; exit 1; }
+          export PATH="$(cygpath -u "$QT_ROOT_DIR")/bin:$PWD/build/release/tests:$PWD/build/release:$PATH"
+          ctest --test-dir build/release --output-on-failure --timeout 120
+      - name: Install Windows distribution
+        shell: bash
+        run: cmake --install build/release --prefix build/stage
       - name: Smoke test Windows binary
         shell: bash
         run: |
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./dist/satchel.exe --capture build/windows-capture
+          PATH="/c/Windows/System32:/c/Windows" \
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+          ./build/stage/satchel.exe --capture build/windows-capture
           test -n "$(find build/windows-capture -name '*.png' -print -quit)"
       - name: Zip Windows distribution
         shell: bash
         run: |
           asset="satchel-${GITHUB_REF_NAME//\//-}-windows-x64.zip"
-          (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../$asset" . >/dev/null)
+          (cd build/stage && "/c/Program Files/7-Zip/7z.exe" a -tzip "../../$asset" . >/dev/null)
           echo "ASSET=$asset" >> "$GITHUB_ENV"
       - name: Upload Windows distribution
         uses: actions/upload-artifact@v4
