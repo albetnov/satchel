@@ -20,8 +20,6 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
                                       const QStringList& extractedDirectories, QString& error) {
     InstallPlan plan;
     for (const QString& relativePath : extractedFiles) {
-        if (isDefaultIgnoredDependencyFile(relativePath))
-            continue;
         QString destination;
         const QString fileName = QFileInfo(relativePath).fileName();
         switch (kind) {
@@ -60,6 +58,8 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
             destination = "dinput8.dll";
             break;
         }
+        if (isDefaultIgnoredDependencyFile(destination))
+            continue;
         plan.append({stagingPath + "/" + relativePath, destination});
     }
     for (const QString& relativePath : extractedDirectories) {

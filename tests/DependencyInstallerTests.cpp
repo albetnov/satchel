@@ -111,7 +111,10 @@ class DependencyInstallerTests final : public QObject {
         const QString game = createGame(temp);
         const QString archivePath = temp.filePath("lml.zip");
         QVERIFY(writeZip(archivePath,
-                         {{"ModLoader/vfs.asi", "asi"}, {"ModLoader/lml.ini", "[LML]"}},
+                         {{"ModLoader/vfs.asi", "asi"},
+                          {"ModLoader/lml.ini", "[LML]"},
+                          {"ModLoader/_PLACE ALL THIS IN THE GAME ROOT", "placeholder"},
+                          {"ModLoader/README.txt", "readme"}},
                          {"ModLoader/lml/"}));
 
         DependencyInstaller installer;
@@ -121,6 +124,8 @@ class DependencyInstallerTests final : public QObject {
         QCOMPARE(completed.takeFirst().at(0).toString(), QStringLiteral("Lenny's Mod Loader"));
         QCOMPARE(readFile(game + "/vfs.asi"), QByteArray("asi"));
         QVERIFY(QFileInfo(game + "/lml").isDir());
+        QVERIFY(!QFileInfo::exists(game + "/_PLACE ALL THIS IN THE GAME ROOT"));
+        QVERIFY(!QFileInfo::exists(game + "/README.txt"));
     }
 
     void installsUltimateAsiLoaderAndBacksUpExistingLoader() {
