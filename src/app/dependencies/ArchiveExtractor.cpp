@@ -89,7 +89,8 @@ bool ArchiveExtractor::containsFileWithPrefix(const QString& archivePath,
 }
 
 bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destination,
-                               QStringList& extractedFiles, QString& error) {
+                               QStringList& extractedFiles, QString& error,
+                               QStringList* extractedDirectories) {
     struct archive* reader = archive_read_new();
     archive_read_support_filter_all(reader);
     archive_read_support_format_all(reader);
@@ -125,6 +126,8 @@ bool ArchiveExtractor::extract(const QString& archivePath, const QDir& destinati
                 archive_read_free(reader);
                 return false;
             }
+            if (extractedDirectories && !relative.isEmpty())
+                extractedDirectories->append(relative);
             continue;
         }
         if (!QDir().mkpath(QFileInfo(target).absolutePath()) ||

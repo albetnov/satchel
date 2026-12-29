@@ -17,7 +17,8 @@ bool writeFile(const QString& path, const QByteArray& contents) {
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
-bool writeZip(const QString& path, const QList<QPair<QString, QByteArray>>& entries) {
+bool writeZip(const QString& path, const QList<QPair<QString, QByteArray>>& entries,
+              const QStringList& directories = {}) {
     archive* writer = archive_write_new();
     archive_write_set_format_zip(writer);
     const QByteArray encodedPath = QFile::encodeName(path);
@@ -36,6 +37,16 @@ bool writeZip(const QString& path, const QList<QPair<QString, QByteArray>>& entr
         wrote &=
             archive_write_header(writer, entry) == ARCHIVE_OK &&
             archive_write_data(writer, contents.constData(), contents.size()) == contents.size();
+        archive_entry_free(entry);
+    }
+    for (const QString& directory : directories) {
+        archive_entry* entry = archive_entry_new();
+        const QByteArray encodedName = directory.toUtf8();
+        archive_entry_set_pathname(entry, encodedName.constData());
+        archive_entry_set_size(entry, 0);
+        archive_entry_set_filetype(entry, AE_IFDIR);
+        archive_entry_set_perm(entry, 0755);
+        wrote &= archive_write_header(writer, entry) == ARCHIVE_OK;
         archive_entry_free(entry);
     }
     const bool closed = archive_write_close(writer) == ARCHIVE_OK;
@@ -92,6 +103,24 @@ class DependencyInstallerTests final : public QObject {
         QTRY_COMPARE(failed.count(), 1);
         QVERIFY(!installer.busy());
         QVERIFY(!installer.error().isEmpty());
+    }
+
+    void installsLennyModLoaderAndCreatesEmptyLmlFolder() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString game = createGame(temp);
+        const QString archivePath = temp.filePath("lml.zip");
+        QVERIFY(writeZip(archivePath,
+                         {{"ModLoader/vfs.asi", "asi"}, {"ModLoader/lml.ini", "[LML]"}},
+                         {"ModLoader/lml/"}));
+
+        DependencyInstaller installer;
+        QSignalSpy completed(&installer, &DependencyInstaller::installCompleted);
+        installer.installArchive(2, archivePath, game, "Vulkan");
+        QTRY_COMPARE(completed.count(), 1);
+        QCOMPARE(completed.takeFirst().at(0).toString(), QStringLiteral("Lenny's Mod Loader"));
+        QCOMPARE(readFile(game + "/vfs.asi"), QByteArray("asi"));
+        QVERIFY(QFileInfo(game + "/lml").isDir());
     }
 
     void installsUltimateAsiLoaderAndBacksUpExistingLoader() {

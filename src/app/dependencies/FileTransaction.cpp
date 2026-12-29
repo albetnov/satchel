@@ -33,6 +33,7 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
     struct Replacement {
         QString target;
         QString backup;
+        bool directory = false;
     };
     FileTransactionOperations operations = suppliedOperations;
     const FileTransactionOperations defaults = defaultOperations();
@@ -48,6 +49,11 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
     const auto rollback = [&] {
         bool recovered = true;
         for (auto it = changed.crbegin(); it != changed.crend(); ++it) {
+            if (it->directory) {
+                if (QFileInfo(it->target).isDir() && !QDir().rmdir(it->target))
+                    recovered = false;
+                continue;
+            }
             const QFileInfo current(it->target);
             if (current.exists() && !operations.remove(it->target)) {
                 recovered = false;
@@ -78,6 +84,15 @@ FileTransactionResult FileTransaction::apply(const QDir& gameDirectory, const In
                         "installing.");
 
         const QFileInfo existing(target);
+        if (file.makeDirectory) {
+            if (existing.exists() && !existing.isDir())
+                return fail("A directory install path conflicts with an existing file.");
+            if (!operations.makePath(target))
+                return fail("A directory could not be created.");
+            if (!existing.exists())
+                changed.append({target, {}, true});
+            continue;
+        }
         QString backup;
         if (existing.exists()) {
             backup = QDir::cleanPath(QDir(backupRoot)

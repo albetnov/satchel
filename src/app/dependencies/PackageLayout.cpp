@@ -6,7 +6,7 @@
 
 InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& extractedFiles,
                                       const QString& stagingPath, GraphicsApi graphicsApi,
-                                      QString& error) {
+                                      const QStringList& extractedDirectories, QString& error) {
     InstallPlan plan;
     for (const QString& relativePath : extractedFiles) {
         QString destination;
@@ -48,6 +48,18 @@ InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& ex
             break;
         }
         plan.append({stagingPath + "/" + relativePath, destination});
+    }
+    for (const QString& relativePath : extractedDirectories) {
+        if (kind != DependencyKind::LennyModLoader)
+            continue;
+        const QString prefixedPath = "/" + relativePath;
+        const QString marker = "/ModLoader/";
+        const qsizetype markerAt = prefixedPath.indexOf(marker, 0, Qt::CaseInsensitive);
+        if (markerAt < 0)
+            continue;
+        const QString destination = prefixedPath.mid(markerAt + marker.size());
+        if (!destination.isEmpty())
+            plan.append({{}, destination, false, true});
     }
 
     if (kind == DependencyKind::OptiScaler && graphicsApi == GraphicsApi::Vulkan && !plan.isEmpty())

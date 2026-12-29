@@ -277,13 +277,15 @@ DependencyInstaller::performInstall(const InstallRequest& request) {
         !QFile::copy(request.optiPatcherPath, staging.path() + "/OptiPatcher.asi"))
         return fail("Could not stage OptiPatcher.asi for installation.");
     QStringList extractedFiles;
+    QStringList extractedDirectories;
     QString operationError;
     if (!ArchiveExtractor::extract(request.archivePath, QDir(staging.path()), extractedFiles,
-                                   operationError))
+                                   operationError, &extractedDirectories))
         return fail(operationError);
 
-    InstallPlan plan = PackageLayout::createPlan(request.kind, extractedFiles, staging.path(),
-                                                 request.graphicsApi, operationError);
+    InstallPlan plan =
+        PackageLayout::createPlan(request.kind, extractedFiles, staging.path(), request.graphicsApi,
+                                  extractedDirectories, operationError);
     if (plan.isEmpty())
         return fail(operationError);
 

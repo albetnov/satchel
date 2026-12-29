@@ -17,6 +17,7 @@ struct InstallFile {
     QString sourcePath;
     QString destinationPath;
     bool removeOnly = false;
+    bool makeDirectory = false;
 };
 
 using InstallPlan = QList<InstallFile>;
