@@ -4,17 +4,19 @@
 #include "../src/app/mods/ModController.h"
 #include "../src/app/mods/ModDeletionService.h"
 #include "../src/app/mods/ModPackageService.h"
+#include "../src/app/storage/AppDatabase.h"
 
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
 #include <QFileInfo>
-#include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QSet>
+#include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 #include <algorithm>
+#include <memory>
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -30,6 +32,11 @@ bool writeFile(const QString& path, const QByteArray& contents) {
 QByteArray readFile(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+std::unique_ptr<AppDatabase> makeDatabase(const QTemporaryDir& root) {
+    auto database = std::make_unique<AppDatabase>(root.filePath("satchel.sqlite"));
+    return database->open() ? std::move(database) : nullptr;
 }
 
 bool writeZip(const QString& path) {
@@ -75,7 +82,8 @@ class ModControllerTests final : public QObject {
     void catalogStoreRoundTripsOverrides() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString settings = root.filePath("settings.ini");
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
         const QString game = root.filePath("game");
         const QVariantList mods{QVariantMap{{"key", "ASI:sample.asi"},
                                             {"name", "sample"},
@@ -87,10 +95,11 @@ class ModControllerTests final : public QObject {
         const QVariantList files{QVariantMap{{"path", "config.ini"}, {"kind", "ini"}}};
         const QVariantMap overrides{
             {"ASI:sample.asi", QVariantMap{{"name", "Renamed"}, {"ini", "config.ini"}}}};
-        QVERIFY(ModCatalogStore::save(settings, game, "now", mods, files, overrides, {}));
-        QVERIFY(ModCatalogStore::hasSavedScan(settings, game));
+        ModCatalogStore store(database);
+        QVERIFY(store.save(game, "now", mods, files, overrides, {}));
+        QVERIFY(store.hasSavedScan(game));
 
-        const ModCatalogStore::State restored = ModCatalogStore::load(settings, game);
+        const ModCatalogStore::State restored = store.load(game);
         QVERIFY(restored.hasScan);
         QCOMPARE(restored.scannedAt, QStringLiteral("now"));
         const QVariantList visible =
@@ -99,6 +108,62 @@ class ModControllerTests final : public QObject {
         QCOMPARE(mod.value("name").toString(), QStringLiteral("Renamed"));
         QCOMPARE(mod.value("iniPath").toString(), QStringLiteral("config.ini"));
         QCOMPARE(mod.value("iniSource").toString(), QStringLiteral("manual"));
+    }
+
+    void filtersModsThroughSqlBackedQuery() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
+        const QString game = root.filePath("game");
+        const QVariantList mods{
+            QVariantMap{{"key", "ASI:alpha.asi"},
+                        {"name", "Alpha"},
+                        {"stem", "alpha"},
+                        {"type", "ASI"},
+                        {"path", "alpha.asi"},
+                        {"enabled", true},
+                        {"state", "enabled"},
+                        {"components", QVariantList{QVariantMap{{"key", "ASI:alpha.asi"},
+                                                                {"type", "ASI"},
+                                                                {"path", "alpha.asi"},
+                                                                {"state", "enabled"}}}}},
+            QVariantMap{{"key", "LML:lml/beta"},
+                        {"name", "Beta"},
+                        {"stem", "beta"},
+                        {"type", "LML"},
+                        {"path", "lml/Beta"},
+                        {"enabled", false},
+                        {"state", "disabled"},
+                        {"members", QStringList{"lml/Beta/beta_horse.ydr"}},
+                        {"components", QVariantList{QVariantMap{{"key", "LML:lml/beta"},
+                                                                {"type", "LML"},
+                                                                {"path", "lml/Beta"},
+                                                                {"state", "disabled"}}}}}};
+        QVERIFY(ModCatalogStore(database).save(game, "now", mods, {}, {}, {}));
+
+        ModController controller(database);
+        controller.setGamePath(game);
+        QCOMPARE(controller.mods().size(), 2);
+        QCOMPARE(controller.filteredMods().size(), 2);
+
+        controller.setModFilters(QStringLiteral("horse"), 0, 0);
+        QCOMPARE(controller.filteredMods().size(), 1);
+        QCOMPARE(controller.filteredMods().constFirst().toMap().value("key").toString(),
+                 QStringLiteral("LML:lml/beta"));
+
+        controller.setModFilters(QString{}, 1, 0);
+        QCOMPARE(controller.filteredMods().size(), 1);
+        QCOMPARE(controller.filteredMods().constFirst().toMap().value("key").toString(),
+                 QStringLiteral("ASI:alpha.asi"));
+
+        controller.setModFilters(QString{}, 0, 2);
+        QCOMPARE(controller.filteredMods().size(), 1);
+        QCOMPARE(controller.filteredMods().constFirst().toMap().value("key").toString(),
+                 QStringLiteral("LML:lml/beta"));
+
+        controller.setModFilters(QStringLiteral("missing"), 0, 0);
+        QVERIFY(controller.filteredMods().isEmpty());
     }
 
     void packageServiceInspectsFolder() {
@@ -151,7 +216,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(source + "/NA/data.meta", "meta"));
         QVERIFY(writeFile(source + "/README.md", "instructions"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(source);
@@ -219,7 +286,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
         QVERIFY(writeFile(package + "/lml/MyMod/content.ydr", "asset"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(package);
@@ -246,7 +315,8 @@ class ModControllerTests final : public QObject {
                  QStringLiteral("false"));
         QCOMPARE(controller.mods().constFirst().toMap().value("state").toString(),
                  QStringLiteral("disabled"));
-        for (const QVariant& component : controller.mods().constFirst().toMap().value("components").toList()) {
+        for (const QVariant& component :
+             controller.mods().constFirst().toMap().value("components").toList()) {
             QVERIFY(!component.toMap().value("enabled").toBool());
             QCOMPARE(component.toMap().value("state").toString(), QStringLiteral("disabled"));
         }
@@ -278,7 +348,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
         QVERIFY(writeFile(package + "/lml/MyMod/content.ydr", "asset"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(package);
@@ -305,8 +377,8 @@ class ModControllerTests final : public QObject {
         qputenv("XDG_DATA_HOME", root.path().toUtf8());
         const QString game = root.filePath("game");
         const QString package = root.filePath("package");
-        const QString replacePath =
-            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        const QString replacePath = QStringLiteral(
+            "lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
         QVERIFY(writeFile(game + "/RDR2.exe", "game"));
         QVERIFY(writeFile(game + "/lml/mods.xml", "<Mods/>"));
         QVERIFY(writeFile(package + "/lml/MyMod/install.xml", "<Install/>"));
@@ -314,7 +386,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/" + replacePath, "landing"));
         QVERIFY(writeFile(package + "/NA/map.ydr", "map"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(package);
@@ -367,8 +441,7 @@ class ModControllerTests final : public QObject {
         QSignalSpy deleted(&controller, &ModController::deleteFinished);
         QVERIFY(controller.deleteMod(modKey, {}));
         QVERIFY(deleted.wait(5000));
-        QVERIFY2(deleted.takeFirst().at(0).toBool(),
-                 qPrintable(controller.error()));
+        QVERIFY2(deleted.takeFirst().at(0).toBool(), qPrintable(controller.error()));
         QVERIFY(!QFileInfo::exists(game + "/" + replacePath));
         QVERIFY(!QFileInfo::exists(game + "/lml/MyMod"));
         QVERIFY(!QFileInfo::exists(game + "/NA"));
@@ -378,9 +451,10 @@ class ModControllerTests final : public QObject {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString game = root.filePath("game");
-        const QString settings = root.filePath("settings.ini");
-        const QString replacePath =
-            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
+        const QString replacePath = QStringLiteral(
+            "lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
         QVERIFY(writeFile(game + "/RDR2.exe", "game"));
         QVERIFY(writeFile(game + "/lml/mods.xml",
                           "<Mods><Mod folder=\"MyMod\"><Enabled>false</Enabled></Mod></Mods>"));
@@ -410,17 +484,15 @@ class ModControllerTests final : public QObject {
                              {"canToggle", false},
                              {"toggleHint", QStringLiteral("Game-root folders have no "
                                                            "enable or disable switch.")}}}},
-            {"members",
-             QStringList{"lml/MyMod/install.xml", replacePath, "NA/map.ydr"}},
+            {"members", QStringList{"lml/MyMod/install.xml", replacePath, "NA/map.ydr"}},
             {"canToggle", false}};
-        QVERIFY(ModCatalogStore::save(settings, game, "now", {}, {}, {}, {imported}));
+        QVERIFY(ModCatalogStore(database).save(game, "now", {}, {}, {}, {imported}));
 
-        ModController controller(settings);
+        ModController controller(database);
         controller.setGamePath(game);
         QCOMPARE(controller.mods().size(), 1);
-        const QVariantList components = controller.mods().constFirst().toMap()
-                                             .value("components")
-                                             .toList();
+        const QVariantList components =
+            controller.mods().constFirst().toMap().value("components").toList();
         QCOMPARE(components.size(), 3);
         bool migrated = false;
         for (const QVariant& item : components) {
@@ -438,30 +510,28 @@ class ModControllerTests final : public QObject {
     void deletionServiceRemovesMixedDirectLmlFile() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString replacePath =
-            QStringLiteral("lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
+        const QString replacePath = QStringLiteral(
+            "lml/replace/update/x64/patch/textures/ui/ui_startup_textures/landing_page.ytd");
         QVERIFY(writeFile(root.filePath("lml/MyMod/install.xml"), "<Install/>"));
         QVERIFY(writeFile(root.filePath("lml/mods.xml"),
                           "<Mods><Mod folder=\"MyMod\"><Enabled>true</Enabled></Mod></Mods>"));
         QVERIFY(writeFile(root.filePath(replacePath), "landing"));
-        const QVariantList components{
-            QVariantMap{{"key", "LML:lml/mymod"},
-                        {"type", "LML"},
-                        {"path", "lml/MyMod"},
-                        {"enabled", true},
-                        {"state", "enabled"},
-                        {"canToggle", true}},
-            QVariantMap{{"key", "REPLACE:" + replacePath},
-                        {"type", "REPLACE"},
-                        {"path", replacePath},
-                        {"enabled", true},
-                        {"state", "enabled"},
-                        {"canToggle", true}}};
-        const QVariantMap mod{{"key", "MIXED:direct"},
-                              {"components", components}};
-        const auto result = ModDeletionService::remove(
-            root.path(), QStringLiteral("Mixed"), replacePath, {}, mod,
-            QStringLiteral("MIXED:direct"));
+        const QVariantList components{QVariantMap{{"key", "LML:lml/mymod"},
+                                                  {"type", "LML"},
+                                                  {"path", "lml/MyMod"},
+                                                  {"enabled", true},
+                                                  {"state", "enabled"},
+                                                  {"canToggle", true}},
+                                      QVariantMap{{"key", "REPLACE:" + replacePath},
+                                                  {"type", "REPLACE"},
+                                                  {"path", replacePath},
+                                                  {"enabled", true},
+                                                  {"state", "enabled"},
+                                                  {"canToggle", true}}};
+        const QVariantMap mod{{"key", "MIXED:direct"}, {"components", components}};
+        const auto result =
+            ModDeletionService::remove(root.path(), QStringLiteral("Mixed"), replacePath, {}, mod,
+                                       QStringLiteral("MIXED:direct"));
         QVERIFY2(result.success, qPrintable(result.error));
         QVERIFY(result.targetRemoved);
         QVERIFY(!QFileInfo::exists(root.filePath(replacePath)));
@@ -486,7 +556,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(wrapper + "/lml/Undead Nightmare II/Scripts/UNII.asi", "plugin"));
         QVERIFY(writeFile(wrapper + "/NA/data.xml", "na"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(packageRoot);
@@ -498,8 +570,9 @@ class ModControllerTests final : public QObject {
         QCOMPARE(preview.value("selectedFolder").toString(),
                  QStringLiteral("UNDEAD NIGHTMARE II - ORIGINS"));
         QVERIFY(preview.value("files").toStringList().contains(QStringLiteral("NA/data.xml")));
-        QVERIFY(preview.value("sourceFiles").toStringList().contains(
-            QStringLiteral("UNDEAD NIGHTMARE II - ORIGINS/NA/data.xml")));
+        QVERIFY(preview.value("sourceFiles")
+                    .toStringList()
+                    .contains(QStringLiteral("UNDEAD NIGHTMARE II - ORIGINS/NA/data.xml")));
 
         QSignalSpy completed(&controller, &ModController::importFinished);
         controller.importPackage(packageRoot, "MIXED", "Undead Nightmare II - Origins");
@@ -599,7 +672,9 @@ class ModControllerTests final : public QObject {
   </conditionalFileInstalls>
 </config>)"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(source);
@@ -622,7 +697,9 @@ class ModControllerTests final : public QObject {
             steps.at(1).toMap().value("groups").toList().at(0).toMap().value("plugins").toList();
         const QVariantMap missingDep = extras.at(1).toMap();
         QVERIFY(!missingDep.value("dependenciesMet").toBool());
-        QVERIFY(missingDep.value("dependencyText").toString().contains(QStringLiteral("nope/missing.asi")));
+        QVERIFY(missingDep.value("dependencyText")
+                    .toString()
+                    .contains(QStringLiteral("nope/missing.asi")));
 
         QVERIFY(controller.setFomodPluginSelected(1, 0, 0, true));
         preview = controller.previewTarget("FOMOD", "Sample FOMOD");
@@ -675,8 +752,7 @@ class ModControllerTests final : public QObject {
             const QString source = root.filePath("package");
             QVERIFY(writeFile(source + "/Wrapper/fomod/moduleconfig.xml", config.toUtf8()));
             QVERIFY(writeFile(source + "/Wrapper/core.asi", "plugin"));
-            const auto inspection =
-                ModPackageService::inspect(source, root.filePath("stage"));
+            const auto inspection = ModPackageService::inspect(source, root.filePath("stage"));
             QVERIFY2(inspection.preview.value("error").toString().isEmpty(),
                      qPrintable(inspection.preview.value("error").toString()));
             QCOMPARE(inspection.preview.value("suggestedTarget").toString(),
@@ -692,15 +768,13 @@ class ModControllerTests final : public QObject {
                 service.previewTarget(root.path(), "FOMOD", "Wrapped FOMOD");
             QVERIFY2(preview.value("error").toString().isEmpty(),
                      qPrintable(preview.value("error").toString()));
-            QVERIFY(preview.value("includedFiles").toStringList().contains(
-                QStringLiteral("core.asi")));
+            QVERIFY(
+                preview.value("includedFiles").toStringList().contains(QStringLiteral("core.asi")));
             bool foundDestination = false;
             for (const QVariant& item : preview.value("resultFiles").toList()) {
-                if (item.toMap().value("sourcePath").toString() ==
-                    QStringLiteral("core.asi")) {
+                if (item.toMap().value("sourcePath").toString() == QStringLiteral("core.asi")) {
                     foundDestination = true;
-                    QCOMPARE(item.toMap().value("path").toString(),
-                             QStringLiteral("core.asi"));
+                    QCOMPARE(item.toMap().value("path").toString(), QStringLiteral("core.asi"));
                 }
             }
             QVERIFY(foundDestination);
@@ -712,8 +786,7 @@ class ModControllerTests final : public QObject {
             const QString source = root.filePath("package");
             QVERIFY(writeFile(source + "/moduleconfig.xml", config.toUtf8()));
             QVERIFY(writeFile(source + "/core.asi", "plugin"));
-            const auto inspection =
-                ModPackageService::inspect(source, root.filePath("stage"));
+            const auto inspection = ModPackageService::inspect(source, root.filePath("stage"));
             QCOMPARE(inspection.preview.value("suggestedTarget").toString(),
                      QStringLiteral("FOMOD"));
         }
@@ -751,10 +824,17 @@ class ModControllerTests final : public QObject {
         QVERIFY2(preview.value("error").toString().isEmpty(),
                  qPrintable(preview.value("error").toString()));
 
-        const auto result = ModPackageService::install(
-            {game, stage, QStringLiteral("MIXED"), QStringLiteral("Manual Mixed"),
-             QStringLiteral("sample.zip"), root.filePath("backup"), false, QString{}, {},
-             QStringList{QStringLiteral("sample.asi")}, {}});
+        const auto result = ModPackageService::install({game,
+                                                        stage,
+                                                        QStringLiteral("MIXED"),
+                                                        QStringLiteral("Manual Mixed"),
+                                                        QStringLiteral("sample.zip"),
+                                                        root.filePath("backup"),
+                                                        false,
+                                                        QString{},
+                                                        {},
+                                                        QStringList{QStringLiteral("sample.asi")},
+                                                        {}});
         QVERIFY2(result.success, qPrintable(result.error));
         QCOMPARE(readFile(game + "/sample.asi"), QByteArray("plugin"));
     }
@@ -812,10 +892,19 @@ class ModControllerTests final : public QObject {
                  qPrintable(inspection.preview.value("error").toString()));
 
         const auto result = ModPackageService::install(
-            {game, stage, QStringLiteral("ASI"), QStringLiteral("Sample"), QStringLiteral("sample.zip"),
-             root.filePath("backup"), false, QString{}, {}, QStringList{QStringLiteral("sample.asi")},
-             QVariantMap{{"nexusLinkModId", "555"},
-                         {"nexusLinkUrl", "https://www.nexusmods.com/reddeadredemption2/mods/555"}}});
+            {game,
+             stage,
+             QStringLiteral("ASI"),
+             QStringLiteral("Sample"),
+             QStringLiteral("sample.zip"),
+             root.filePath("backup"),
+             false,
+             QString{},
+             {},
+             QStringList{QStringLiteral("sample.asi")},
+             QVariantMap{
+                 {"nexusLinkModId", "555"},
+                 {"nexusLinkUrl", "https://www.nexusmods.com/reddeadredemption2/mods/555"}}});
         QVERIFY2(result.success, qPrintable(result.error));
         const QVariantMap nexus = result.mod.value("nexus").toMap();
         QCOMPARE(nexus.value("modId").toString(), QStringLiteral("555"));
@@ -855,9 +944,11 @@ class ModControllerTests final : public QObject {
         bool alphaFound = false;
         bool betaFound = false;
         for (const QVariant& item : alpha.value("resultFiles").toList())
-            alphaFound |= item.toMap().value("path").toString().contains(QStringLiteral("lml/Alpha/"));
+            alphaFound |=
+                item.toMap().value("path").toString().contains(QStringLiteral("lml/Alpha/"));
         for (const QVariant& item : beta.value("resultFiles").toList())
-            betaFound |= item.toMap().value("path").toString().contains(QStringLiteral("lml/Beta/"));
+            betaFound |=
+                item.toMap().value("path").toString().contains(QStringLiteral("lml/Beta/"));
         QVERIFY(alphaFound);
         QVERIFY(betaFound);
     }
@@ -918,7 +1009,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/mod.asi", "plugin"));
         QVERIFY(writeFile(package + "/first.ini", "first"));
         QVERIFY(writeFile(package + "/second.ini", "second"));
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(package);
@@ -940,7 +1033,9 @@ class ModControllerTests final : public QObject {
         const QString archive = root.filePath("sample.zip");
         QVERIFY(writeZip(archive));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(archive);
@@ -973,8 +1068,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/CoolMod.asi", "plugin"));
         QVERIFY(writeFile(package + "/config/settings.ini", "[Mod]\nEnabled=true\n"));
 
-        const QString settings = root.filePath("settings.ini");
-        ModController controller(settings);
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy inspected(&controller, &ModController::packageInspected);
         controller.inspectPackageAsync(package);
@@ -1005,7 +1101,7 @@ class ModControllerTests final : public QObject {
         QVERIFY(imported.value("imported").toBool());
         QCOMPARE(imported.value("iniSource").toString(), QStringLiteral("package"));
 
-        ModController restored(settings);
+        ModController restored(*database);
         restored.setGamePath(game);
         QCOMPARE(restored.mods().size(), 1);
         QCOMPARE(restored.mods().constFirst().toMap().value("iniPath").toString(),
@@ -1026,7 +1122,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/lml/Horse Mod/install.xml", "<Install/>"));
         QVERIFY(writeFile(package + "/lml/Horse Mod/stream/horse.ydr", "asset"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         const QVariantMap preview = controller.inspectPackage(package, "", "Horse Mod");
         QCOMPARE(preview.value("suggestedTarget").toString(), QStringLiteral("LML"));
@@ -1069,7 +1167,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/conflict.bin", "conflict"));
         QVERIFY(writeFile(package + "/readme.md", "docs"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy scanned(&controller, &ModController::scanResultChanged);
         controller.scanAsync(game);
@@ -1133,7 +1233,12 @@ class ModControllerTests final : public QObject {
             if (mod.value("key").toString() == targetKey)
                 appliedTarget = mod;
         }
-        QCOMPARE(appliedPlugin.value("pluginApplied").toMap().value(targetKey).toMap().value("status").toString(),
+        QCOMPARE(appliedPlugin.value("pluginApplied")
+                     .toMap()
+                     .value(targetKey)
+                     .toMap()
+                     .value("status")
+                     .toString(),
                  QStringLiteral("applied"));
         QCOMPARE(appliedTarget.value("modifiedByPlugins").toList().size(), 1);
 
@@ -1170,14 +1275,21 @@ class ModControllerTests final : public QObject {
         }
         QCOMPARE(updatedPlugin.value("pluginMappings").toList().size(), 3);
         QCOMPARE(updatedPlugin.value("pluginTargets").toStringList(), QStringList{targetKey});
-        QCOMPARE(updatedPlugin.value("pluginApplied").toMap().value(targetKey).toMap().value("status").toString(),
+        QCOMPARE(updatedPlugin.value("pluginApplied")
+                     .toMap()
+                     .value(targetKey)
+                     .toMap()
+                     .value("status")
+                     .toString(),
                  QStringLiteral("applied"));
-        QVERIFY(QFileInfo::exists(updatedPlugin.value("payloadPath").toString() + "/texture/new.ytd"));
+        QVERIFY(
+            QFileInfo::exists(updatedPlugin.value("payloadPath").toString() + "/texture/new.ytd"));
         QCOMPARE(readFile(game + "/lml/Base/textures/new.ytd"), QByteArray("updated-texture"));
         QCOMPARE(readFile(game + "/lml/Base/replace.ydr"), QByteArray("updated-replace"));
         QCOMPARE(readFile(game + "/lml/Base/existing.bin"), QByteArray("conflict-updated"));
 
-        QVERIFY2(controller.revertPluginTarget(pluginKey, targetKey), qPrintable(controller.error()));
+        QVERIFY2(controller.revertPluginTarget(pluginKey, targetKey),
+                 qPrintable(controller.error()));
         QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures/new.ytd"));
         QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures/extra.bin"));
         QVERIFY(!QFileInfo::exists(game + "/lml/Base/textures"));
@@ -1219,7 +1331,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(package + "/shared.ytd", "shared"));
         QVERIFY(writeFile(package + "/replace.ydr", "replacement"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy scanned(&controller, &ModController::scanResultChanged);
         controller.scanAsync(game);
@@ -1243,9 +1357,8 @@ class ModControllerTests final : public QObject {
         const QVariantMap metadata{
             {"pluginTargets", QStringList{alphaKey, betaKey}},
             {"pluginMappings",
-             QVariantList{
-                 QVariantMap{{"source", "shared.ytd"}, {"destination", "shared.ytd"}},
-                 QVariantMap{{"source", "replace.ydr"}, {"destination", "replace.ydr"}}}}};
+             QVariantList{QVariantMap{{"source", "shared.ytd"}, {"destination", "shared.ytd"}},
+                          QVariantMap{{"source", "replace.ydr"}, {"destination", "replace.ydr"}}}}};
         controller.importPackage(package, "PLUGIN", "Split Pack", metadata);
         QVERIFY(imported.wait(5000));
         const auto importResult = imported.takeFirst();
@@ -1281,7 +1394,9 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(game + "/lml/Base/install.xml", "<Install/>"));
         QVERIFY(writeFile(package + "/new.ytd", "texture"));
 
-        ModController controller(root.filePath("settings.ini"));
+        auto database = makeDatabase(root);
+        QVERIFY(database);
+        ModController controller(*database);
         controller.setGamePath(game);
         QSignalSpy scanned(&controller, &ModController::scanResultChanged);
         controller.scanAsync(game);
@@ -1321,8 +1436,7 @@ class ModControllerTests final : public QObject {
             QVariantMap{{"key", "ASI:sample.asi"}, {"type", "ASI"}, {"path", "sample.asi"}},
             QVariantMap{{"key", "LML:lml/mymod"}, {"type", "LML"}, {"path", "lml/MyMod"}},
             QVariantMap{{"key", "ROOT:na"}, {"type", "ROOT"}, {"path", "NA"}}};
-        const QVariantMap mod{{"key", "MIXED:sample"},
-                              {"components", components}};
+        const QVariantMap mod{{"key", "MIXED:sample"}, {"components", components}};
 
         const auto result = ModDeletionService::remove(root.path(), QStringLiteral("Mixed"),
                                                        QStringLiteral("sample.asi"), {}, mod,

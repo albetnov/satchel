@@ -1,6 +1,8 @@
 #include "DependencyInstaller.h"
 
+#include "../storage/AppDatabase.h"
 #include "ArchiveExtractor.h"
+#include "DependencyScanStore.h"
 #include "DependencyScanner.h"
 #include "FileTransaction.h"
 #include "PackageLayout.h"
@@ -10,7 +12,6 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -112,15 +113,9 @@ DependencyInstaller::DependencyInstaller(QObject* parent) : QObject(parent) {
     connect(&m_installWatcher, &QFutureWatcher<InstallResult>::finished, this, [this] {
         const InstallResult result = m_installWatcher.result();
         const QString tool = dependencyName(dependencyKind(m_activeTool));
-        if (result.success && m_activeTool == 0 && !m_settingsFilePath.isEmpty()) {
-            QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-            settings.setValue("Dependencies/gamePath", QDir::cleanPath(QDir::fromNativeSeparators(
-                                                           m_operationGamePath.trimmed())));
-            if (m_operationReleaseVersion.isEmpty())
-                settings.remove("Dependencies/optiscalerVersion");
-            else
-                settings.setValue("Dependencies/optiscalerVersion", m_operationReleaseVersion);
-            settings.sync();
+        if (result.success && m_activeTool == 0 && m_database) {
+            DependencyScanStore(*m_database)
+                .recordOptiScalerVersion(m_operationGamePath, m_operationReleaseVersion);
         }
         finishOperation();
         setError(result.error);
@@ -156,7 +151,7 @@ QString DependencyInstaller::optiScalerUpdateStatus() const {
 QString DependencyInstaller::optiScalerLatestVersion() const { return m_latestOptiScalerVersion; }
 bool DependencyInstaller::optiScalerUpdateAvailable() const { return m_optiScalerUpdateAvailable; }
 bool DependencyInstaller::checkingOptiScalerUpdate() const { return m_checkingOptiScalerUpdate; }
-void DependencyInstaller::setSettingsFilePath(const QString& path) { m_settingsFilePath = path; }
+void DependencyInstaller::setDatabase(AppDatabase* database) { m_database = database; }
 
 void DependencyInstaller::finishOperation() {
     m_busy = false;

@@ -1,12 +1,13 @@
 #include "DependencyController.h"
 
 #include "../game/GameLocator.h"
+#include "../storage/AppDatabase.h"
 #include "DependencyScanner.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <utility>
 
-DependencyController::DependencyController(QString settingsFilePath, QObject* parent)
-    : QObject(parent), m_store(std::move(settingsFilePath)) {
+DependencyController::DependencyController(AppDatabase& database, QObject* parent)
+    : QObject(parent), m_store(database) {
     connect(&m_scanWatcher, &QFutureWatcher<QPair<DependencyScanResult, QString>>::finished, this,
             [this]() {
                 const auto [scanResult, scanError] = m_scanWatcher.result();

@@ -24,6 +24,8 @@ src/app/
 
 Feature code belongs in its feature directory, even when a C++ class is exposed to QML. Keep only application-wide composition and genuinely shared UI pieces in `src/app/`; reusable QML controls belong in `src/app/components/`, and page-specific controls belong in `src/app/pages/<page>/components/`. Avoid flat, cross-feature collections of backend files. `main.cpp` includes each feature's public QML-facing type from its feature folder.
 
+Persistence is split by purpose. `storage/` is the explicit common module for the shared SQLite connection, schema, and legacy migration; feature stores (`mods/ModCatalogStore`, `dependencies/DependencyScanStore`, `nexus/DownloadLibraryStore`) own their tables through an injected `AppDatabase&`. User preferences stay in QSettings (`satchel.ini`) via `game/AppSettings`.
+
 QML component boundaries follow a simple rule: extract a component when it owns isolated state, or when declarations are duplicated and differ only by text or content. Keep state at the nearest common parent when sibling components interact through it. Pass shared state through properties and report actions through signals. `Main.qml` owns app-wide navigation, selected game, and mod selection state; page roots own state coordinated across their page; isolated editors, dialogs, filters, and controls own their local state.
 
 ## Module ownership
@@ -32,16 +34,34 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 
 - `GameSetup` is the QML-facing coordinator. Keep its invokable surface small; delegate implementation to feature services.
 - `GameLocator` owns platform-aware Steam discovery and game-folder validation.
-- `AppSettings` owns QSettings persistence for the selected game path.
-  `AppSettings::defaultFilePath()` resolves `satchel.ini` under
-  `AppConfigLocation` (never beside the executable, which is read-only inside an
-  AppImage mount) and copies a legacy beside-executable file there on first use.
-  `main` injects that path into the dependency, mod, launch, and save-manager
-  controllers.
+- `AppSettings` owns QSettings persistence for preferences only: the selected
+  game path and setup flag, the Nexus API key, the archive cleanup mode, and
+  the per-game non-Steam launch configuration. `AppSettings::defaultFilePath()`
+  resolves `satchel.ini` under `AppConfigLocation` (never beside the executable,
+  which is read-only inside an AppImage mount) and copies a legacy beside-executable
+  file there on first use; `AppSettings::defaultDatabaseFilePath()` resolves
+  `satchel.sqlite` in the same folder.
+
+### `storage/`
+
+- `AppDatabase` owns the single SQLite connection (`QSqlDatabase` with the
+  `QSQLITE` driver), enables WAL, `busy_timeout`, `synchronous=NORMAL`, and
+  foreign keys, and creates/migrates the schema using `PRAGMA user_version`.
+- `LegacyIniMigration` runs once at startup: it backs up `satchel.ini` to
+  `satchel.ini.pre-sqlite.bak`, imports only data keys (`Mods/*`,
+  `Dependencies/*`, `Downloads/library`) into SQLite in one transaction, and
+  strips those keys after commit. Preferences remain untouched. Re-running is a
+  no-op, and failures leave the legacy ini intact.
+- Data keys are normalized into indexed tables (`mods`, `mod_components`,
+  `mod_members`, `mod_files`, `mod_overrides`, `imported_mods`, `presets`,
+  `preset_mods`, `safe_mode_snapshots`, `dependency_scans`,
+  `dependency_evidence`, `dependency_installs`, `download_entries`). Full
+  `payload_json` columns preserve QML-facing record fidelity while indexed
+  columns (`search_text`, types, states, paths, game path) support querying.
 
 ### `dependencies/`
 
-- `DependencyController` owns the selected dependency scan and reports errors. `DependencyScanStore` persists the cache using an injected settings path. Game setup does not own dependency state.
+- `DependencyController` owns the selected dependency scan and reports errors. `DependencyScanStore` persists the scan cache and recorded installed OptiScaler version in SQLite through an injected `AppDatabase&`. Game setup does not own dependency state.
 - `DependencyScanner` reads known game-folder files and returns detection plus evidence. It must not install, modify, or remove game files.
 - `DependencyInstaller` coordinates dependency installation. Download (`OptiScalerReleaseDownloader`, `UltimateAsiLoaderDownloader`), archive extraction, package layout, and replacement transactions remain focused helpers in this feature. ScriptHook archive installs preserve an existing root `dinput8.dll` so Ultimate ASI Loader is not replaced by ScriptHook's bundled ASI loader. Extraction and file transactions run through Qt Concurrent; backend busy state prevents overlapping operations and inputs are captured before dispatch. Closing the application waits for an active transaction to finish.
 - `FileTransaction` returns success, backup location, and recovery status. Rollback failures must be reported as requiring manual recovery. Injectable file operations allow deterministic failure tests.
@@ -50,7 +70,7 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 ### `mods/`
 
 - `ModController` is the QML-facing facade and coordinates scan state, inventory edits, and operation results. Keep its QML properties, invokables, and signals stable when changing internal collaborators.
-- `ModPackageService` owns package staging, layout analysis, previews, destination mapping, and install operations. `ModDeletionService` owns deletion validation and filesystem transactions. `ModCatalogStore` owns scan-cache persistence and imported metadata/override merging.
+- `ModPackageService` owns package staging, layout analysis, previews, destination mapping, and install operations. `ModDeletionService` owns deletion validation and filesystem transactions. `ModCatalogStore` owns SQLite-backed scan-cache persistence, presets, safe-mode snapshots, imported metadata/override merging, and the indexed `matchingModKeys` text/type/state query. `ModController` exposes `filteredMods` and `setModFilters` so the inventory list filters through SQL instead of QML-side loops.
 - `FomodInstaller` is a focused, QML-free parser/evaluator for `fomod/moduleconfig.xml` (steps, groups, plugins, flags, dependencies, conditional files); `ModPackageService` owns staged-package detection, selection state, and resolving FOMOD entries to destinations.
 - `PluginService` owns Plugin-type mod behavior: target-root resolution, target file listing for destination trees, mapping validation and expansion, applying mappings with backups, reverting a target, and migrating plugin mappings/backups on package updates. Mapping actions are auto-detected at apply time: an existing destination is backed up and replaced, a missing one is added. Plugin payloads live under the app-data `plugins` folder, not the game folder, and applied state is stored in the imported plugin record (persisted with the per-game catalog). `ModController` exposes plugin target files, target, mapping, apply, and revert invokables; `importPackage` accepts install-time `pluginTargets`/`pluginMappings` metadata and applies them after adding the plugin. It enriches mod records with `pluginTargetRoot` and `modifiedByPlugins`; `ModPackageService` only stores the payload when the import target is `PLUGIN`. QML uses shared `ModTargetSelector` (searchable, Show more below) and `PluginMappingEditor` (draggable source tiles, destination tree drop areas, per-target detection and Copies hints) in both install review and `PluginWorkspace`.
 - Keep asynchronous UI state and catalog updates in the facade; pass explicit inputs and value results to the package and deletion services.
@@ -71,7 +91,7 @@ Add persistent behavior-focused checks under `tests/` when backend behavior beco
 
 ## Dependency scan contract
 
-OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `vfs.asi`; `lml.ini` is optional evidence. ScriptHook is detected through `ScriptHookRDR2.dll`; `ScriptHookConfig.ini` is optional evidence. The `dinput8.dll` ASI loader slot is detected through `dinput8.dll` without identifying which loader provided it. Results are cached in QSettings for the selected game path, reused on later launches, and refreshed through the Dependencies page. A scan for one game path must never be reused for another.
+OptiScaler is detected through `OptiScaler.ini`. LML requires both `lml/` and `vfs.asi`; `lml.ini` is optional evidence. ScriptHook is detected through `ScriptHookRDR2.dll`; `ScriptHookConfig.ini` is optional evidence. The `dinput8.dll` ASI loader slot is detected through `dinput8.dll` without identifying which loader provided it. Results are cached in SQLite (`dependency_scans` / `dependency_evidence`) for the selected game path, reused on later launches, and refreshed through the Dependencies page. The recorded OptiScaler release version lives in `dependency_installs`. A scan for one game path must never be reused for another.
 
 ## Documentation and style
 

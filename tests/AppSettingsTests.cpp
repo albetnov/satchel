@@ -59,8 +59,8 @@ class AppSettingsTests final : public QObject {
     void defaultPathLivesInConfigFolderAndPersists() {
         const QString path = AppSettings::defaultFilePath();
         QCOMPARE(QDir::fromNativeSeparators(path), QDir::fromNativeSeparators(expectedPath()));
-        QVERIFY(!QDir::fromNativeSeparators(path)
-                     .startsWith(QDir::fromNativeSeparators(QCoreApplication::applicationDirPath())));
+        QVERIFY(!QDir::fromNativeSeparators(path).startsWith(
+            QDir::fromNativeSeparators(QCoreApplication::applicationDirPath())));
         QVERIFY(QDir().exists(QFileInfo(path).absolutePath()));
 
         AppSettings settings(path);
@@ -68,6 +68,12 @@ class AppSettingsTests final : public QObject {
         QVERIFY(settings.saveGamePath(QStringLiteral("/games/RDR2"), &error));
         QVERIFY(error.isEmpty());
         QCOMPARE(AppSettings(path).gamePath(), QStringLiteral("/games/RDR2"));
+
+        const QString databasePath = AppSettings::defaultDatabaseFilePath();
+        const QString expectedDatabase =
+            QFileInfo(path).absoluteDir().filePath(QStringLiteral("satchel.sqlite"));
+        QCOMPARE(QDir::fromNativeSeparators(databasePath),
+                 QDir::fromNativeSeparators(expectedDatabase));
     }
 
     void legacySettingsBesideExecutableAreMigrated() {

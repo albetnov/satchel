@@ -130,4 +130,17 @@ foreach ($name in @("libwebp.dll", "libwebpmux.dll", "libwebpdemux.dll", "libsha
         throw "$name missing after copy -- qwebp.dll's import chain needs it at runtime."
     }
 }
-Write-Host "OK: $DestDir\satchel.exe + archive.dll + qwebp plugin + libwebp runtime deployed."
+# Qt's SQLite driver is plugin-loaded at runtime; windeployqt normally ships
+# it when Qt6Sql is linked, but fail loudly if it is missing.
+$qsqliteDest = Join-Path $DestDir "sqldrivers\qsqlite.dll"
+if (-not (Test-Path $qsqliteDest)) {
+    $qsqliteSrc = Join-Path (Split-Path $QtBin) "plugins\sqldrivers\qsqlite.dll"
+    if (-not (Test-Path $qsqliteSrc)) {
+        throw "qsqlite.dll not found at $qsqliteSrc -- install the Qt SQLite driver component."
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $DestDir "sqldrivers") | Out-Null
+    Copy-Item $qsqliteSrc $qsqliteDest -Force
+    Write-Host "copied sqldrivers\qsqlite.dll"
+}
+
+Write-Host "OK: $DestDir\satchel.exe + archive.dll + qwebp plugin + SQLite driver + libwebp runtime deployed."

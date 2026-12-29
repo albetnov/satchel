@@ -7,12 +7,15 @@
 #include "dependencies/DependencyInstaller.h"
 #include "diagnostics/DiagnosticMain.h"
 #include "diagnostics/ExceptionReporterController.h"
+#include "game/AppSettings.h"
 #include "game/GameLaunchController.h"
 #include "game/GameSetup.h"
 #include "mods/ModController.h"
 #include "mods/ModFileController.h"
 #include "nexus/NexusModsController.h"
 #include "saves/SaveManagerController.h"
+#include "storage/AppDatabase.h"
+#include "storage/LegacyIniMigration.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -160,15 +163,28 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle("Basic");
     QFontDatabase::addApplicationFont(":/qt/qml/Satchel/assets/fonts/FiraSansCondensed-Bold.ttf");
     GameSetup gameSetup;
+    AppDatabase database(AppSettings::defaultDatabaseFilePath());
+    QString storageError;
+    if (!database.open(&storageError)) {
+        qCritical("%s", qPrintable(storageError));
+        return 1;
+    }
+    ModCatalogStore modCatalogStore(database);
+    DependencyScanStore dependencyScanStore(database);
+    DownloadLibraryStore downloadLibraryStore(database);
+    if (!LegacyIniMigration::run(gameSetup.settingsFilePath(), database, modCatalogStore,
+                                 dependencyScanStore, downloadLibraryStore, &storageError))
+        qWarning("%s", qPrintable(storageError));
+
     DependencyInstaller dependencyInstaller;
-    dependencyInstaller.setSettingsFilePath(gameSetup.settingsFilePath());
-    DependencyController dependencyController(gameSetup.settingsFilePath());
-    ModController modController(gameSetup.settingsFilePath());
+    dependencyInstaller.setDatabase(&database);
+    DependencyController dependencyController(database);
+    ModController modController(database);
     GameLaunchController gameLaunchController;
     gameLaunchController.setSettingsFilePath(gameSetup.settingsFilePath());
     ModFileController modFileController;
     BrowseController browseController;
-    NexusModsController nexusModsController(gameSetup.settingsFilePath());
+    NexusModsController nexusModsController(gameSetup.settingsFilePath(), database);
     SaveManagerController saveManagerController(gameSetup.settingsFilePath());
     ConflictController conflictController;
     diagnostics::ExceptionReporterController exceptionReporterController;

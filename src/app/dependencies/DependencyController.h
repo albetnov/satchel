@@ -8,6 +8,8 @@
 #include "DependencyScanResult.h"
 #include "DependencyScanStore.h"
 
+class AppDatabase;
+
 class DependencyController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap scanResult READ scanResult NOTIFY scanResultChanged)
@@ -18,7 +20,7 @@ class DependencyController final : public QObject {
         bool dinput8LoaderPresent READ dinput8LoaderPresent NOTIFY dinput8LoaderPresentChanged)
 
   public:
-    explicit DependencyController(QString settingsFilePath, QObject* parent = nullptr);
+    explicit DependencyController(AppDatabase& database, QObject* parent = nullptr);
 
     QVariantMap scanResult() const;
     QString gamePath() const;

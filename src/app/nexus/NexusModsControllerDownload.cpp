@@ -952,10 +952,8 @@ QString NexusModsController::downloadLibraryDir() const {
 
 void NexusModsController::loadDownloadLibrary() {
     QDir().mkpath(downloadLibraryDir());
+    m_libraryEntries = m_libraryStore.load();
     const QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    const QJsonDocument document = QJsonDocument::fromJson(
-        settings.value(QStringLiteral("Downloads/library")).toString().toUtf8());
-    m_libraryEntries = document.array().toVariantList();
     const QString mode =
         settings.value(QStringLiteral("Downloads/archiveCleanupMode"), QStringLiteral("confirm"))
             .toString();
@@ -1001,14 +999,7 @@ void NexusModsController::setArchiveCleanupMode(const QString& mode) {
     emit downloadStateChanged();
 }
 
-void NexusModsController::saveDownloadLibrary() const {
-    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    settings.setValue(
-        QStringLiteral("Downloads/library"),
-        QString::fromUtf8(
-            QJsonDocument::fromVariant(m_libraryEntries).toJson(QJsonDocument::Compact)));
-    settings.sync();
-}
+void NexusModsController::saveDownloadLibrary() const { m_libraryStore.save(m_libraryEntries); }
 
 std::pair<QString, QString>
 NexusModsController::moveDownloadToLibrary(const QString& stagedPath, const QVariantMap& metadata) {

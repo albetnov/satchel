@@ -8,6 +8,9 @@ class AppSettings final {
     // A legacy satchel.ini beside the executable is copied there on first use.
     static QString defaultFilePath();
 
+    // Canonical SQLite data-store location beside the settings file.
+    static QString defaultDatabaseFilePath();
+
     explicit AppSettings(QString filePath);
 
     QString filePath() const;

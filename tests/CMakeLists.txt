@@ -1,4 +1,25 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Test Quick QuickControls2 QuickTest)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Test Quick QuickControls2 QuickTest Sql)
+
+add_library(satchel-storage STATIC
+    ../src/app/storage/AppDatabase.cpp
+    ../src/app/storage/AppDatabase.h
+    ../src/app/storage/LegacyIniMigration.cpp
+    ../src/app/storage/LegacyIniMigration.h
+    ../src/app/dependencies/DependencyScanStore.cpp
+    ../src/app/dependencies/DependencyScanStore.h
+    ../src/app/mods/ModCatalogStore.cpp
+    ../src/app/mods/ModCatalogStore.h
+    ../src/app/nexus/DownloadLibraryStore.cpp
+    ../src/app/nexus/DownloadLibraryStore.h
+)
+target_link_libraries(satchel-storage PUBLIC Qt6::Sql)
+if(MSVC)
+    target_compile_options(satchel-storage PRIVATE /W4 /we4996)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(satchel-storage PRIVATE
+        -Wall -Wextra -Wpedantic -Werror=deprecated-declarations
+    )
+endif()
 
 add_test(NAME lint-cpp-tests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/LintCppTests.py")
 
@@ -37,15 +58,13 @@ qt_add_executable(dependency-installer-tests
     ../src/app/dependencies/FileTransaction.cpp
     ../src/app/dependencies/PackageLayout.cpp
 )
-target_link_libraries(dependency-installer-tests PRIVATE Qt6::Test Qt6::Network Qt6::Concurrent LibArchive::LibArchive)
+target_link_libraries(dependency-installer-tests PRIVATE satchel-storage Qt6::Test Qt6::Network Qt6::Concurrent LibArchive::LibArchive)
 add_test(NAME dependency-installer-tests COMMAND dependency-installer-tests)
 
 qt_add_executable(dependency-controller-tests
     DependencyControllerTests.cpp
     ../src/app/dependencies/DependencyController.cpp
     ../src/app/dependencies/DependencyController.h
-    ../src/app/dependencies/DependencyScanStore.cpp
-    ../src/app/dependencies/DependencyScanStore.h
     ../src/app/dependencies/DependencyScanResult.cpp
     ../src/app/dependencies/DependencyScanResult.h
     ../src/app/dependencies/DependencyScanner.cpp
@@ -53,7 +72,7 @@ qt_add_executable(dependency-controller-tests
     ../src/app/game/GameLocator.cpp
     ../src/app/game/GameLocator.h
 )
-target_link_libraries(dependency-controller-tests PRIVATE Qt6::Test)
+target_link_libraries(dependency-controller-tests PRIVATE satchel-storage Qt6::Test)
 add_test(NAME dependency-controller-tests COMMAND dependency-controller-tests)
 
 qt_add_executable(save-manager-tests
@@ -74,6 +93,12 @@ qt_add_executable(app-settings-tests
 target_link_libraries(app-settings-tests PRIVATE Qt6::Test)
 add_test(NAME app-settings-tests COMMAND app-settings-tests)
 
+qt_add_executable(storage-migration-tests
+    StorageMigrationTests.cpp
+)
+target_link_libraries(storage-migration-tests PRIVATE satchel-storage Qt6::Test)
+add_test(NAME storage-migration-tests COMMAND storage-migration-tests)
+
 qt_add_executable(nexus-download-manager-tests
     NexusDownloadManagerTests.cpp
     ../src/app/dependencies/ArchiveExtractor.cpp
@@ -86,15 +111,13 @@ qt_add_executable(nexus-download-manager-tests
     ../src/app/game/AppSettings.cpp
     ../src/app/game/AppSettings.h
 )
-target_link_libraries(nexus-download-manager-tests PRIVATE Qt6::Test Qt6::Network Qt6::Gui LibArchive::LibArchive)
+target_link_libraries(nexus-download-manager-tests PRIVATE satchel-storage Qt6::Test Qt6::Network Qt6::Gui LibArchive::LibArchive)
 add_test(NAME nexus-download-manager-tests COMMAND nexus-download-manager-tests)
 
 qt_add_executable(mod-controller-tests
     ModControllerTests.cpp
     ../src/app/mods/ModController.cpp
     ../src/app/mods/ModController.h
-    ../src/app/mods/ModCatalogStore.cpp
-    ../src/app/mods/ModCatalogStore.h
     ../src/app/mods/ModDeletionService.cpp
     ../src/app/mods/ModDeletionService.h
     ../src/app/mods/ModPackageService.cpp
@@ -115,7 +138,7 @@ qt_add_executable(mod-controller-tests
     ../src/app/game/GameLocator.cpp
     ../src/app/game/GameLocator.h
 )
-target_link_libraries(mod-controller-tests PRIVATE Qt6::Test Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
+target_link_libraries(mod-controller-tests PRIVATE satchel-storage Qt6::Test Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
 add_test(NAME mod-controller-tests COMMAND mod-controller-tests)
 
 qt_add_executable(mod-file-controller-tests

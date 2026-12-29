@@ -1,5 +1,6 @@
 #include "ModCatalogStore.h"
 
+#include "../storage/AppDatabase.h"
 #include "ModComponents.h"
 
 #include <QDir>
@@ -8,14 +9,334 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
-#include <QSettings>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <algorithm>
 #include <utility>
 
 namespace {
-QVariantMap readJsonMap(const QVariant& value) {
-    const auto doc = QJsonDocument::fromJson(value.toString().toUtf8());
-    return doc.object().toVariantMap();
+QString jsonText(const QVariant& value) {
+    return QString::fromUtf8(QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
+}
+
+QVariantMap readJsonMap(const QString& text) {
+    return QJsonDocument::fromJson(text.toUtf8()).object().toVariantMap();
+}
+
+QVariantList readJsonArray(const QString& text) {
+    return QJsonDocument::fromJson(text.toUtf8()).array().toVariantList();
+}
+
+QString searchTextFor(const QVariantMap& mod) {
+    QStringList parts{QStringList{mod.value("name").toString(), mod.value("stem").toString(),
+                                  mod.value("path").toString()}};
+    for (const QVariant& component : mod.value("components").toList())
+        parts.append(component.toMap().value("path").toString());
+    for (const QVariant& member : mod.value("members").toList())
+        parts.append(member.toString());
+    return parts.join(QLatin1Char(' ')).toCaseFolded();
+}
+
+bool bindModRow(QSqlQuery& query, const QString& gamePath, const QVariantMap& mod,
+                const QString& searchText) {
+    query.addBindValue(gamePath);
+    query.addBindValue(mod.value("key").toString());
+    query.addBindValue(mod.value("name").toString());
+    query.addBindValue(mod.value("stem").toString());
+    query.addBindValue(mod.value("type").toString());
+    query.addBindValue(mod.value("path").toString());
+    query.addBindValue(mod.value("state").toString());
+    query.addBindValue(mod.value("enabled").toBool() ? 1 : 0);
+    query.addBindValue(mod.value("canToggle").toBool() ? 1 : 0);
+    query.addBindValue(mod.value("toggleHint").toString());
+    query.addBindValue(mod.value("ini").toBool() ? 1 : 0);
+    query.addBindValue(mod.value("iniPath").toString());
+    query.addBindValue(mod.value("log").toBool() ? 1 : 0);
+    query.addBindValue(mod.value("logPath").toString());
+    query.addBindValue(mod.value("imported").toBool() ? 1 : 0);
+    query.addBindValue(mod.value("sourceName").toString());
+    query.addBindValue(mod.value("bundleLabel").toString());
+    query.addBindValue(searchText);
+    query.addBindValue(jsonText(mod));
+    return query.exec();
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool bindComponentRow(QSqlQuery& query, const QString& gamePath, const QString& modKey,
+                      const QVariantMap& component) {
+    query.addBindValue(gamePath);
+    query.addBindValue(modKey);
+    query.addBindValue(component.value("key").toString());
+    query.addBindValue(component.value("type").toString());
+    query.addBindValue(component.value("path").toString());
+    query.addBindValue(component.value("state").toString());
+    query.addBindValue(component.value("enabled").toBool() ? 1 : 0);
+    query.addBindValue(component.value("canToggle").toBool() ? 1 : 0);
+    query.addBindValue(component.value("toggleHint").toString());
+    query.addBindValue(jsonText(component));
+    return query.exec();
+}
+
+bool deleteCatalogRows(const QSqlDatabase& db, const QString& gamePath) {
+    QSqlQuery query(db);
+    if (!query.prepare(QStringLiteral("DELETE FROM mod_components WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+    if (!query.prepare(QStringLiteral("DELETE FROM mod_members WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+    for (const QString& table :
+         {QStringLiteral("mods"), QStringLiteral("mod_files"), QStringLiteral("mod_overrides"),
+          QStringLiteral("imported_mods"), QStringLiteral("mod_scan_state")}) {
+        if (!query.prepare(QStringLiteral("DELETE FROM ") + table +
+                           QStringLiteral(" WHERE game_path = ?")))
+            return false;
+        query.addBindValue(gamePath);
+        if (!query.exec())
+            return false;
+    }
+    return true;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool writeCatalog(const QSqlDatabase& db, const QString& gamePath, const QString& scannedAt,
+                  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+                  const QVariantList& baseMods, const QVariantList& files,
+                  const QVariantMap& overrides, const QVariantList& importedMods, QString* error) {
+    if (!deleteCatalogRows(db, gamePath)) {
+        if (error)
+            *error = QStringLiteral("Could not replace cached mods: %1").arg(db.lastError().text());
+        return false;
+    }
+
+    QSqlQuery query(db);
+    if (!query.prepare(QStringLiteral(
+            "INSERT INTO mod_scan_state (game_path, scan_version, scanned_at) VALUES (?, 3, ?)"))) {
+        if (error)
+            *error = query.lastError().text();
+        return false;
+    }
+    query.addBindValue(gamePath);
+    query.addBindValue(scannedAt);
+    if (!query.exec()) {
+        if (error)
+            *error = query.lastError().text();
+        return false;
+    }
+
+    const QString modSql = QStringLiteral(R"(
+        INSERT INTO mods (game_path, key, name, stem, type, path, state, enabled,
+                          can_toggle, toggle_hint, ini, ini_path, log, log_path,
+                          imported, source_name, bundle_label, search_text, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))");
+    const QString componentSql = QStringLiteral(R"(
+        INSERT INTO mod_components (game_path, mod_key, key, type, path, state,
+                                    enabled, can_toggle, toggle_hint, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?))");
+    const QString memberSql =
+        QStringLiteral("INSERT INTO mod_members (game_path, mod_key, path) VALUES (?, ?, ?)");
+
+    for (const QVariant& value : baseMods) {
+        const QVariantMap mod = value.toMap();
+        const QString key = mod.value("key").toString();
+        const QString customName =
+            overrides.value(key).toMap().value(QStringLiteral("name")).toString().trimmed();
+        QVariantMap searchable = mod;
+        if (!customName.isEmpty())
+            searchable.insert(QStringLiteral("name"), customName);
+        if (!query.prepare(modSql) ||
+            !bindModRow(query, gamePath, mod, searchTextFor(searchable))) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+        for (const QVariant& component : mod.value("components").toList()) {
+            if (!query.prepare(componentSql) ||
+                !bindComponentRow(query, gamePath, key, component.toMap())) {
+                if (error)
+                    *error = query.lastError().text();
+                return false;
+            }
+        }
+        QSet<QString> members;
+        for (const QVariant& member : mod.value("members").toList())
+            members.insert(member.toString());
+        for (const QString& member : std::as_const(members)) {
+            if (!query.prepare(memberSql)) {
+                if (error)
+                    *error = query.lastError().text();
+                return false;
+            }
+            query.addBindValue(gamePath);
+            query.addBindValue(key);
+            query.addBindValue(member);
+            if (!query.exec()) {
+                if (error)
+                    *error = query.lastError().text();
+                return false;
+            }
+        }
+    }
+
+    const QString fileSql =
+        QStringLiteral("INSERT INTO mod_files (game_path, path, kind) VALUES (?, ?, ?)");
+    for (const QVariant& value : files) {
+        const QVariantMap file = value.toMap();
+        if (!query.prepare(fileSql)) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+        query.addBindValue(gamePath);
+        query.addBindValue(file.value("path").toString());
+        query.addBindValue(file.value("kind").toString());
+        if (!query.exec()) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+    }
+
+    const QString overrideSql = QStringLiteral(
+        "INSERT INTO mod_overrides (game_path, mod_key, payload_json) VALUES (?, ?, ?)");
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        if (!query.prepare(overrideSql)) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+        query.addBindValue(gamePath);
+        query.addBindValue(it.key());
+        query.addBindValue(jsonText(it.value()));
+        if (!query.exec()) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+    }
+
+    const QString importedSql = QStringLiteral(
+        "INSERT INTO imported_mods (game_path, key, position, payload_json) VALUES (?, ?, ?, ?)");
+    for (qsizetype index = 0; index < importedMods.size(); ++index) {
+        const QVariantMap mod = importedMods.at(index).toMap();
+        if (!query.prepare(importedSql)) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+        query.addBindValue(gamePath);
+        query.addBindValue(mod.value("key").toString());
+        query.addBindValue(static_cast<qint64>(index));
+        query.addBindValue(jsonText(mod));
+        if (!query.exec()) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+    }
+    return true;
+}
+
+bool writeOverridesAndImported(const QSqlDatabase& db, const QString& gamePath,
+                               const QVariantMap& overrides, const QVariantList& importedMods) {
+    QSqlQuery query(db);
+    if (!query.prepare(QStringLiteral("DELETE FROM mod_overrides WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+    if (!query.prepare(QStringLiteral("DELETE FROM imported_mods WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+
+    if (!query.prepare(QStringLiteral(
+            "INSERT INTO mod_overrides (game_path, mod_key, payload_json) VALUES (?, ?, ?)")))
+        return false;
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        query.addBindValue(gamePath);
+        query.addBindValue(it.key());
+        query.addBindValue(jsonText(it.value()));
+        if (!query.exec())
+            return false;
+    }
+    if (!query.prepare(QStringLiteral("INSERT INTO imported_mods (game_path, key, position, "
+                                      "payload_json) VALUES (?, ?, ?, ?)")))
+        return false;
+    for (qsizetype index = 0; index < importedMods.size(); ++index) {
+        const QVariantMap mod = importedMods.at(index).toMap();
+        query.addBindValue(gamePath);
+        query.addBindValue(mod.value("key").toString());
+        query.addBindValue(static_cast<qint64>(index));
+        query.addBindValue(jsonText(mod));
+        if (!query.exec())
+            return false;
+    }
+    return true;
+}
+
+bool writePresets(const QSqlDatabase& db, const QString& gamePath, const QVariantList& presets) {
+    QSqlQuery query(db);
+    if (!query.prepare(QStringLiteral("DELETE FROM presets WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+
+    for (qsizetype index = 0; index < presets.size(); ++index) {
+        const QVariantMap preset = presets.at(index).toMap();
+        const QString id = preset.value("id").toString();
+        if (!query.prepare(QStringLiteral(R"(
+                INSERT INTO presets (game_path, id, name, position, payload_json)
+                VALUES (?, ?, ?, ?, ?))")))
+            return false;
+        query.addBindValue(gamePath);
+        query.addBindValue(id);
+        query.addBindValue(preset.value("name").toString());
+        query.addBindValue(static_cast<qint64>(index));
+        query.addBindValue(jsonText(preset));
+        if (!query.exec())
+            return false;
+        for (const QVariant& item : preset.value("items").toList()) {
+            const QVariantMap entry = item.toMap();
+            if (!query.prepare(QStringLiteral(R"(
+                    INSERT OR IGNORE INTO preset_mods
+                        (game_path, preset_id, mod_key, component_key)
+                    VALUES (?, ?, ?, ?))")))
+                return false;
+            query.addBindValue(gamePath);
+            query.addBindValue(id);
+            query.addBindValue(entry.value("modKey").toString());
+            query.addBindValue(entry.value("componentKey").toString());
+            if (!query.exec())
+                return false;
+        }
+    }
+    return true;
+}
+
+bool writeSafeModeSnapshot(const QSqlDatabase& db, const QString& gamePath,
+                           const QVariantMap& snapshot) {
+    QSqlQuery query(db);
+    if (!query.prepare(QStringLiteral("DELETE FROM safe_mode_snapshots WHERE game_path = ?")))
+        return false;
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return false;
+    if (snapshot.isEmpty())
+        return true;
+    if (!query.prepare(QStringLiteral(
+            "INSERT INTO safe_mode_snapshots (game_path, payload_json) VALUES (?, ?)")))
+        return false;
+    query.addBindValue(gamePath);
+    query.addBindValue(jsonText(snapshot));
+    return query.exec();
 }
 
 void refreshMixedAggregate(QVariantMap& mod) {
@@ -47,57 +368,232 @@ void refreshMixedAggregate(QVariantMap& mod) {
 }
 } // namespace
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-ModCatalogStore::State ModCatalogStore::load(const QString& settingsFilePath,
-                                             const QString& gamePath) {
+ModCatalogStore::ModCatalogStore(AppDatabase& database) : m_database(database) {}
+
+ModCatalogStore::State ModCatalogStore::load(const QString& gamePath) const {
     State state;
-    QSettings settings(settingsFilePath, QSettings::IniFormat);
-    if (settings.value("Mods/gamePath").toString() != gamePath)
+    const QSqlDatabase db = m_database.database();
+    QSqlQuery query(db);
+
+    if (query.prepare(QStringLiteral(
+            "SELECT mod_key, payload_json FROM mod_overrides WHERE game_path = ?"))) {
+        query.addBindValue(gamePath);
+        if (query.exec()) {
+            while (query.next())
+                state.overrides.insert(query.value(0).toString(),
+                                       readJsonMap(query.value(1).toString()));
+        }
+    }
+
+    if (query.prepare(QStringLiteral("SELECT payload_json FROM imported_mods WHERE game_path = ? "
+                                     "ORDER BY position, rowid"))) {
+        query.addBindValue(gamePath);
+        if (query.exec()) {
+            while (query.next())
+                state.importedMods.append(readJsonMap(query.value(0).toString()));
+        }
+    }
+
+    if (!query.prepare(QStringLiteral(
+            "SELECT scan_version, scanned_at FROM mod_scan_state WHERE game_path = ?")))
         return state;
-    const QVariantMap cache = readJsonMap(settings.value("Mods/cache"));
-    state.overrides = readJsonMap(settings.value("Mods/overrides"));
-    const auto imported =
-        QJsonDocument::fromJson(settings.value("Mods/imported").toString().toUtf8());
-    state.importedMods = imported.array().toVariantList();
-    if (cache.value("scanVersion").toInt() == 3) {
-        state.scannedAt = cache.value("scannedAt").toString();
-        state.baseMods = cache.value("mods").toList();
-        state.files = cache.value("files").toList();
-        state.hasScan = true;
+    query.addBindValue(gamePath);
+    if (!query.exec() || !query.next() || query.value(0).toInt() != 3)
+        return state;
+    state.hasScan = true;
+    state.scannedAt = query.value(1).toString();
+
+    if (query.prepare(
+            QStringLiteral("SELECT payload_json FROM mods WHERE game_path = ? ORDER BY rowid"))) {
+        query.addBindValue(gamePath);
+        if (query.exec()) {
+            while (query.next())
+                state.baseMods.append(readJsonMap(query.value(0).toString()));
+        }
+    }
+    if (query.prepare(QStringLiteral(
+            "SELECT path, kind FROM mod_files WHERE game_path = ? ORDER BY rowid"))) {
+        query.addBindValue(gamePath);
+        if (query.exec()) {
+            while (query.next())
+                state.files.append(
+                    QVariantMap{{QStringLiteral("path"), query.value(0).toString()},
+                                {QStringLiteral("kind"), query.value(1).toString()}});
+        }
     }
     return state;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-bool ModCatalogStore::hasSavedScan(const QString& settingsFilePath, const QString& gamePath) {
-    QSettings settings(settingsFilePath, QSettings::IniFormat);
-    const QVariantMap cache = readJsonMap(settings.value("Mods/cache"));
-    return settings.value("Mods/gamePath").toString() == gamePath &&
-           cache.value("scanVersion").toInt() == 3 && cache.contains("scannedAt") &&
-           cache.contains("mods") && cache.contains("files");
+bool ModCatalogStore::hasSavedScan(const QString& gamePath) const {
+    QSqlQuery query(m_database.database());
+    if (!query.prepare(QStringLiteral(
+            "SELECT 1 FROM mod_scan_state WHERE game_path = ? AND scan_version = 3")))
+        return false;
+    query.addBindValue(gamePath);
+    return query.exec() && query.next();
+}
+
+bool ModCatalogStore::save(const QString& gamePath, const QString& scannedAt,
+                           const QVariantList& baseMods, const QVariantList& files,
+                           const QVariantMap& overrides, const QVariantList& importedMods) {
+    const bool ownsTransaction = !m_database.inTransaction();
+    if (ownsTransaction && !m_database.beginTransaction())
+        return false;
+    QString error;
+    const bool ok = writeCatalog(m_database.database(), gamePath, scannedAt, baseMods, files,
+                                 overrides, importedMods, &error);
+    if (ownsTransaction) {
+        if (!ok)
+            m_database.rollbackTransaction();
+        else if (!m_database.commitTransaction()) {
+            m_database.rollbackTransaction();
+            return false;
+        }
+    }
+    if (!ok)
+        qWarning("ModCatalogStore::save: %s", qPrintable(error));
+    return ok;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-bool ModCatalogStore::save(const QString& settingsFilePath, const QString& gamePath,
-                           const QString& scannedAt, const QVariantList& baseMods,
-                           const QVariantList& files, const QVariantMap& overrides,
-                           const QVariantList& importedMods) {
-    QSettings settings(settingsFilePath, QSettings::IniFormat);
-    const QVariantMap cache{
-        {"scanVersion", 3}, {"scannedAt", scannedAt}, {"mods", baseMods}, {"files", files}};
-    settings.setValue("Mods/gamePath", gamePath);
-    settings.setValue("Mods/cache", QString::fromUtf8(QJsonDocument::fromVariant(cache).toJson(
-                                        QJsonDocument::Compact)));
-    settings.setValue(
-        "Mods/overrides",
-        QString::fromUtf8(QJsonDocument::fromVariant(overrides).toJson(QJsonDocument::Compact)));
-    settings.setValue(
-        "Mods/imported",
-        QString::fromUtf8(QJsonDocument::fromVariant(importedMods).toJson(QJsonDocument::Compact)));
-    settings.sync();
-    return settings.status() == QSettings::NoError;
+QStringList ModCatalogStore::matchingModKeys(const QString& gamePath, const QString& searchQuery,
+                                             // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+                                             int typeFilter, int stateFilter) const {
+    QSqlQuery query(m_database.database());
+    if (!query.prepare(QStringLiteral(R"(
+        SELECT key FROM mods
+        WHERE game_path = :game
+          AND (:needle = '' OR instr(search_text, :needle) > 0)
+          AND (:type = 0
+               OR (:type = 3 AND type = 'Plugin')
+               OR (:type = 1 AND EXISTS (
+                   SELECT 1 FROM mod_components c
+                   WHERE c.game_path = mods.game_path AND c.mod_key = mods.key
+                     AND c.type = 'ASI'))
+               OR (:type = 2 AND EXISTS (
+                   SELECT 1 FROM mod_components c
+                   WHERE c.game_path = mods.game_path AND c.mod_key = mods.key
+                     AND c.type IN ('LML', 'REPLACE', 'STREAM'))))
+          AND (:state = 0
+               OR (:state = 1 AND EXISTS (
+                   SELECT 1 FROM mod_components c
+                   WHERE c.game_path = mods.game_path AND c.mod_key = mods.key
+                     AND c.state = 'enabled'))
+               OR (:state = 2 AND EXISTS (
+                   SELECT 1 FROM mod_components c
+                   WHERE c.game_path = mods.game_path AND c.mod_key = mods.key
+                     AND c.state = 'disabled')))
+        ORDER BY rowid)")))
+        return {};
+    QString needle = searchQuery.trimmed().toCaseFolded();
+    if (needle.isNull())
+        needle = QStringLiteral("");
+    query.bindValue(QStringLiteral(":game"), gamePath);
+    query.bindValue(QStringLiteral(":needle"), needle);
+    query.bindValue(QStringLiteral(":type"), typeFilter);
+    query.bindValue(QStringLiteral(":state"), stateFilter);
+    if (!query.exec())
+        return {};
+    QStringList keys;
+    while (query.next())
+        keys.append(query.value(0).toString());
+    return keys;
 }
 
+QVariantList ModCatalogStore::loadPresets(const QString& gamePath) const {
+    QSqlQuery query(m_database.database());
+    if (!query.prepare(QStringLiteral(
+            "SELECT payload_json FROM presets WHERE game_path = ? ORDER BY position, rowid")))
+        return {};
+    query.addBindValue(gamePath);
+    if (!query.exec())
+        return {};
+    QVariantList presets;
+    while (query.next())
+        presets.append(readJsonMap(query.value(0).toString()));
+    return presets;
+}
+
+bool ModCatalogStore::savePresets(const QString& gamePath, const QVariantList& presets) {
+    const bool ownsTransaction = !m_database.inTransaction();
+    if (ownsTransaction && !m_database.beginTransaction())
+        return false;
+    bool ok = writePresets(m_database.database(), gamePath, presets);
+    if (ownsTransaction) {
+        if (!ok)
+            m_database.rollbackTransaction();
+        else if (!m_database.commitTransaction()) {
+            m_database.rollbackTransaction();
+            return false;
+        }
+    }
+    return ok;
+}
+
+QVariantMap ModCatalogStore::loadSafeModeSnapshot(const QString& gamePath) const {
+    QSqlQuery query(m_database.database());
+    if (!query.prepare(
+            QStringLiteral("SELECT payload_json FROM safe_mode_snapshots WHERE game_path = ?")))
+        return {};
+    query.addBindValue(gamePath);
+    if (!query.exec() || !query.next())
+        return {};
+    return readJsonMap(query.value(0).toString());
+}
+
+bool ModCatalogStore::saveSafeModeSnapshot(const QString& gamePath, const QVariantMap& snapshot) {
+    const bool ownsTransaction = !m_database.inTransaction();
+    if (ownsTransaction && !m_database.beginTransaction())
+        return false;
+    bool ok = writeSafeModeSnapshot(m_database.database(), gamePath, snapshot);
+    if (ownsTransaction) {
+        if (!ok)
+            m_database.rollbackTransaction();
+        else if (!m_database.commitTransaction()) {
+            m_database.rollbackTransaction();
+            return false;
+        }
+    }
+    return ok;
+}
+
+bool ModCatalogStore::importLegacyCatalog(const QString& scanGamePath, const QString& cacheJson,
+                                          const QString& overridesJson, const QString& importedJson,
+                                          const QString& safeModeGamePath,
+                                          const QString& safeModeSnapshotJson,
+                                          const QVariantList& legacyPresets,
+                                          const QString& presetGamePath) {
+    const QSqlDatabase db = m_database.database();
+    const QVariantMap overrides =
+        overridesJson.isEmpty() ? QVariantMap{} : readJsonMap(overridesJson);
+    const QVariantList imported =
+        importedJson.isEmpty() ? QVariantList{} : readJsonArray(importedJson);
+    if (!scanGamePath.isEmpty()) {
+        const QVariantMap cache = readJsonMap(cacheJson);
+        if (!cacheJson.isEmpty() && cache.value(QStringLiteral("scanVersion")).toInt() == 3) {
+            QString error;
+            if (!writeCatalog(db, scanGamePath, cache.value(QStringLiteral("scannedAt")).toString(),
+                              cache.value(QStringLiteral("mods")).toList(),
+                              cache.value(QStringLiteral("files")).toList(), overrides, imported,
+                              &error)) {
+                qWarning("Legacy mod catalog migration failed: %s", qPrintable(error));
+                return false;
+            }
+        } else if ((!overridesJson.isEmpty() || !importedJson.isEmpty()) &&
+                   !writeOverridesAndImported(db, scanGamePath, overrides, imported)) {
+            return false;
+        }
+    }
+    if (!safeModeGamePath.isEmpty() && !safeModeSnapshotJson.isEmpty()) {
+        if (!writeSafeModeSnapshot(db, safeModeGamePath, readJsonMap(safeModeSnapshotJson)))
+            return false;
+    }
+    if (!legacyPresets.isEmpty() && !presetGamePath.isEmpty()) {
+        if (!writePresets(db, presetGamePath, legacyPresets))
+            return false;
+    }
+    return true;
+}
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void ModCatalogStore::applyImportedMetadata(QVariantList& baseMods, QVariantList& files,
                                             QVariantList& importedMods, const QString& gamePath) {

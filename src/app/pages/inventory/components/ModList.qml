@@ -17,14 +17,9 @@ Rectangle {
 
     color: pane.theme.panel
 
-    function matches(mod) {
-        const components = mod.components || [];
-        const searchable = [mod.name, mod.stem, mod.path].concat(components.map(component => component.path)).concat(mod.members || []).join(" ");
-        const textMatches = searchable.toLowerCase().indexOf(searchQuery.toLowerCase()) >= 0;
-        const typeMatches = typeFilter === 0 || (typeFilter === 3 ? mod.type === "Plugin" : components.some(component => typeFilter === 1 ? component.type === "ASI" : (component.type === "LML" || component.type === "REPLACE" || component.type === "STREAM")));
-        const stateMatches = stateFilter === 0 || (stateFilter === 1 && components.some(component => component.state === "enabled")) || (stateFilter === 2 && components.some(component => component.state === "disabled"));
-        return textMatches && typeMatches && stateMatches;
-    }
+    onSearchQueryChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
+    onTypeFilterChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
+    onStateFilterChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
 
     ColumnLayout {
         anchors.fill: parent
@@ -126,13 +121,12 @@ Rectangle {
             Column {
                 width: parent.width
                 Repeater {
-                    model: pane.host.mods
+                    model: pane.host.filteredMods
                     delegate: ModItemTile {
                         required property var modelData
                         mod: modelData
                         theme: pane.theme
                         selected: pane.host.selectedMod.key === modelData.key
-                        shown: pane.matches(modelData)
                         onActivated: modKey => {
                             const modIndex = pane.host.mods.findIndex(mod => mod.key === modKey);
                             if (modIndex >= 0)
@@ -144,7 +138,7 @@ Rectangle {
                     width: parent.width - 44
                     x: 22
                     topPadding: 30
-                    visible: pane.host.mods.filter(mod => pane.matches(mod)).length === 0
+                    visible: pane.host.filteredMods.length === 0
                     text: pane.host.mods.length === 0 ? "No mods detected yet.\nUse Rescan to check this game folder." : "No mods match these filters.\nClear the search or choose All."
                     color: pane.theme.muted
                     wrapMode: Text.WordWrap

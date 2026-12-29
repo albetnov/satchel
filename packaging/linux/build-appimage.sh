@@ -116,6 +116,13 @@ EOF
 chmod +x "$qmake_wrapper"
 export QMAKE="$qmake_wrapper"
 
+# Satchel's SQLite data store needs Qt's QSQLITE driver at runtime. Never let
+# the plugin filter above silently drop it.
+if [[ ! -f "$filtered_plugins/sqldrivers/libqsqlite.so" ]]; then
+    echo "Qt SQLite driver missing from $filtered_plugins -- refusing to build AppImage" >&2
+    exit 1
+fi
+
 export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 export QML_SOURCES_PATHS="$root/src/app"

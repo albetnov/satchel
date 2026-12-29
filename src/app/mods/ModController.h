@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ModCatalogStore.h"
 #include "ModDeletionService.h"
 #include "ModPackageService.h"
 #include <QFutureWatcher>
@@ -9,9 +10,12 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+class AppDatabase;
+
 class ModController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList mods READ mods NOTIFY scanResultChanged)
+    Q_PROPERTY(QVariantList filteredMods READ filteredMods NOTIFY filteredModsChanged)
     Q_PROPERTY(QVariantList candidateFiles READ candidateFiles NOTIFY scanResultChanged)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(QString scannedAt READ scannedAt NOTIFY scanResultChanged)
@@ -26,10 +30,11 @@ class ModController final : public QObject {
     Q_PROPERTY(int safeModeAffectedCount READ safeModeAffectedCount NOTIFY scanResultChanged)
 
   public:
-    explicit ModController(QString settingsFilePath, QObject* parent = nullptr);
+    explicit ModController(AppDatabase& database, QObject* parent = nullptr);
     ~ModController() override;
 
     QVariantList mods() const;
+    QVariantList filteredMods() const;
     QVariantList candidateFiles() const;
     QVariantList presets() const;
     QString scannedAt() const;
@@ -43,6 +48,7 @@ class ModController final : public QObject {
     QString backupLocation() const;
     bool safeModeActive() const;
 
+    Q_INVOKABLE void setModFilters(const QString& searchQuery, int typeFilter, int stateFilter);
     Q_INVOKABLE bool hasSavedScan(const QString& path) const;
     Q_INVOKABLE void scanAsync(const QString& path);
     Q_INVOKABLE bool renameMod(const QString& modKey, const QString& name);
@@ -87,6 +93,7 @@ class ModController final : public QObject {
 
   signals:
     void scanResultChanged();
+    void filteredModsChanged();
     void presetsChanged();
     void gamePathChanged();
     void errorChanged();
@@ -108,6 +115,7 @@ class ModController final : public QObject {
     void setDeleting(bool deleting);
     void applyImportedMetadata();
     void applyOverrides();
+    void refreshFilteredMods();
     bool saveCache();
     int pluginIndex(const QString& modKey) const;
     bool persistPluginMutation(int index, const QVariantMap& plugin);
@@ -115,11 +123,16 @@ class ModController final : public QObject {
     bool setLmlEnabled(const QString& relativePath, bool enabled);
     void saveSafeModeSnapshot();
 
-    QString m_settingsFilePath;
+    ModCatalogStore m_store;
+    QString m_databaseFilePath;
     QString m_gamePath;
     QString m_error;
     QString m_scannedAt;
     QVariantList m_mods;
+    QVariantList m_filteredMods;
+    QString m_searchQuery;
+    int m_typeFilter = 0;
+    int m_stateFilter = 0;
     QVariantList m_presets;
     QVariantList m_baseMods;
     QVariantList m_files;

@@ -11,6 +11,9 @@
 #include <memory>
 #include <utility>
 
+#include "DownloadLibraryStore.h"
+
+class AppDatabase;
 class QJsonObject;
 class QNetworkReply;
 class QUrl;
@@ -65,7 +68,8 @@ class NexusModsController final : public QObject {
     Q_PROPERTY(int updatesTotalCount READ updatesTotalCount NOTIFY updatesChanged)
 
   public:
-    explicit NexusModsController(QString settingsFilePath, QObject* parent = nullptr);
+    explicit NexusModsController(QString settingsFilePath, AppDatabase& database,
+                                 QObject* parent = nullptr);
 
     QVariantList mods() const;
     bool loading() const;
@@ -241,6 +245,7 @@ class NexusModsController final : public QObject {
 
     QNetworkAccessManager m_network;
     QString m_settingsFilePath;
+    DownloadLibraryStore m_libraryStore;
     QString m_apiKey;
     QString m_pendingApiKey;
     QString m_apiKeyError;

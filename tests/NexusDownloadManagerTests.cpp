@@ -1,6 +1,8 @@
 #include "../src/app/nexus/NexusModsController.h"
 
+#include "../src/app/nexus/DownloadLibraryStore.h"
 #include "../src/app/nexus/NexusSaveMetadata.h"
+#include "../src/app/storage/AppDatabase.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -55,9 +57,12 @@ struct Fixture {
     QTemporaryDir root;
     QString libraryDir;
     QString settingsPath;
+    AppDatabase database{root.filePath("satchel.sqlite")};
 
     bool create() {
         if (!root.isValid())
+            return false;
+        if (!database.open())
             return false;
         libraryDir = root.filePath("library");
         settingsPath = root.filePath("settings.ini");
@@ -101,11 +106,9 @@ struct Fixture {
                         {"downloadedAt", "2026-02-02T10:00:00Z"}}};
         QSettings settings(settingsPath, QSettings::IniFormat);
         settings.setValue("Nexus/apiKey", "test-key");
-        settings.setValue(
-            "Downloads/library",
-            QString::fromUtf8(QJsonDocument::fromVariant(entries).toJson(QJsonDocument::Compact)));
         settings.sync();
-        return settings.status() == QSettings::NoError;
+        return settings.status() == QSettings::NoError &&
+               DownloadLibraryStore(database).save(entries);
     }
 };
 } // namespace
@@ -117,7 +120,7 @@ class NexusDownloadManagerTests final : public QObject {
     void libraryLoadsAndReportsFiles() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         const QVariantList library = controller.downloadLibrary();
         QCOMPARE(library.size(), 2);
         const QVariantMap downloaded = library.at(0).toMap();
@@ -130,7 +133,7 @@ class NexusDownloadManagerTests final : public QObject {
     void reviewEmitsPackageReadyWithLibraryPath() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         QSignalSpy ready(&controller, &NexusModsController::packageReady);
         controller.reviewLibraryDownload(QStringLiteral("entry-1"));
         QCOMPARE(ready.count(), 1);
@@ -146,11 +149,11 @@ class NexusDownloadManagerTests final : public QObject {
         Fixture fixture;
         QVERIFY(fixture.create());
         {
-            NexusModsController controller(fixture.settingsPath);
+            NexusModsController controller(fixture.settingsPath, fixture.database);
             QVERIFY(controller.deleteLibraryDownload(QStringLiteral("entry-1")));
             QVERIFY(!QFileInfo::exists(fixture.libraryDir + "/SampleMod.zip"));
         }
-        NexusModsController restored(fixture.settingsPath);
+        NexusModsController restored(fixture.settingsPath, fixture.database);
         QCOMPARE(restored.downloadLibrary().size(), 1);
         QCOMPARE(restored.downloadLibrary().constFirst().toMap().value("id").toString(),
                  QStringLiteral("entry-2"));
@@ -159,7 +162,7 @@ class NexusDownloadManagerTests final : public QObject {
     void retryFailedEntryEnqueuesThenCancelRecordsFailure() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         controller.retryLibraryDownload(QStringLiteral("entry-2"));
         QCOMPARE(controller.downloadQueue().size(), 1);
         const QVariantMap queued = controller.downloadQueue().constFirst().toMap();
@@ -186,7 +189,7 @@ class NexusDownloadManagerTests final : public QObject {
     void nexusLinkInfoRejectsInvalidLinksWithoutNetwork() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         controller.fetchNexusLinkInfo(
             QStringLiteral("https://example.com/reddeadredemption2/mods/12"));
         QVERIFY(!controller.nexusLinkError().isEmpty());
@@ -209,7 +212,7 @@ class NexusDownloadManagerTests final : public QObject {
     void coldNxmLinkStartsDownloadWithoutWaitingJob() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         QSignalSpy handled(&controller, &NexusModsController::nxmLinkHandled);
         const QString url =
             QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?key=abc&expires=%1")
@@ -253,7 +256,7 @@ class NexusDownloadManagerTests final : public QObject {
     void coldNxmLinkSkipsAlreadyDownloadedFile() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         QSignalSpy notice(&controller, &NexusModsController::downloadNotice);
         QSignalSpy handled(&controller, &NexusModsController::nxmLinkHandled);
         const QString url =
@@ -267,14 +270,14 @@ class NexusDownloadManagerTests final : public QObject {
         QCOMPARE(notice.count(), 1);
         const QList<QVariant> noticeArgs = notice.takeFirst();
         QVERIFY(noticeArgs.at(0).toString().contains(QStringLiteral("already downloaded"),
-                                                    Qt::CaseInsensitive));
+                                                     Qt::CaseInsensitive));
         QCOMPARE(noticeArgs.at(1).toString(), QStringLiteral("entry-1"));
     }
 
     void coldNxmLinkQueuesBehindActiveDownload() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         const qint64 expires = QDateTime::currentSecsSinceEpoch() + 3600;
         QVERIFY(controller.handleNxmUrl(
             QStringLiteral("nxm://reddeadredemption2/mods/555/files/777?key=abc&expires=%1")
@@ -300,7 +303,7 @@ class NexusDownloadManagerTests final : public QObject {
     void coldNxmLinkRejectsInvalidLinksWithoutStartingDownload() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         const qint64 future = QDateTime::currentSecsSinceEpoch() + 3600;
         const QStringList invalidUrls{
             QStringLiteral("nxm://skyrim/mods/555/files/777?key=abc&expires=%1").arg(future),
@@ -319,21 +322,21 @@ class NexusDownloadManagerTests final : public QObject {
         Fixture fixture;
         QVERIFY(fixture.create());
         {
-            NexusModsController controller(fixture.settingsPath);
+            NexusModsController controller(fixture.settingsPath, fixture.database);
             QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("confirm"));
             controller.setArchiveCleanupMode(QStringLiteral("bogus"));
             QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("confirm"));
             controller.setArchiveCleanupMode(QStringLiteral("always"));
             QCOMPARE(controller.archiveCleanupMode(), QStringLiteral("always"));
         }
-        NexusModsController restored(fixture.settingsPath);
+        NexusModsController restored(fixture.settingsPath, fixture.database);
         QCOMPARE(restored.archiveCleanupMode(), QStringLiteral("always"));
     }
 
     void markInstalledAndCleanupByIds() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
 
         const QVariantMap noCleanup = controller.cleanupLibraryArchives({});
         QCOMPARE(noCleanup.value("count").toInt(), 0);
@@ -364,7 +367,7 @@ class NexusDownloadManagerTests final : public QObject {
     void readerRejectsInvalidIdWithoutNetwork() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         QVERIFY(!controller.loadReaderMod(QStringLiteral("abc")));
         QVERIFY(controller.readerModId().isEmpty());
         QVERIFY(!controller.readerLoading());
@@ -375,7 +378,7 @@ class NexusDownloadManagerTests final : public QObject {
     void readerSamplePopulatesAndCachesByModId() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         controller.showVisualReviewReaderSample(QStringLiteral("12140"),
                                                 QStringLiteral("Sample: Engine Fix"));
         QCOMPARE(controller.readerModId(), QStringLiteral("12140"));
@@ -383,7 +386,8 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(controller.readerError().isEmpty());
         const QVariantMap detail = controller.readerDetail();
         QCOMPARE(detail.value("name").toString(), QStringLiteral("Sample: Engine Fix"));
-        QVERIFY(detail.value("descriptionHtml").toString().contains(QStringLiteral("font-size:24px")));
+        QVERIFY(
+            detail.value("descriptionHtml").toString().contains(QStringLiteral("font-size:24px")));
         QSignalSpy changed(&controller, &NexusModsController::readerChanged);
         QVERIFY(controller.loadReaderMod(QStringLiteral("12140")));
         QCOMPARE(controller.readerDetail().value("name").toString(),
@@ -395,7 +399,7 @@ class NexusDownloadManagerTests final : public QObject {
     void reviewSaveLibraryEntryEmitsSaveReady() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         controller.showVisualReviewDownloadsSample();
         QSignalSpy saveSpy(&controller, &NexusModsController::saveReady);
         QSignalSpy packageSpy(&controller, &NexusModsController::packageReady);
@@ -412,10 +416,9 @@ class NexusDownloadManagerTests final : public QObject {
         QVERIFY(fixture.create());
         QVERIFY(QFile::remove(fixture.libraryDir + "/SampleMod.zip"));
         QVERIFY(writeStoredZip(fixture.libraryDir + "/SampleMod.zip",
-                               {QStringLiteral("README.txt"),
-                                QStringLiteral("SRDR30000")}));
+                               {QStringLiteral("README.txt"), QStringLiteral("SRDR30000")}));
         {
-            NexusModsController controller(fixture.settingsPath);
+            NexusModsController controller(fixture.settingsPath, fixture.database);
             QCOMPARE(controller.downloadLibrary().constFirst().toMap().value("purpose").toString(),
                      QStringLiteral("save"));
             QSignalSpy saveSpy(&controller, &NexusModsController::saveReady);
@@ -424,7 +427,7 @@ class NexusDownloadManagerTests final : public QObject {
             QCOMPARE(saveSpy.count(), 1);
             QCOMPARE(packageSpy.count(), 0);
         }
-        NexusModsController restored(fixture.settingsPath);
+        NexusModsController restored(fixture.settingsPath, fixture.database);
         QCOMPARE(restored.downloadLibrary().constFirst().toMap().value("purpose").toString(),
                  QStringLiteral("save"));
     }
@@ -437,9 +440,8 @@ class NexusDownloadManagerTests final : public QObject {
         const QJsonObject normalMod{
             {"tags", QJsonArray{QJsonObject{{"id", "1"}, {"name", "Gameplay"}}}}};
         QVERIFY(!NexusSaveMetadata::hasSaveGameTag(normalMod));
-        QVERIFY(NexusSaveMetadata::hasSaveGameTag(
-            QVariantMap{{"tags", QVariantList{QStringLiteral("Cheating"),
-                                              QStringLiteral("Saved games")}}}));
+        QVERIFY(NexusSaveMetadata::hasSaveGameTag(QVariantMap{
+            {"tags", QVariantList{QStringLiteral("Cheating"), QStringLiteral("Saved games")}}}));
         QVERIFY(!NexusSaveMetadata::hasSaveGameTag(
             QVariantMap{{"tags", QVariantList{QStringLiteral("Gameplay")}}}));
     }
@@ -447,7 +449,7 @@ class NexusDownloadManagerTests final : public QObject {
     void updateCheckWithNoLinkedModsCompletes() {
         Fixture fixture;
         QVERIFY(fixture.create());
-        NexusModsController controller(fixture.settingsPath);
+        NexusModsController controller(fixture.settingsPath, fixture.database);
         controller.checkForUpdates({QVariantMap{{"key", "ASI:local.asi"}, {"name", "Local Only"}}});
         QVERIFY(!controller.updatesChecking());
         QCOMPARE(controller.updatesTotalCount(), 0);

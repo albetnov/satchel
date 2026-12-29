@@ -1,6 +1,7 @@
 #include "ModController.h"
 
 #include "../game/GameLocator.h"
+#include "../storage/AppDatabase.h"
 #include "ModCatalogStore.h"
 #include "ModComponents.h"
 #include "ModDeletionService.h"
@@ -8,7 +9,6 @@
 #include "ModScanner.h"
 #include "PluginService.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QDomDocument>
 #include <QDomElement>
@@ -20,7 +20,6 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -67,11 +66,6 @@ QString lmlFolderKey(const QString& folder) {
     return QFileInfo(normalized).fileName().toCaseFolded();
 }
 
-QString presetSettingsKey(const QString& gamePath) {
-    const QByteArray hash = QCryptographicHash::hash(gamePath.toUtf8(), QCryptographicHash::Sha256);
-    return QStringLiteral("Mods/presets/") + QString::fromLatin1(hash.toHex());
-}
-
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 QString safeModeSnapshotKey(const QString& modKey, const QString& componentKey) {
     QJsonArray identity;
@@ -109,8 +103,9 @@ void refreshMixedAggregate(QVariantMap& mod) {
 }
 } // namespace
 
-ModController::ModController(QString settingsFilePath, QObject* parent)
-    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)) {
+ModController::ModController(AppDatabase& database, QObject* parent)
+    : QObject(parent), m_store(database), m_databaseFilePath(database.filePath()) {
+    connect(this, &ModController::scanResultChanged, this, &ModController::refreshFilteredMods);
     connect(&m_scanWatcher, &QFutureWatcher<QPair<QVariantMap, QString>>::finished, this, [this]() {
         const auto [result, scanError] = m_scanWatcher.result();
         setError(scanError);
@@ -327,6 +322,7 @@ ModController::~ModController() {
 }
 
 QVariantList ModController::mods() const { return m_mods; }
+QVariantList ModController::filteredMods() const { return m_filteredMods; }
 QVariantList ModController::candidateFiles() const { return m_files; }
 QVariantList ModController::presets() const { return m_presets; }
 QString ModController::scannedAt() const { return m_scannedAt; }
@@ -353,17 +349,9 @@ void ModController::setGamePath(const QString& path) {
     m_overrides.clear();
     m_importedMods.clear();
     m_safeModeSnapshot.clear();
-    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    const QJsonDocument savedPresets =
-        QJsonDocument::fromJson(settings.value(presetSettingsKey(normalized)).toByteArray());
-    if (savedPresets.isArray())
-        m_presets = savedPresets.array().toVariantList();
-    if (settings.value("Mods/safeModeGamePath").toString() == normalized) {
-        const auto snapshot =
-            QJsonDocument::fromJson(settings.value("Mods/safeModeSnapshot").toString().toUtf8());
-        m_safeModeSnapshot = snapshot.object().toVariantMap();
-    }
-    const ModCatalogStore::State state = ModCatalogStore::load(m_settingsFilePath, normalized);
+    m_presets = m_store.loadPresets(normalized);
+    m_safeModeSnapshot = m_store.loadSafeModeSnapshot(normalized);
+    const ModCatalogStore::State state = m_store.load(normalized);
     m_overrides = state.overrides;
     m_importedMods = state.importedMods;
     if (state.hasScan) {
@@ -478,17 +466,11 @@ bool ModController::restoreSafeMode() {
 }
 
 void ModController::saveSafeModeSnapshot() {
-    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    settings.setValue("Mods/safeModeGamePath", m_gamePath);
-    settings.setValue(
-        "Mods/safeModeSnapshot",
-        QString::fromUtf8(
-            QJsonDocument::fromVariant(m_safeModeSnapshot).toJson(QJsonDocument::Compact)));
-    settings.sync();
+    m_store.saveSafeModeSnapshot(m_gamePath, m_safeModeSnapshot);
 }
 
 bool ModController::hasSavedScan(const QString& path) const {
-    return ModCatalogStore::hasSavedScan(m_settingsFilePath, cleanPath(path));
+    return m_store.hasSavedScan(cleanPath(path));
 }
 
 void ModController::scanAsync(const QString& path) {
@@ -666,12 +648,8 @@ bool ModController::savePresets(const QVariantList& presets) {
         setError(QStringLiteral("Select a game folder before saving mod presets."));
         return false;
     }
-    QSettings settings(m_settingsFilePath, QSettings::IniFormat);
-    const QByteArray json = QJsonDocument::fromVariant(presets).toJson(QJsonDocument::Compact);
-    settings.setValue(presetSettingsKey(m_gamePath), json);
-    settings.sync();
-    if (settings.status() != QSettings::NoError) {
-        setError(QStringLiteral("Could not save mod presets to %1.").arg(m_settingsFilePath));
+    if (!m_store.savePresets(m_gamePath, presets)) {
+        setError(QStringLiteral("Could not save mod presets to %1.").arg(m_databaseFilePath));
         return false;
     }
     m_presets = presets;
@@ -1273,6 +1251,34 @@ void ModController::setDeleting(bool value) {
     emit deletingChanged();
 }
 
+void ModController::setModFilters(const QString& searchQuery, int typeFilter, int stateFilter) {
+    if (m_searchQuery == searchQuery && m_typeFilter == typeFilter && m_stateFilter == stateFilter)
+        return;
+    m_searchQuery = searchQuery;
+    m_typeFilter = typeFilter;
+    m_stateFilter = stateFilter;
+    refreshFilteredMods();
+}
+
+void ModController::refreshFilteredMods() {
+    QVariantList filtered;
+    if (m_searchQuery.trimmed().isEmpty() && m_typeFilter == 0 && m_stateFilter == 0) {
+        filtered = m_mods;
+    } else {
+        const QStringList keys =
+            m_gamePath.isEmpty()
+                ? QStringList{}
+                : m_store.matchingModKeys(m_gamePath, m_searchQuery, m_typeFilter, m_stateFilter);
+        const QSet<QString> matching(keys.cbegin(), keys.cend());
+        for (const QVariant& mod : m_mods) {
+            if (matching.contains(mod.toMap().value(QStringLiteral("key")).toString()))
+                filtered.append(mod);
+        }
+    }
+    m_filteredMods = filtered;
+    emit filteredModsChanged();
+}
+
 void ModController::applyImportedMetadata() {
     ModCatalogStore::applyImportedMetadata(m_baseMods, m_files, m_importedMods, m_gamePath);
 }
@@ -1459,10 +1465,10 @@ bool ModController::revertPluginTarget(const QString& modKey, const QString& tar
 }
 
 bool ModController::saveCache() {
-    const bool saved = ModCatalogStore::save(m_settingsFilePath, m_gamePath, m_scannedAt,
-                                             m_baseMods, m_files, m_overrides, m_importedMods);
+    const bool saved =
+        m_store.save(m_gamePath, m_scannedAt, m_baseMods, m_files, m_overrides, m_importedMods);
     if (!saved)
-        setError(QStringLiteral("Could not save mod scan to %1").arg(m_settingsFilePath));
+        setError(QStringLiteral("Could not save mod scan to %1").arg(m_databaseFilePath));
     return saved;
 }
 

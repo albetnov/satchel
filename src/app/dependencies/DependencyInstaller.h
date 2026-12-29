@@ -8,6 +8,8 @@
 #include <QObject>
 #include <QString>
 
+class AppDatabase;
+
 class DependencyInstaller final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -39,7 +41,7 @@ class DependencyInstaller final : public QObject {
     bool optiScalerUpdateAvailable() const;
     bool checkingOptiScalerUpdate() const;
     QString installNotice() const;
-    void setSettingsFilePath(const QString& path);
+    void setDatabase(AppDatabase* database);
     Q_INVOKABLE void installArchive(int tool, const QString& archivePath, const QString& gamePath,
                                     const QString& graphicsApi, const QString& releaseVersion = {},
                                     const QString& optiPatcherPath = {});
@@ -82,7 +84,7 @@ class DependencyInstaller final : public QObject {
 
     QString m_error;
     QString m_installNotice;
-    QString m_settingsFilePath;
+    AppDatabase* m_database = nullptr;
     QString m_operationReleaseVersion;
     QString m_installedOptiScalerVersion;
     QString m_latestOptiScalerVersion;

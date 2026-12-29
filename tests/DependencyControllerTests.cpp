@@ -1,10 +1,11 @@
 #include <QtTest>
 
 #include "../src/app/dependencies/DependencyController.h"
+#include "../src/app/dependencies/DependencyScanStore.h"
+#include "../src/app/storage/AppDatabase.h"
 
 #include <QDir>
 #include <QFile>
-#include <QSettings>
 #include <QTemporaryDir>
 
 class DependencyControllerTests final : public QObject {
@@ -14,14 +15,15 @@ class DependencyControllerTests final : public QObject {
     void scanTracksSelectedGameAndPersistsByPath() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString settingsPath = QDir(root.path()).filePath("satchel.ini");
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
         const QString gamePath = QDir(root.path()).filePath("game");
         QVERIFY(QDir().mkpath(gamePath));
         QFile executable(QDir(gamePath).filePath("RDR2.exe"));
         QVERIFY(executable.open(QIODevice::WriteOnly));
         executable.close();
 
-        DependencyController controller(settingsPath);
+        DependencyController controller(database);
         QVERIFY(controller.scanResult().isEmpty());
         const QVariantMap result = controller.scan(gamePath);
         QVERIFY(!result.isEmpty());
@@ -44,8 +46,11 @@ class DependencyControllerTests final : public QObject {
         QVERIFY(dependency.open(QIODevice::WriteOnly));
         dependency.close();
 
-        // An existing directory cannot be replaced with a settings file.
-        DependencyController controller(root.path());
+        // A file in place of the database folder prevents opening the store.
+        QVERIFY(QFile(root.filePath("blocked")).open(QIODevice::WriteOnly));
+        AppDatabase database(root.filePath("blocked/satchel.sqlite"));
+        QVERIFY(!database.open());
+        DependencyController controller(database);
         const QVariantMap result = controller.scan(gamePath);
         QVERIFY(result.value("optiscaler").toBool());
         QCOMPARE(controller.scanResult(), result);
@@ -58,23 +63,21 @@ class DependencyControllerTests final : public QObject {
     void recordedOptiScalerVersionIsIncludedInScanResult() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString settingsPath = QDir(root.path()).filePath("satchel.ini");
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
         const QString gamePath = QDir(root.path()).filePath("game");
         QVERIFY(QDir().mkpath(gamePath));
         QFile executable(QDir(gamePath).filePath("RDR2.exe"));
         QVERIFY(executable.open(QIODevice::WriteOnly));
         executable.close();
 
-        DependencyController controller(settingsPath);
+        DependencyController controller(database);
         const QVariantMap result = controller.scan(gamePath);
         QVERIFY(!result.contains("optiscalerVersion"));
         QVERIFY(!controller.scanResult().contains("optiscalerVersion"));
 
-        QSettings settings(settingsPath, QSettings::IniFormat);
-        settings.setValue(QStringLiteral("Dependencies/optiscalerVersion"),
-                          QStringLiteral("1.2.3"));
-        settings.sync();
-        QVERIFY(settings.status() == QSettings::NoError);
+        QVERIFY(DependencyScanStore(database).recordOptiScalerVersion(gamePath,
+                                                                      QStringLiteral("1.2.3")));
 
         QCOMPARE(controller.scanResult().value("optiscalerVersion").toString(),
                  QStringLiteral("1.2.3"));
@@ -86,7 +89,8 @@ class DependencyControllerTests final : public QObject {
     void detectsAndPersistsDinput8AsiLoader() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString settingsPath = QDir(root.path()).filePath("satchel.ini");
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
         const QString gamePath = QDir(root.path()).filePath("game");
         QVERIFY(QDir().mkpath(gamePath));
         QFile executable(QDir(gamePath).filePath("RDR2.exe"));
@@ -99,7 +103,7 @@ class DependencyControllerTests final : public QObject {
         QVERIFY(scriptHook.open(QIODevice::WriteOnly));
         scriptHook.close();
 
-        DependencyController controller(settingsPath);
+        DependencyController controller(database);
         const QVariantMap result = controller.scan(gamePath);
         QVERIFY(result.value("scripthook").toBool());
         QVERIFY(result.value("dinput8Loader").toBool());
@@ -108,7 +112,7 @@ class DependencyControllerTests final : public QObject {
         QCOMPARE(controller.savedScan(gamePath).value("dinput8Loader"), QVariant(true));
         QVERIFY(controller.dinput8LoaderPresent());
 
-        DependencyController reopened(settingsPath);
+        DependencyController reopened(database);
         reopened.setGamePath(gamePath);
         QVERIFY(reopened.scanResult().value("dinput8Loader").toBool());
         QCOMPARE(reopened.scanResult().value("dinput8LoaderEvidence").toStringList(),
@@ -125,7 +129,9 @@ class DependencyControllerTests final : public QObject {
         QVERIFY(executable.open(QIODevice::WriteOnly));
         executable.close();
 
-        DependencyController controller(QDir(root.path()).filePath("satchel.ini"));
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
+        DependencyController controller(database);
         QSignalSpy presentChanged(&controller, &DependencyController::dinput8LoaderPresentChanged);
         controller.setGamePath(gamePath);
         QVERIFY(!controller.dinput8LoaderPresent());
@@ -147,7 +153,9 @@ class DependencyControllerTests final : public QObject {
     void invalidScanClearsVisibleResult() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        DependencyController controller(QDir(root.path()).filePath("satchel.ini"));
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
+        DependencyController controller(database);
         QVERIFY(controller.scan(QDir(root.path()).filePath("missing")).isEmpty());
         QVERIFY(controller.scanResult().isEmpty());
         QVERIFY(!controller.error().isEmpty());

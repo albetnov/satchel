@@ -36,7 +36,7 @@ if(WIN32 AND NOT Qt6_FOUND AND NOT DEFINED ENV{QT_DIR} AND NOT DEFINED ENV{CMAKE
         "pass CMAKE_PREFIX_PATH=\$env{QT_DIR}; set QT_DIR to your Qt install prefix "
         "(e.g. C:\\Qt\\6.8.3\\msvc2022_64) and re-run, or pass -DCMAKE_PREFIX_PATH=<prefix>.")
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml Sql)
 # Qt's WebP image plugin (qwebp) dynamically loads libwebp at runtime; nothing
 # in this target links it, so CMake cannot know to deploy it. Optional at
 # configure time: when found (e.g. via vcpkg) it is linked below so
@@ -135,6 +135,10 @@ set(APP_CPP_SOURCES
     src/app/conflicts/ResourceResolver.h
     src/app/conflicts/ConflictAnalyzer.cpp
     src/app/conflicts/ConflictAnalyzer.h
+    src/app/storage/AppDatabase.cpp
+    src/app/storage/AppDatabase.h
+    src/app/storage/LegacyIniMigration.cpp
+    src/app/storage/LegacyIniMigration.h
     src/app/ini/IniParser.cpp
     src/app/ini/IniParser.h
     src/app/mods/ModFileController.cpp
@@ -144,6 +148,8 @@ set(APP_CPP_SOURCES
     src/app/nexus/NexusModsControllerParsing.cpp
     src/app/nexus/NexusModsControllerVisualReview.cpp
     src/app/nexus/NexusModsController.h
+    src/app/nexus/DownloadLibraryStore.cpp
+    src/app/nexus/DownloadLibraryStore.h
     src/app/nexus/NexusSaveMetadata.h
     src/app/saves/SaveManagerController.cpp
     src/app/saves/SaveManagerController.h
@@ -237,7 +243,7 @@ qt_add_qml_module(satchel
         src/app/pages/inventory/components/PluginMappingEditor.qml
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
-target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml LibArchive::LibArchive)
+target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Sql LibArchive::LibArchive)
 if(TARGET WebP::webp)
     # Link (but never call) so libwebp*.dll is deployed alongside the exe and
     # Qt's qwebp plugin can load it at runtime. qwebp.dll itself comes from

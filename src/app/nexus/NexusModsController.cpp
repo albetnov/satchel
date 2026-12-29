@@ -1,6 +1,7 @@
 #include "NexusModsController.h"
 
 #include "../game/AppSettings.h"
+#include "../storage/AppDatabase.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -91,8 +92,9 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
 
 } // namespace
 
-NexusModsController::NexusModsController(QString settingsFilePath, QObject* parent)
-    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)),
+NexusModsController::NexusModsController(QString settingsFilePath, AppDatabase& database,
+                                         QObject* parent)
+    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)), m_libraryStore(database),
       m_apiKey(AppSettings(m_settingsFilePath).nexusApiKey()) {
     loadDownloadLibrary();
 }
