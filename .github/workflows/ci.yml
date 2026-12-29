@@ -33,7 +33,7 @@ jobs:
       - name: Run tests with ASan
         run: ctest --preset asan
 
-  release:
+  linux-release:
     name: Linux release
     if: >-
       github.event_name == 'push' &&
@@ -86,13 +86,15 @@ jobs:
           path: satchel-*-x86_64.AppImage
           retention-days: 1
 
-  windows-build:
-    name: Windows build
+  windows-release:
+    name: Windows release
     if: >-
-      (!github.event.repository.private || github.event_name == 'workflow_dispatch') &&
-      (github.event_name == 'pull_request' ||
-       github.event_name == 'workflow_dispatch' ||
-       github.event_name == 'push')
+      github.event_name == 'push' &&
+      github.repository == 'albetnov/satchel' &&
+      github.actor == github.repository_owner &&
+      github.ref_type == 'tag' &&
+      github.ref_protected &&
+      !github.event.repository.private
     # No `needs: asan`: the tagged SHA already passed ASan on its branch push
     # (see the asan job's `if:`); re-running it here would double the compute.
     runs-on: windows-latest
@@ -175,7 +177,7 @@ jobs:
       github.ref_type == 'tag' &&
       github.ref_protected &&
       !github.event.repository.private
-    needs: [release, windows-build]
+    needs: [linux-release, windows-release]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
