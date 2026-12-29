@@ -55,8 +55,7 @@ mise run build:appimage # requires ImageMagick (convert); writes satchel-x86_64.
 `VCPKG_ROOT` points at your vcpkg checkout (both are consumed by the
 `dev-windows`/`release-windows` presets: Qt via `CMAKE_PREFIX_PATH`, vcpkg via
 its toolchain file, which applies `vcpkg.json` — LibArchive + libwebp — in
-manifest mode; QtKeychain is found from the Qt/system install or fetched
-automatically by CMake). Also install Qt's optional **Qt Image Formats** addon
+manifest mode; QtKeychain is fetched automatically by CMake). Also install Qt's optional **Qt Image Formats** addon
 (MaintenanceTool) — it provides `qwebp.dll`, without which WebP thumbnails
 fail to load. Then `mise run build` (or `cmake --preset dev-windows`) works —
 mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`); libwebp is

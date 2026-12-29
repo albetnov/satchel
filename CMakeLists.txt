@@ -37,7 +37,9 @@ if(WIN32 AND NOT Qt6_FOUND AND NOT DEFINED ENV{QT_DIR} AND NOT DEFINED ENV{CMAKE
         "(e.g. C:\\Qt\\6.8.3\\msvc2022_64) and re-run, or pass -DCMAKE_PREFIX_PATH=<prefix>.")
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml Sql)
-find_package(Qt6Keychain QUIET)
+if(NOT WIN32)
+    find_package(Qt6Keychain QUIET)
+endif()
 if(NOT TARGET Qt6Keychain::Qt6Keychain)
     include(FetchContent)
     if(DEFINED BUILD_TESTING)
@@ -62,6 +64,11 @@ if(NOT TARGET Qt6Keychain::Qt6Keychain)
 endif()
 if(NOT TARGET Qt6Keychain::Qt6Keychain)
     message(FATAL_ERROR "QtKeychain was not found and could not be built.")
+endif()
+if(WIN32 AND TARGET qt6keychain)
+    # windeployqt treats Qt6*.dll as a Qt module and expects it in Qt's bin
+    # directory. Rename the bundled DLL so it is handled as a local runtime.
+    set_target_properties(qt6keychain PROPERTIES OUTPUT_NAME "SatchelKeychain")
 endif()
 # Qt's WebP image plugin (qwebp) dynamically loads libwebp at runtime; nothing
 # in this target links it, so CMake cannot know to deploy it. Optional at

@@ -50,6 +50,25 @@ if ($isDebug) {
 
 New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
 Copy-Item $exe (Join-Path $DestDir "satchel.exe") -Force
+# QtKeychain runtime: linked directly by the exe for OS keychain access.
+# Copy it before windeployqt so its dependency scan finds it beside the exe.
+$keychainDlls = @()
+foreach ($dir in @("build\release\vcpkg_installed\x64-windows-release\bin", "build\release\vcpkg_installed\x64-windows\bin", "build\dev\vcpkg_installed\x64-windows\bin", "vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", "build\release\bin", "build\dev\bin", $SourceDir, $QtBin)) {
+    if ($dir -and (Test-Path $dir)) {
+        $keychainDlls += Get-ChildItem $dir -Filter "*Keychain*.dll" -ErrorAction SilentlyContinue
+    }
+}
+$keychainDlls = $keychainDlls | Sort-Object FullName -Unique
+if (-not $keychainDlls) {
+    throw "*Keychain*.dll not found in the build tree, $SourceDir, or $QtBin. Configure with QtKeychain installed or let CMake fetch it."
+}
+foreach ($dll in $keychainDlls) {
+    Copy-Item $dll.FullName $DestDir -Force
+    Write-Host "copied $($dll.Name)"
+}
+if (-not (Get-ChildItem $DestDir -Filter "*Keychain*.dll" -ErrorAction SilentlyContinue)) {
+    throw "*Keychain*.dll missing after copy -- the exe needs it for OS keychain access."
+}
 & (Join-Path $QtBin "windeployqt.exe") $configFlag --compiler-runtime --no-translations `
     --qmldir src/app (Join-Path $DestDir "satchel.exe")
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed ($LASTEXITCODE)" }
@@ -131,25 +150,6 @@ foreach ($name in @("libwebp.dll", "libwebpmux.dll", "libwebpdemux.dll", "libsha
     }
 }
 
-# QtKeychain runtime: linked directly by the exe for OS keychain access.
-# windeployqt does not ship it; copy it from the build output or vcpkg.
-$keychainDlls = @()
-foreach ($dir in @("build\release\vcpkg_installed\x64-windows-release\bin", "build\release\vcpkg_installed\x64-windows\bin", "build\dev\vcpkg_installed\x64-windows\bin", "vcpkg_installed\x64-windows-release\bin", "vcpkg_installed\x64-windows\bin", "build\release\bin", "build\dev\bin", $SourceDir, $QtBin)) {
-    if ($dir -and (Test-Path $dir)) {
-        $keychainDlls += Get-ChildItem $dir -Filter "*Keychain*.dll" -ErrorAction SilentlyContinue
-    }
-}
-$keychainDlls = $keychainDlls | Sort-Object FullName -Unique
-if (-not $keychainDlls) {
-    throw "Qt6Keychain*.dll not found in the build tree, $SourceDir, or $QtBin. Configure with QtKeychain installed or let CMake fetch it."
-}
-foreach ($dll in $keychainDlls) {
-    Copy-Item $dll.FullName $DestDir -Force
-    Write-Host "copied $($dll.Name)"
-}
-if (-not (Get-ChildItem $DestDir -Filter "*Keychain*.dll" -ErrorAction SilentlyContinue)) {
-    throw "Qt6Keychain*.dll missing after copy -- the exe needs it for OS keychain access."
-}
 # Qt's SQLite driver is plugin-loaded at runtime; windeployqt normally ships
 # it when Qt6Sql is linked, but fail loudly if it is missing.
 $qsqliteDest = Join-Path $DestDir "sqldrivers\qsqlite.dll"
