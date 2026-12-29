@@ -32,6 +32,14 @@ if ($QtBin) {
 if (-not [System.IO.Path]::IsPathRooted($DestDir)) {
     $DestDir = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $DestDir))
 }
+if ($DestDir -eq (Get-Location).Path -or
+    $DestDir -eq [System.IO.Path]::GetPathRoot($DestDir)) {
+    throw "Refusing to clean unsafe -DestDir: $DestDir"
+}
+if (Test-Path -LiteralPath $DestDir) {
+    Write-Host "Cleaning $DestDir"
+    Remove-Item -LiteralPath $DestDir -Recurse -Force
+}
 
 $installArgs = @("--install", $BuildDir, "--prefix", $DestDir)
 if ($Config) {
