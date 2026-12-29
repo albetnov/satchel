@@ -225,9 +225,15 @@ class DependencyInstallerTests final : public QObject {
         const QString game = createGame(temp);
         QVERIFY(writeFile(game + "/dinput8.dll", "ultimate-asi-loader"));
         const QString archivePath = temp.filePath("optiscaler.zip");
-        QVERIFY(writeZip(archivePath, {{"OptiScaler.dll", "scaler"},
-                                       {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"},
-                                       {"!!!readme.txt", "readme"}}));
+        QVERIFY(writeZip(archivePath,
+                         {{"OptiScaler.dll", "scaler"},
+                          {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"},
+                          {"README.txt", "readme"},
+                          {"manual.pdf", "manual"},
+                          {"_PLACE ON GAME ROOT", "placeholder"},
+                          {"config/settings.txt", "[Config]\n"},
+                          {"config/example", "extensionless config"},
+                          {"config/guide.pdf", "nested manual"}}));
         const QString patcherPath = temp.filePath("OptiPatcher.asi");
         QVERIFY(writeFile(patcherPath, "patcher"));
 
@@ -238,7 +244,12 @@ class DependencyInstallerTests final : public QObject {
         QCOMPARE(readFile(game + "/OptiScaler.asi"), QByteArray("scaler"));
         QCOMPARE(readFile(game + "/plugins/OptiPatcher.asi"), QByteArray("patcher"));
         QVERIFY(readFile(game + "/OptiScaler.ini").contains("LoadAsiPlugins=true"));
-        QVERIFY(!QFileInfo::exists(game + "/!!!readme.txt"));
+        QVERIFY(!QFileInfo::exists(game + "/README.txt"));
+        QVERIFY(!QFileInfo::exists(game + "/manual.pdf"));
+        QVERIFY(!QFileInfo::exists(game + "/_PLACE ON GAME ROOT"));
+        QVERIFY(!QFileInfo::exists(game + "/config/guide.pdf"));
+        QCOMPARE(readFile(game + "/config/settings.txt"), QByteArray("[Config]\n"));
+        QCOMPARE(readFile(game + "/config/example"), QByteArray("extensionless config"));
     }
 
     void scriptHookBundledLoaderSatisfiesVulkanOptiScaler() {
