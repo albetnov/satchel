@@ -26,6 +26,7 @@
 namespace {
 constexpr auto kApiBase = "https://api.nexusmods.com/v3";
 constexpr auto kGameDomain = "reddeadredemption2";
+constexpr auto kScriptHookModId = "1472";
 
 QNetworkRequest apiRequest(const QString& path, const QByteArray& apiKey = {}) {
     QNetworkRequest request(QUrl(QStringLiteral("%1%2").arg(kApiBase, path)));
@@ -248,7 +249,8 @@ void NexusModsController::startScriptHookResolution() {
 
     const int requestId = m_downloadRequestId;
     QNetworkReply* reply = m_network.get(
-        apiRequest(QStringLiteral("/games/%1/mods/233").arg(QLatin1String(kGameDomain))));
+        apiRequest(QStringLiteral("/games/%1/mods/%2")
+                       .arg(QLatin1String(kGameDomain), QLatin1String(kScriptHookModId))));
     m_dependencyDetailReply = reply;
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, requestId] { finishScriptHookDetail(reply, requestId); });
@@ -364,9 +366,8 @@ void NexusModsController::finishScriptHookFiles(QNetworkReply* reply, int reques
         return;
     }
 
-    // Mod 233 is the Rampage Trainer listing; ScriptHookRDR2 is uploaded as
-    // one of its file groups, so prefer a ScriptHook-named group over the
-    // listing's main file.
+    // Mod 1472 is the ScriptHook V2 listing; prefer a ScriptHook-named file
+    // group over the listing's main file.
     const auto groupTier = [](const QVariantMap& group) {
         const QString name = group.value("name").toString();
         const bool active = group.value("isActive").toBool();
@@ -450,9 +451,11 @@ void NexusModsController::finishScriptHookVersions(QNetworkReply* reply, int req
         return;
     }
     chosen.insert(QStringLiteral("fileGroupName"), m_dependencyFileGroupName);
-    beginDownload(QStringLiteral("233"), chosen.value("gameScopedId").toString(),
+    beginDownload(QLatin1String(kScriptHookModId), chosen.value("gameScopedId").toString(),
                   chosen.value("fileId").toString(), chosen,
-                  QStringLiteral("https://www.nexusmods.com/reddeadredemption2/mods/233"), true);
+                  QStringLiteral("https://www.nexusmods.com/%1/mods/%2")
+                      .arg(QLatin1String(kGameDomain), QLatin1String(kScriptHookModId)),
+                  true);
 }
 
 bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
