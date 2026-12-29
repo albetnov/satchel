@@ -17,6 +17,10 @@ Button {
     visible: shown
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    leftPadding: 22
+    rightPadding: 22
+    topPadding: 0
+    bottomPadding: 0
     onClicked: tile.activated(tile.mod.key)
 
     background: Rectangle {
@@ -34,9 +38,6 @@ Button {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 22
-        anchors.rightMargin: 22
         spacing: 6
 
         RowLayout {
@@ -48,6 +49,7 @@ Button {
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 elide: Text.ElideRight
             }
             Tag {
@@ -61,6 +63,8 @@ Button {
                 color: tile.selected ? "#eea39a" : tile.theme.muted
                 font.pixelSize: 10
                 font.weight: Font.Bold
+                Layout.minimumWidth: implicitWidth
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
             }
         }
         Text {
