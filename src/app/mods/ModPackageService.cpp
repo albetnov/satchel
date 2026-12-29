@@ -59,14 +59,23 @@ QString lmlFolderKey(const QString& folder) {
     return QFileInfo(normalized).fileName().toCaseFolded();
 }
 
+bool isDefaultIgnoredPackageFile(const QString& file) {
+    const QString normalized = QDir::fromNativeSeparators(file);
+    const QString suffix = QFileInfo(normalized).suffix().toCaseFolded();
+    if (suffix == QStringLiteral("md") || suffix == QStringLiteral("pdf"))
+        return true;
+    // Root-level placeholders and text notes are ignored by default, but
+    // extensionless files and .txt files in subfolders may be mod config.
+    return !normalized.contains('/') && (suffix.isEmpty() || suffix == QStringLiteral("txt"));
+}
+
 QStringList defaultIncludedFiles(const QStringList& files) {
     // Everything except documentation starts included, so preserve-layout
     // packages (e.g. an extra folder copied to the game root) install
     // completely; users can exclude individual files in the review tree.
     QStringList included;
     for (const QString& file : files) {
-        const QString suffix = QFileInfo(file).suffix().toCaseFolded();
-        if (suffix != QStringLiteral("md") && suffix != QStringLiteral("txt"))
+        if (!isDefaultIgnoredPackageFile(file))
             included.append(file);
     }
     return included;
@@ -129,8 +138,7 @@ bool packageHasNonLmlContentInternal(const QStringList& files) {
         const QString normalized = QDir::fromNativeSeparators(file);
         if (normalized.startsWith(QStringLiteral("lml/"), Qt::CaseInsensitive))
             return false;
-        const QString suffix = QFileInfo(normalized).suffix().toCaseFolded();
-        return suffix != QStringLiteral("md") && suffix != QStringLiteral("txt");
+        return !isDefaultIgnoredPackageFile(normalized);
     });
 }
 

@@ -16,7 +16,7 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
 
 ## Adding Mods
 
-- **Local files:** **Inventory → Add mod** accepts folders, `.zip`, `.7z`, and `.rar`. Everything is included by default except `.md` and `.txt`; use the destination tree toggles/filters or **View source tree** to inspect docs. Existing files are backed up before replacement.
+- **Local files:** **Inventory → Add mod** accepts folders, `.zip`, `.7z`, and `.rar`. Everything is included by default except `.md`, `.pdf`, and root-level `.txt` or extensionless files; nested `.txt` and extensionless files stay included so config files are not dropped. Use the destination tree toggles/filters or **View source tree** to inspect docs. Existing files are backed up before replacement.
 - **FOMOD:** `fomod/moduleconfig.xml` installers open in the review dialog. Missing dependencies warn without blocking selection; malformed configs fall back to manual review.
 - **Plugins (`Plugin · map into other mods`):** Stored in Satchel's `plugins` app-data folder rather than the game root. Pick target mods, drag source entries onto the target destination tree, and apply. Copies to multiple targets/destinations are marked **Copies**; affected entries get a **PLUGIN** badge, and target Overviews list them under **Modified by plugins**.
   - Editing/updating a plugin keeps mappings and backups and re-applies changes.

@@ -849,6 +849,11 @@ class ModControllerTests final : public QObject {
         QVERIFY(writeFile(source + "/session.log", "log"));
         QVERIFY(writeFile(source + "/README.md", "instructions"));
         QVERIFY(writeFile(source + "/notes.txt", "notes"));
+        QVERIFY(writeFile(source + "/manual.pdf", "manual"));
+        QVERIFY(writeFile(source + "/_PLACE ON GAME ROOT", "placeholder"));
+        QVERIFY(writeFile(source + "/config/settings.txt", "[Config]\n"));
+        QVERIFY(writeFile(source + "/config/example", "extensionless config"));
+        QVERIFY(writeFile(source + "/config/guide.pdf", "nested manual"));
         QVERIFY(writeFile(source + "/lml/Example/content.ydr", "asset"));
 
         const auto inspection = ModPackageService::inspect(source, stage);
@@ -862,8 +867,12 @@ class ModControllerTests final : public QObject {
         for (const QString& file : service.includedPackageFiles())
             defaultIncluded.insert(file);
         const QSet<QString> expectedIncluded{
-            QStringLiteral("plugin.asi"), QStringLiteral("settings.ini"),
-            QStringLiteral("session.log"), QStringLiteral("lml/Example/content.ydr")};
+            QStringLiteral("plugin.asi"),
+            QStringLiteral("settings.ini"),
+            QStringLiteral("session.log"),
+            QStringLiteral("config/settings.txt"),
+            QStringLiteral("config/example"),
+            QStringLiteral("lml/Example/content.ydr")};
         QCOMPARE(defaultIncluded, expectedIncluded);
         QVERIFY(service.setPackageFileIncluded(QStringLiteral("README.md"), true));
         QVERIFY(service.setPackageFileIncluded(QStringLiteral("settings.ini"), false));
