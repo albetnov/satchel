@@ -71,7 +71,7 @@ Rectangle {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                implicitHeight: navButton.modelData.page === 1 || navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5 ? 54 : 42
+                implicitHeight: navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5 ? 54 : 42
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 ColumnLayout {
@@ -89,7 +89,7 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        visible: navButton.modelData.page === 1 || navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5
+                        visible: navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5
                         text: "EXPERIMENTAL"
                         color: theme.gold
                         font.pixelSize: 9
@@ -104,7 +104,7 @@ Rectangle {
                     border.color: theme.gold
                 }
                 onClicked: sidebar.navigate(navButton.modelData.page)
-                Accessible.name: navButton.modelData.page === 1 || navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5 ? navButton.modelData.label + ", Experimental" : navButton.modelData.label
+                Accessible.name: navButton.modelData.page === 3 || navButton.modelData.page === 4 || navButton.modelData.page === 5 ? navButton.modelData.label + ", Experimental" : navButton.modelData.label
             }
         }
         Item {
