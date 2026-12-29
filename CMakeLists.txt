@@ -224,10 +224,16 @@ foreach(required_notice IN ITEMS
         message(FATAL_ERROR "Missing bundled license notice: ${required_notice}")
     endif()
 endforeach()
+set(_satchel_qml_no_import_scan)
+if(NOT WIN32)
+    # Linux packaging uses linuxdeploy; Windows uses Qt's QML deploy script,
+    # which requires the QML import scan data to be generated.
+    set(_satchel_qml_no_import_scan NO_IMPORT_SCAN)
+endif()
 qt_add_qml_module(satchel
     URI Satchel
     VERSION 1.0
-    NO_IMPORT_SCAN
+    ${_satchel_qml_no_import_scan}
     QML_FILES
         src/app/Main.qml
         src/app/Theme.qml
