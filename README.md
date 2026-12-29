@@ -41,7 +41,7 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
 
 ## Building
 
-Requires Qt 6.8+ (`Quick`, `Quick Controls`, `Dialogs`, `Network`, `XML`, `Concurrent`), a C++20 compiler, CMake, Ninja, LibArchive, Python 3 (for C++ lint), and the tools in `mise.toml`.
+Requires Qt 6.8+ (`Quick`, `Quick Controls`, `Dialogs`, `Network`, `XML`, `Concurrent`, `Sql`), QtKeychain (system package or fetched automatically by CMake), a C++20 compiler, CMake, Ninja, LibArchive, Python 3 (for C++ lint), and the tools in `mise.toml`.
 
 ```sh
 mise install
@@ -55,7 +55,8 @@ mise run build:appimage # requires ImageMagick (convert); writes satchel-x86_64.
 `VCPKG_ROOT` points at your vcpkg checkout (both are consumed by the
 `dev-windows`/`release-windows` presets: Qt via `CMAKE_PREFIX_PATH`, vcpkg via
 its toolchain file, which applies `vcpkg.json` — LibArchive + libwebp — in
-manifest mode). Also install Qt's optional **Qt Image Formats** addon
+manifest mode; QtKeychain is found from the Qt/system install or fetched
+automatically by CMake). Also install Qt's optional **Qt Image Formats** addon
 (MaintenanceTool) — it provides `qwebp.dll`, without which WebP thumbnails
 fail to load. Then `mise run build` (or `cmake --preset dev-windows`) works —
 mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`); libwebp is

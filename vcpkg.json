@@ -1,6 +1,6 @@
 {
   "name": "satchel",
-  "version-string": "0.1.0",
+  "version-string": "0.2.0",
   "builtin-baseline": "72adbfe37c8d10cc4497baa358469ab0908482a1",
   "dependencies": [
     "libwebp",

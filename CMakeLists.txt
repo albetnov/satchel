@@ -9,7 +9,7 @@ if(CMAKE_LINKER_TYPE STREQUAL "MOLD" AND (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" 
     unset(CMAKE_LINKER_TYPE CACHE)
     message(STATUS "Cleared cached CMAKE_LINKER_TYPE=MOLD (unsupported by MSVC); using default linker")
 endif()
-project(Satchel VERSION 0.1.0 LANGUAGES CXX)
+project(Satchel VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -203,6 +203,7 @@ foreach(required_notice IN ITEMS
     assets/licenses/qt/GPL-3.0-only.txt
     assets/licenses/libarchive/BSD-2-Clause.txt
     assets/licenses/libarchive/BSD-4-Clause-UC.txt
+    assets/licenses/qtkeychain/BSD-3-Clause.txt
 )
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${required_notice}")
         message(FATAL_ERROR "Missing bundled license notice: ${required_notice}")

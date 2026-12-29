@@ -135,7 +135,7 @@ Item {
                     Accessible.name: "Fira Sans Condensed license text"
                 }
                 Caption {
-                    text: "Qt and libarchive are supplied by the build environment. Additional notices can depend on the libraries and plugins included in a distribution."
+                    text: "Qt, QtKeychain, and libarchive are supplied by the build environment. Additional notices can depend on the libraries and plugins included in a distribution."
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                 }
@@ -146,7 +146,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 12
                         Heading {
-                            text: modelData.component === "qt" ? "Qt" : modelData.component
+                            text: modelData.component === "qt" ? "Qt" : modelData.component === "qtkeychain" ? "QtKeychain" : modelData.component
                             font.pixelSize: 23
                             Layout.topMargin: 12
                         }
