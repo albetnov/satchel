@@ -1,14 +1,27 @@
 #include "PackageLayout.h"
 
+#include <QDir>
 #include <QFileInfo>
 
 #include <algorithm>
+
+namespace {
+bool isDefaultIgnoredDependencyFile(const QString& relativePath) {
+    const QString normalized = QDir::fromNativeSeparators(relativePath);
+    const QString suffix = QFileInfo(normalized).suffix().toCaseFolded();
+    if (suffix == QStringLiteral("md") || suffix == QStringLiteral("pdf"))
+        return true;
+    return !normalized.contains('/') && (suffix.isEmpty() || suffix == QStringLiteral("txt"));
+}
+} // namespace
 
 InstallPlan PackageLayout::createPlan(DependencyKind kind, const QStringList& extractedFiles,
                                       const QString& stagingPath, GraphicsApi graphicsApi,
                                       const QStringList& extractedDirectories, QString& error) {
     InstallPlan plan;
     for (const QString& relativePath : extractedFiles) {
+        if (isDefaultIgnoredDependencyFile(relativePath))
+            continue;
         QString destination;
         const QString fileName = QFileInfo(relativePath).fileName();
         switch (kind) {

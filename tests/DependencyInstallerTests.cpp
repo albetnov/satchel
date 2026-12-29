@@ -226,7 +226,8 @@ class DependencyInstallerTests final : public QObject {
         QVERIFY(writeFile(game + "/dinput8.dll", "ultimate-asi-loader"));
         const QString archivePath = temp.filePath("optiscaler.zip");
         QVERIFY(writeZip(archivePath, {{"OptiScaler.dll", "scaler"},
-                                       {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"}}));
+                                       {"OptiScaler.ini", "[General]\nLoadAsiPlugins=false\n"},
+                                       {"!!!readme.txt", "readme"}}));
         const QString patcherPath = temp.filePath("OptiPatcher.asi");
         QVERIFY(writeFile(patcherPath, "patcher"));
 
@@ -237,6 +238,7 @@ class DependencyInstallerTests final : public QObject {
         QCOMPARE(readFile(game + "/OptiScaler.asi"), QByteArray("scaler"));
         QCOMPARE(readFile(game + "/plugins/OptiPatcher.asi"), QByteArray("patcher"));
         QVERIFY(readFile(game + "/OptiScaler.ini").contains("LoadAsiPlugins=true"));
+        QVERIFY(!QFileInfo::exists(game + "/!!!readme.txt"));
     }
 
     void scriptHookBundledLoaderSatisfiesVulkanOptiScaler() {
