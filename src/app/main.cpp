@@ -17,12 +17,16 @@
 #include "storage/AppDatabase.h"
 #include "storage/LegacyIniMigration.h"
 #include "storage/SecretStore.h"
+#include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMutex>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -31,19 +35,111 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <cstdio>
+#include <windows.h>
+#endif
+
 namespace {
+QMutex g_logMutex;
+QString g_logFilePath;
+QtMessageHandler g_previousMessageHandler = nullptr;
+
+QString defaultLogFilePath() {
+    QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (directory.isEmpty())
+        directory = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("logs"));
+    QDir().mkpath(directory);
+    return QDir(directory).filePath(QStringLiteral("satchel.log"));
+}
+
+void fileMessageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+    static constexpr const char* levels[] = {"DEBUG", "INFO", "WARNING", "CRITICAL", "FATAL"};
+    const int levelIndex = static_cast<int>(type);
+    const char* level = levelIndex >= 0 && levelIndex < 5 ? levels[levelIndex] : "UNKNOWN";
+    QString line = QStringLiteral("%1 [%2] %3")
+                       .arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+                            QString::fromLatin1(level), message);
+    if (context.category && *context.category)
+        line += QStringLiteral(" (%1)").arg(QString::fromUtf8(context.category));
+    line += QLatin1Char('\n');
+    {
+        QMutexLocker locker(&g_logMutex);
+        QFile file(g_logFilePath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+            file.write(line.toUtf8());
+    }
+    if (g_previousMessageHandler)
+        g_previousMessageHandler(type, context, message);
+}
+
+void installFileLogging() {
+    g_logFilePath = defaultLogFilePath();
+    if (QFileInfo(g_logFilePath).size() > 5LL * 1024 * 1024) {
+        const QString rotated = g_logFilePath + QStringLiteral(".1");
+        QFile::remove(rotated);
+        QFile::rename(g_logFilePath, rotated);
+    }
+    g_previousMessageHandler = qInstallMessageHandler(fileMessageHandler);
+}
+
+#ifdef Q_OS_WIN
+void attachParentConsole() {
+    if (!AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+#ifdef _MSC_VER
+    FILE* stream = nullptr;
+    freopen_s(&stream, "CONOUT$", "w", stdout);
+    freopen_s(&stream, "CONOUT$", "w", stderr);
+    freopen_s(&stream, "CONIN$", "r", stdin);
+#else
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+    std::freopen("CONIN$", "r", stdin);
+#endif
+}
+
+bool takeConsoleFlag(int& argc, char* argv[]) {
+    bool requested = false;
+    for (int index = 1; index < argc; ++index) {
+        if (QByteArray(argv[index]) != "--console")
+            continue;
+        requested = true;
+        for (int moveIndex = index; moveIndex + 1 < argc; ++moveIndex)
+            argv[moveIndex] = argv[moveIndex + 1];
+        --argc;
+        --index;
+    }
+    return requested;
+}
+#endif
+
 void registerNxmSchemeHandler() {
 #ifdef Q_OS_WIN
+    const QString executable = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+    // Windows substitutes %1 with the URL; keep it literal for the registry.
+    const QString command = QLatin1Char('"') + executable + QStringLiteral("\" --nxm \"%1\"");
     QSettings protocol(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes\\nxm"),
                        QSettings::NativeFormat);
-    if (!protocol.allKeys().isEmpty())
-        return;
+    const QString previousCommand =
+        protocol.value(QStringLiteral("shell/open/command/.")).toString();
     protocol.setValue(QStringLiteral("."), QStringLiteral("URL:NXM Protocol"));
     protocol.setValue(QStringLiteral("URL Protocol"), QString{});
     protocol.beginGroup(QStringLiteral("shell/open/command"));
-    protocol.setValue(
-        QStringLiteral("."),
-        QStringLiteral("\"%1\" --nxm \"%2\"").arg(QCoreApplication::applicationFilePath()));
+    protocol.setValue(QStringLiteral("."), command);
+    protocol.endGroup();
+    protocol.sync();
+    if (protocol.status() != QSettings::NoError) {
+        qWarning("Could not register the NXM protocol handler in HKCU.");
+    } else {
+        if (!previousCommand.isEmpty() && previousCommand != command)
+            qInfo("Updated NXM handler command: %s", qPrintable(command));
+        else
+            qInfo("Registered NXM handler command: %s", qPrintable(command));
+    }
 #elif defined(Q_OS_LINUX)
     const QString configPath =
         QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation))
@@ -137,9 +233,15 @@ int main(int argc, char* argv[]) {
         return runDiagnosticReport(argc, argv);
     if (argc > 1 && QByteArray(argv[1]) == "--scan-conflicts")
         return runConflictScan(argc, argv);
+#ifdef Q_OS_WIN
+    if (takeConsoleFlag(argc, argv))
+        attachParentConsole();
+#endif
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Satchel");
     QCoreApplication::setApplicationVersion(QStringLiteral(SATCHEL_VERSION));
+    installFileLogging();
+    qInfo("Satchel %s starting; log file: %s", SATCHEL_VERSION, qPrintable(g_logFilePath));
     registerNxmSchemeHandler();
     const QStringList initialArguments = app.arguments();
     QString initialNxmUrl;

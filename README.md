@@ -12,7 +12,7 @@ Qt Quick desktop app for managing Red Dead Redemption 2 mods (ASI and LML) on Li
 - **Crash & exit monitoring:** Satchel watches the process, though an exit isn't necessarily a crash. It flags a report prompt (and recommends Safe Mode) on a Windows exception exit code, new game dump, Proton crash report, or possible unhandled exception in a fresh Proton log. Proton log hits can come from helpers, dump stack traces aren't decoded, and without evidence it just says the game closed. Use **Options → Stop waiting for RDR 2** to drop monitoring without killing Steam.
 - **Proton logs & crash dumps:** Add `PROTON_LOG=1 %command%` to Steam launch options (also viewable from the footer after exit). For crash reports, add `PROTON_CRASH_REPORT_DIR=/path/to/crash-reports`; Satchel picks up new files from the session, and Proton won't clean the folder for you.
 
-Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Satchel/backups/` (Windows).
+Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Satchel/backups/` (Windows). Logs are written to `satchel.log` in the same app-data folder (`~/.local/share/Satchel/` on Linux, `%LOCALAPPDATA%/Satchel/` on Windows). Windows builds are GUI-subsystem apps, so PowerShell returns immediately; run `satchel.exe --console` to attach to the parent console for stderr output.
 
 ## Adding Mods
 

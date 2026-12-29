@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDebug>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -512,12 +513,14 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
                                  "%4/%5.")
                       .arg(reasons.join(QStringLiteral(", ")), safeGameDomain, safePath,
                            receivedModId, receivedFileId);
+        qWarning("NXM link rejected: %s", qPrintable(message));
         emit nxmLinkHandled(message);
         return false;
     }
 
     const QString key = query.queryItemValue(QStringLiteral("key"));
     if (key.isEmpty() || !expiresOk || expires <= QDateTime::currentSecsSinceEpoch()) {
+        qWarning("NXM link rejected: missing or expired authorization");
         emit nxmLinkHandled(QStringLiteral(
             "Nexus sent a missing or expired authorization. Start the download again."));
         return false;
@@ -525,6 +528,8 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
 
     // A download started in Satchel is waiting for exactly this link.
     if (waitingForLink && receivedModId == expectedModId && receivedFileId == expectedFileId) {
+        qInfo("NXM link accepted for waiting download: mod %s file %s", qPrintable(receivedModId),
+              qPrintable(receivedFileId));
         emit nxmLinkHandled(QStringLiteral("Nexus link received · download starting."));
         m_waitingForNxm = false;
         m_downloadRetryCount = 0;
@@ -572,6 +577,8 @@ bool NexusModsController::handleNxmUrl(const QString& rawUrl) {
     // An NXM link carries only IDs, so the mod title is looked up when the
     // job starts; until then the queue shows the "Nexus mod <id>" placeholder.
     job.nxmTitlePending = true;
+    qInfo("NXM link accepted: mod %s file %s", qPrintable(receivedModId),
+          qPrintable(receivedFileId));
     enqueueDownload(job);
     emit nxmLinkHandled(
         QStringLiteral("Nexus link received · download %1.")
