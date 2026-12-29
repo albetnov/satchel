@@ -50,6 +50,7 @@ ApplicationWindow {
         gameLaunchController.setConfiguredGamePath(gamePath);
     }
     readonly property var mods: modController.mods
+    readonly property var filteredMods: modController.filteredMods
     readonly property var selectedMod: mods.length > 0 ? mods[Math.min(selectedIndex, mods.length - 1)] : ({
             name: "No mod selected",
             stem: "",

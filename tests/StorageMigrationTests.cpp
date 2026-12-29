@@ -110,7 +110,10 @@ class StorageMigrationTests final : public QObject {
             {"files", QVariantList{QVariantMap{{"path", "Seasons.ini"}, {"kind", "ini"}}}}};
         const QVariantMap overrides{{"ASI:seasons.asi", QVariantMap{{"name", "Seasons Renamed"}}}};
         const QVariantList imported{
-            QVariantMap{{"key", "Plugin:myplugin"}, {"name", "My Plugin"}, {"type", "Plugin"}}};
+            QVariantMap{{"key", "Plugin:myplugin"}, {"name", "My Plugin"}, {"type", "Plugin"}},
+            QVariantMap{{"key", "Plugin:myplugin"},
+                        {"name", "My Plugin Updated"},
+                        {"type", "Plugin"}}};
         const QVariantMap snapshot{{"[\"ASI:seasons.asi\",\"ASI:seasons.asi\"]", true}};
         const QVariantList presets{
             QVariantMap{{"id", "1"},
@@ -197,6 +200,8 @@ class StorageMigrationTests final : public QObject {
         QCOMPARE(state.overrides.value("ASI:seasons.asi").toMap().value("name").toString(),
                  QStringLiteral("Seasons Renamed"));
         QCOMPARE(state.importedMods.size(), 1);
+        QCOMPARE(state.importedMods.constFirst().toMap().value("name").toString(),
+                 QStringLiteral("My Plugin Updated"));
         QCOMPARE(modStore.loadPresets(gamePath).size(), 1);
         QCOMPARE(modStore.loadSafeModeSnapshot(gamePath), snapshot);
         QCOMPARE(modStore.matchingModKeys(gamePath, "bear_01"),

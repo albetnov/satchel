@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -26,6 +27,23 @@ QVariantMap readJsonMap(const QString& text) {
 
 QVariantList readJsonArray(const QString& text) {
     return QJsonDocument::fromJson(text.toUtf8()).array().toVariantList();
+}
+
+QVariantList dedupeImportedMods(const QVariantList& importedMods) {
+    QVariantList result;
+    QHash<QString, qsizetype> indexByKey;
+    for (const QVariant& value : importedMods) {
+        const QVariantMap mod = value.toMap();
+        const QString key = mod.value("key").toString();
+        const auto existing = indexByKey.constFind(key);
+        if (existing != indexByKey.cend()) {
+            result[existing.value()] = mod;
+        } else {
+            indexByKey.insert(key, result.size());
+            result.append(mod);
+        }
+    }
+    return result;
 }
 
 QString searchTextFor(const QVariantMap& mod) {
@@ -222,8 +240,9 @@ bool writeCatalog(const QSqlDatabase& db, const QString& gamePath, const QString
 
     const QString importedSql = QStringLiteral(
         "INSERT INTO imported_mods (game_path, key, position, payload_json) VALUES (?, ?, ?, ?)");
-    for (qsizetype index = 0; index < importedMods.size(); ++index) {
-        const QVariantMap mod = importedMods.at(index).toMap();
+    const QVariantList uniqueImportedMods = dedupeImportedMods(importedMods);
+    for (qsizetype index = 0; index < uniqueImportedMods.size(); ++index) {
+        const QVariantMap mod = uniqueImportedMods.at(index).toMap();
         if (!query.prepare(importedSql)) {
             if (error)
                 *error = query.lastError().text();
@@ -269,8 +288,9 @@ bool writeOverridesAndImported(const QSqlDatabase& db, const QString& gamePath,
     if (!query.prepare(QStringLiteral("INSERT INTO imported_mods (game_path, key, position, "
                                       "payload_json) VALUES (?, ?, ?, ?)")))
         return false;
-    for (qsizetype index = 0; index < importedMods.size(); ++index) {
-        const QVariantMap mod = importedMods.at(index).toMap();
+    const QVariantList uniqueImportedMods = dedupeImportedMods(importedMods);
+    for (qsizetype index = 0; index < uniqueImportedMods.size(); ++index) {
+        const QVariantMap mod = uniqueImportedMods.at(index).toMap();
         query.addBindValue(gamePath);
         query.addBindValue(mod.value("key").toString());
         query.addBindValue(static_cast<qint64>(index));
