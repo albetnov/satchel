@@ -17,9 +17,9 @@ Rectangle {
 
     color: pane.theme.panel
 
-    onSearchQueryChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
-    onTypeFilterChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
-    onStateFilterChanged: pane.host.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
+    onSearchQueryChanged: modController.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
+    onTypeFilterChanged: modController.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
+    onStateFilterChanged: modController.setModFilters(pane.searchQuery, pane.typeFilter, pane.stateFilter)
 
     ColumnLayout {
         anchors.fill: parent
