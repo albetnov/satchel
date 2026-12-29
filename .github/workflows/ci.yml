@@ -143,7 +143,7 @@ jobs:
           ctest --test-dir build/release --output-on-failure --timeout 120
       - name: Install Windows distribution
         shell: bash
-        run: cmake --install build/release --prefix build/stage
+        run: cmake --install build/release --prefix "$(cygpath -w "$PWD/build/stage")"
       - name: Smoke test Windows binary
         shell: bash
         run: |

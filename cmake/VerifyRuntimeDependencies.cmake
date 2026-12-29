@@ -5,6 +5,10 @@ if(NOT WIN32)
     return()
 endif()
 
+if(POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
+
 file(GLOB_RECURSE _satchel_installed_executables
     "${CMAKE_INSTALL_PREFIX}/*.exe"
 )

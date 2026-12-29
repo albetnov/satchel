@@ -344,6 +344,18 @@ if(WIN32)
     if(TARGET qt6keychain)
         list(APPEND _satchel_runtime_directories "$<TARGET_FILE_DIR:qt6keychain>")
     endif()
+    # CMP0207 (CMake 4.3+) normalizes Windows paths before regex matching;
+    # without it every system32 dependency produces a policy warning.
+    install(CODE [[
+        if(POLICY CMP0207)
+            cmake_policy(SET CMP0207 NEW)
+        endif()
+        # Keep the Windows package flat: satchel.exe, Qt DLLs, plugins and
+        # non-Qt runtime DLLs all live directly under the install prefix.
+        set(QT_DEPLOY_BIN_DIR ".")
+        set(QT_DEPLOY_LIB_DIR ".")
+        set(QT_DEPLOY_PLUGINS_DIR ".")
+    ]])
     install(RUNTIME_DEPENDENCY_SET satchel_runtime
         PRE_EXCLUDE_REGEXES
             "api-ms-.*"
@@ -353,6 +365,7 @@ if(WIN32)
             ".*[Ww]indows.*"
         DIRECTORIES
             ${_satchel_runtime_directories}
+        RUNTIME DESTINATION .
     )
 
     qt_generate_deploy_qml_app_script(

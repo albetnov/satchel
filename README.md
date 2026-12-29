@@ -60,7 +60,7 @@ manifest mode; QtKeychain is fetched automatically by CMake). Also install Qt's 
 fail to load. Then `mise run build` (or `cmake --preset dev-windows`) works —
 mold is skipped on MSVC (see `mise.toml`/`CMakePresets.json`). Windows builds
 output under `build/<preset>/bin`. To package a runnable folder, run
-`cmake --install build/release --prefix dist` (or
-`packaging\windows\deploy.ps1`): the install step deploys Qt, installs non-Qt
-runtime dependencies, and verifies that every installed binary resolves its
-runtime DLLs.
+`packaging\windows\deploy.ps1` (or
+`cmake --install build/release --prefix C:\path\to\dist`, using an absolute
+prefix): the install step deploys Qt, installs non-Qt runtime dependencies, and
+verifies that every installed binary resolves its runtime DLLs.
