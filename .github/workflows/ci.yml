@@ -98,6 +98,7 @@ jobs:
     # No `needs: asan`: the tagged SHA already passed ASan on its branch push
     # (see the asan job's `if:`); re-running it here would double the compute.
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
     steps:
@@ -137,7 +138,7 @@ jobs:
           cmake --build --preset release-windows --target tests/all
       - name: Run tests
         shell: bash
-        run: ctest --test-dir build/release --output-on-failure
+        run: ctest --test-dir build/release --output-on-failure --timeout 120
       - name: Package Windows distribution
         shell: bash
         run: |

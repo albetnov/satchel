@@ -287,3 +287,26 @@ qt_add_executable(exception-reporter-controller-tests
 )
 target_link_libraries(exception-reporter-controller-tests PRIVATE Qt6::Test Qt6::Concurrent Qt6::Xml)
 add_test(NAME exception-reporter-controller-tests COMMAND exception-reporter-controller-tests)
+
+if(WIN32)
+    if(TARGET qt6keychain)
+        set(_satchel_qtkeychain_test_target qt6keychain)
+    elseif(TARGET Qt6Keychain::Qt6Keychain)
+        set(_satchel_qtkeychain_test_target Qt6Keychain::Qt6Keychain)
+    endif()
+    if(_satchel_qtkeychain_test_target)
+        # QtKeychain is not deployed by vcpkg or windeployqt. Test executables
+        # link it through satchel-storage and need it beside them on Windows.
+        get_directory_property(_satchel_test_targets BUILDSYSTEM_TARGETS)
+        foreach(_satchel_test_target IN LISTS _satchel_test_targets)
+            get_target_property(_satchel_test_type ${_satchel_test_target} TYPE)
+            if(_satchel_test_type STREQUAL "EXECUTABLE")
+                add_custom_command(TARGET ${_satchel_test_target} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "$<TARGET_FILE:${_satchel_qtkeychain_test_target}>"
+                        "$<TARGET_FILE_DIR:${_satchel_test_target}>"
+                    VERBATIM)
+            endif()
+        endforeach()
+    endif()
+endif()

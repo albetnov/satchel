@@ -290,9 +290,14 @@ if(WIN32)
     # QtKeychain is built from source when no system package exists; copy its
     # DLL beside the executable for in-tree runs.
     if(TARGET qt6keychain)
+        set(_satchel_qtkeychain_target qt6keychain)
+    elseif(TARGET Qt6Keychain::Qt6Keychain)
+        set(_satchel_qtkeychain_target Qt6Keychain::Qt6Keychain)
+    endif()
+    if(_satchel_qtkeychain_target)
         add_custom_command(TARGET satchel POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:qt6keychain>" "$<TARGET_FILE_DIR:satchel>"
+                "$<TARGET_FILE:${_satchel_qtkeychain_target}>" "$<TARGET_FILE_DIR:satchel>"
             VERBATIM)
     endif()
     # vcpkg runtimes imported by the exe's transitive closure (archive.dll +
