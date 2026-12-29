@@ -372,6 +372,9 @@ if(WIN32)
         TARGET satchel
         OUTPUT_SCRIPT satchel_deploy_script
         NO_TRANSLATIONS
+        # Only SQLite is used; skip other SQL drivers (qsqlpsql pulls in
+        # LIBPQ.dll, which is not part of the Qt/vcpkg runtime).
+        DEPLOY_TOOL_OPTIONS "--exclude-plugins=qsqlpsql,qsqlodbc,qsqlmimer,qsqloci,qsqlibase,qsqlds"
     )
     install(SCRIPT ${satchel_deploy_script})
     install(SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyRuntimeDependencies.cmake")

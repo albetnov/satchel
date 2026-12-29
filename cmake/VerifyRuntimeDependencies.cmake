@@ -60,8 +60,45 @@ file(GET_RUNTIME_DEPENDENCIES
 )
 
 if(_satchel_unresolved_dependencies)
-    list(REMOVE_DUPLICATES _satchel_unresolved_dependencies)
-    message(FATAL_ERROR
-        "Unresolved runtime dependencies in ${CMAKE_INSTALL_PREFIX}:\n"
-        "  ${_satchel_unresolved_dependencies}")
+    # Some Windows-owned DLLs (e.g. HealthAttestationClient) live in
+    # System32 subdirectories or are optional OS components. Treat any DLL
+    # present under the Windows directory as a system dependency rather than
+    # a missing application DLL.
+    set(_satchel_system_dll_names "")
+    if(DEFINED ENV{SystemRoot})
+        file(GLOB_RECURSE _satchel_system_dlls
+            LIST_DIRECTORIES false
+            "$ENV{SystemRoot}/System32/*.dll"
+            "$ENV{SystemRoot}/SysWOW64/*.dll"
+        )
+        # Avoid recursing the whole Windows directory (WinSxS is huge).
+        file(GLOB _satchel_windows_root_dlls
+            LIST_DIRECTORIES false
+            "$ENV{SystemRoot}/*.dll"
+        )
+        list(APPEND _satchel_system_dlls ${_satchel_windows_root_dlls})
+        foreach(_system_dll IN LISTS _satchel_system_dlls)
+            get_filename_component(_system_name "${_system_dll}" NAME)
+            string(TOLOWER "${_system_name}" _system_name)
+            list(APPEND _satchel_system_dll_names "${_system_name}")
+        endforeach()
+        list(REMOVE_DUPLICATES _satchel_system_dll_names)
+    endif()
+
+    set(_satchel_missing_dependencies "")
+    foreach(_dependency IN LISTS _satchel_unresolved_dependencies)
+        get_filename_component(_dependency_name "${_dependency}" NAME)
+        string(TOLOWER "${_dependency_name}" _dependency_name)
+        list(FIND _satchel_system_dll_names "${_dependency_name}" _system_index)
+        if(_system_index EQUAL -1)
+            list(APPEND _satchel_missing_dependencies "${_dependency}")
+        endif()
+    endforeach()
+
+    if(_satchel_missing_dependencies)
+        list(REMOVE_DUPLICATES _satchel_missing_dependencies)
+        message(FATAL_ERROR
+            "Unresolved runtime dependencies in ${CMAKE_INSTALL_PREFIX}:\n"
+            "  ${_satchel_missing_dependencies}")
+    endif()
 endif()
