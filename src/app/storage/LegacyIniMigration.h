@@ -3,6 +3,7 @@
 #include <QString>
 
 class AppDatabase;
+class SecretStore;
 class DependencyScanStore;
 class DownloadLibraryStore;
 class ModCatalogStore;
@@ -13,5 +14,6 @@ class LegacyIniMigration final {
   public:
     static bool run(const QString& settingsFilePath, AppDatabase& database,
                     ModCatalogStore& modStore, DependencyScanStore& dependencyStore,
-                    DownloadLibraryStore& downloadStore, QString* error = nullptr);
+                    DownloadLibraryStore& downloadStore, SecretStore& secretStore,
+                    QString* error = nullptr);
 };

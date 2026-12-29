@@ -6,6 +6,8 @@
 #include "../src/app/storage/AppDatabase.h"
 #include "../src/app/storage/LegacyIniMigration.h"
 
+#include "FakeSecretStore.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -163,24 +165,26 @@ class StorageMigrationTests final : public QObject {
         ModCatalogStore modStore(database);
         DependencyScanStore dependencyStore(database);
         DownloadLibraryStore downloadStore(database);
+        FakeSecretStore secretStore;
         QString error;
         QVERIFY2(LegacyIniMigration::run(iniPath, database, modStore, dependencyStore,
-                                         downloadStore, &error),
+                                         downloadStore, secretStore, &error),
                  qPrintable(error));
         QVERIFY(QFileInfo::exists(iniPath + QStringLiteral(".pre-sqlite.bak")));
+        QCOMPARE(secretStore.values.value(SecretKeys::nexusApiKey()), QStringLiteral("secret"));
 
         {
             QSettings ini(iniPath, QSettings::IniFormat);
             QCOMPARE(ini.value(QStringLiteral("Game/path")).toString(), gamePath);
-            QCOMPARE(ini.value(QStringLiteral("Nexus/apiKey")).toString(),
-                     QStringLiteral("secret"));
+            QVERIFY(!ini.contains(QStringLiteral("Nexus/apiKey")));
             QCOMPARE(ini.value(QStringLiteral("Downloads/archiveCleanupMode")).toString(),
                      QStringLiteral("always"));
             QVERIFY(ini.value(QStringLiteral("Run/nonSteam/abc/use")).toBool());
             for (const QString& key : ini.allKeys()) {
                 QVERIFY2(!key.startsWith(QStringLiteral("Mods/")) &&
                              !key.startsWith(QStringLiteral("Dependencies/")) &&
-                             key != QStringLiteral("Downloads/library"),
+                             key != QStringLiteral("Downloads/library") &&
+                             key != QStringLiteral("Nexus/apiKey"),
                          qPrintable(key));
             }
         }
@@ -204,7 +208,7 @@ class StorageMigrationTests final : public QObject {
 
         // Re-running migration on a clean ini must be a no-op and keep the data.
         QVERIFY(LegacyIniMigration::run(iniPath, database, modStore, dependencyStore, downloadStore,
-                                        &error));
+                                        secretStore, &error));
         QCOMPARE(modStore.load(gamePath).baseMods.size(), 2);
     }
 
@@ -232,8 +236,9 @@ class StorageMigrationTests final : public QObject {
         ModCatalogStore modStore(database);
         DependencyScanStore dependencyStore(database);
         DownloadLibraryStore downloadStore(database);
-        QVERIFY(
-            LegacyIniMigration::run(iniPath, database, modStore, dependencyStore, downloadStore));
+        FakeSecretStore secretStore;
+        QVERIFY(LegacyIniMigration::run(iniPath, database, modStore, dependencyStore, downloadStore,
+                                        secretStore));
         QCOMPARE(modStore.load(gamePath).baseMods.size(), 1);
 
         // A later rescan found no mods; a leftover legacy ini entry must not restore them.
@@ -244,8 +249,8 @@ class StorageMigrationTests final : public QObject {
             ini.setValue(QStringLiteral("Mods/cache"), QString::fromUtf8(jsonBytes(cache)));
             ini.sync();
         }
-        QVERIFY(
-            LegacyIniMigration::run(iniPath, database, modStore, dependencyStore, downloadStore));
+        QVERIFY(LegacyIniMigration::run(iniPath, database, modStore, dependencyStore, downloadStore,
+                                        secretStore));
         QCOMPARE(modStore.load(gamePath).baseMods.size(), 0);
         QSettings ini(iniPath, QSettings::IniFormat);
         for (const QString& key : ini.allKeys())
@@ -356,14 +361,41 @@ class StorageMigrationTests final : public QObject {
         ModCatalogStore modStore(database);
         DependencyScanStore dependencyStore(database);
         DownloadLibraryStore downloadStore(database);
+        FakeSecretStore secretStore;
         QString error;
         QVERIFY(!LegacyIniMigration::run(iniPath, database, modStore, dependencyStore,
-                                         downloadStore, &error));
+                                         downloadStore, secretStore, &error));
         QVERIFY(!error.isEmpty());
         QVERIFY(!QFileInfo::exists(iniPath + QStringLiteral(".pre-sqlite.bak")));
         QSettings ini(iniPath, QSettings::IniFormat);
         QCOMPARE(ini.value(QStringLiteral("Mods/gamePath")).toString(),
                  QStringLiteral("/games/RDR2"));
+    }
+
+    void keychainFailureKeepsLegacyApiKeyInIni() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString iniPath = root.filePath("satchel.ini");
+        {
+            QSettings ini(iniPath, QSettings::IniFormat);
+            ini.setValue(QStringLiteral("Game/path"), QStringLiteral("/games/RDR2"));
+            ini.setValue(QStringLiteral("Nexus/apiKey"), QStringLiteral("secret"));
+            ini.sync();
+        }
+        AppDatabase database(root.filePath("satchel.sqlite"));
+        QVERIFY(database.open());
+        ModCatalogStore modStore(database);
+        DependencyScanStore dependencyStore(database);
+        DownloadLibraryStore downloadStore(database);
+        FakeSecretStore secretStore;
+        secretStore.failWrites = true;
+        QString error;
+        QVERIFY(!LegacyIniMigration::run(iniPath, database, modStore, dependencyStore,
+                                         downloadStore, secretStore, &error));
+        QVERIFY(!error.isEmpty());
+        QSettings ini(iniPath, QSettings::IniFormat);
+        QCOMPARE(ini.value(QStringLiteral("Nexus/apiKey")).toString(), QStringLiteral("secret"));
+        QVERIFY(secretStore.values.isEmpty());
     }
 };
 

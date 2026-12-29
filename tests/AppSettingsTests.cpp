@@ -2,6 +2,8 @@
 
 #include "../src/app/game/AppSettings.h"
 
+#include "FakeSecretStore.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -108,21 +110,48 @@ class AppSettingsTests final : public QObject {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString path = QDir(root.path()).filePath(QStringLiteral("satchel.ini"));
+        FakeSecretStore secretStore;
 
-        AppSettings settings(path);
+        AppSettings settings(path, &secretStore);
         QVERIFY(settings.nexusApiKey().isEmpty());
 
         QString error;
         QVERIFY(settings.saveNexusApiKey(QStringLiteral("  secret-key  "), &error));
         QVERIFY(error.isEmpty());
-        QCOMPARE(AppSettings(path).nexusApiKey(), QStringLiteral("secret-key"));
+        QCOMPARE(AppSettings(path, &secretStore).nexusApiKey(), QStringLiteral("secret-key"));
+        QCOMPARE(secretStore.values.value(SecretKeys::nexusApiKey()),
+                 QStringLiteral("secret-key"));
+        QVERIFY(!QSettings(path, QSettings::IniFormat)
+                     .contains(QStringLiteral("Nexus/apiKey")));
 
-        settings.clearNexusApiKey();
-        QVERIFY(AppSettings(path).nexusApiKey().isEmpty());
+        QVERIFY(settings.clearNexusApiKey(&error));
+        QVERIFY(error.isEmpty());
+        QVERIFY(AppSettings(path, &secretStore).nexusApiKey().isEmpty());
 
         QVERIFY(settings.saveNexusApiKey(QStringLiteral("another-key"), &error));
         QVERIFY(settings.saveNexusApiKey(QString{}, &error));
-        QVERIFY(AppSettings(path).nexusApiKey().isEmpty());
+        QVERIFY(AppSettings(path, &secretStore).nexusApiKey().isEmpty());
+    }
+
+    void nexusApiKeyReportsKeychainFailure() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = QDir(root.path()).filePath(QStringLiteral("satchel.ini"));
+        FakeSecretStore secretStore;
+        secretStore.failWrites = true;
+        AppSettings settings(path, &secretStore);
+
+        QString error;
+        QVERIFY(!settings.saveNexusApiKey(QStringLiteral("secret-key"), &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(settings.nexusApiKey().isEmpty());
+
+        secretStore.failWrites = false;
+        QVERIFY(settings.saveNexusApiKey(QStringLiteral("secret-key"), &error));
+        secretStore.failRemoves = true;
+        QVERIFY(!settings.clearNexusApiKey(&error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(settings.nexusApiKey(), QStringLiteral("secret-key"));
     }
 };
 

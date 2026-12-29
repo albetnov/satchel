@@ -21,7 +21,7 @@ Backups live in `~/.local/share/Satchel/backups/` (Linux) and `%LOCALAPPDATA%/Sa
 - **Plugins (`Plugin · map into other mods`):** Stored in Satchel's `plugins` app-data folder rather than the game root. Pick target mods, drag source entries onto the target destination tree, and apply. Copies to multiple targets/destinations are marked **Copies**; affected entries get a **PLUGIN** badge, and target Overviews list them under **Modified by plugins**.
   - Editing/updating a plugin keeps mappings and backups and re-applies changes.
   - Reverting restores replaced files and removes added ones. Neither a plugin with applied targets nor a target mod with applied plugins can be deleted until reverted.
-- **Discovery & Nexus:** Browse without a key, or paste a Nexus Mods API key at the top of **Discovery** and click **Save and check** (stored locally in Satchel's config folder). Otherwise download in your browser and pick the archive from the listing. Downloads run one at a time in **Downloads** (kept in `downloads` under app-data, with Retry on failure). Use **Check for updates** there, or **Update** in Inventory for one mod.
+- **Discovery & Nexus:** Browse without a key, or paste a Nexus Mods API key at the top of **Discovery** and click **Save and check** (stored in your operating system's keychain). Otherwise download in your browser and pick the archive from the listing. Downloads run one at a time in **Downloads** (kept in `downloads` under app-data, with Retry on failure). Use **Check for updates** there, or **Update** in Inventory for one mod.
 
 ## Dependencies
 

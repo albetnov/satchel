@@ -106,7 +106,7 @@ ColumnLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: "Required for file versions and in-app downloads. Your key is stored only on this device in Satchel's configuration."
+                text: "Required for file versions and in-app downloads. Your key is stored in your operating system's keychain."
                 color: theme.muted
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap

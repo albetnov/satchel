@@ -1,5 +1,7 @@
 #include "AppSettings.h"
 
+#include "../storage/SecretStore.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -7,7 +9,12 @@
 #include <QSettings>
 #include <QStandardPaths>
 
-AppSettings::AppSettings(QString filePath) : m_filePath(std::move(filePath)) {}
+AppSettings::AppSettings(QString filePath, SecretStore* secretStore)
+    : m_filePath(std::move(filePath)), m_secretStore(secretStore) {}
+
+SecretStore& AppSettings::secretStore() const {
+    return m_secretStore ? *m_secretStore : defaultSecretStore();
+}
 
 namespace {
 QString configDirectory() {
@@ -62,30 +69,17 @@ bool AppSettings::saveGamePath(const QString& path, QString* error) const {
     return true;
 }
 
-QString AppSettings::nexusApiKey() const {
-    QSettings settings(m_filePath, QSettings::IniFormat);
-    return settings.value(QStringLiteral("Nexus/apiKey")).toString().trimmed();
+QString AppSettings::nexusApiKey(QString* error) const {
+    return secretStore().read(SecretKeys::nexusApiKey(), error).trimmed();
 }
 
 bool AppSettings::saveNexusApiKey(const QString& key, QString* error) const {
     const QString trimmed = key.trimmed();
-    QSettings settings(m_filePath, QSettings::IniFormat);
     if (trimmed.isEmpty())
-        settings.remove(QStringLiteral("Nexus/apiKey"));
-    else
-        settings.setValue(QStringLiteral("Nexus/apiKey"), trimmed);
-    settings.sync();
-    if (settings.status() != QSettings::NoError) {
-        if (error)
-            *error =
-                QStringLiteral("Satchel could not write its settings file: %1").arg(m_filePath);
-        return false;
-    }
-    return true;
+        return secretStore().remove(SecretKeys::nexusApiKey(), error);
+    return secretStore().write(SecretKeys::nexusApiKey(), trimmed, error);
 }
 
-void AppSettings::clearNexusApiKey() const {
-    QSettings settings(m_filePath, QSettings::IniFormat);
-    settings.remove(QStringLiteral("Nexus/apiKey"));
-    settings.sync();
+bool AppSettings::clearNexusApiKey(QString* error) const {
+    return secretStore().remove(SecretKeys::nexusApiKey(), error);
 }

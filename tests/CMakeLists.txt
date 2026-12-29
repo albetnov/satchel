@@ -3,8 +3,11 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Test Quick QuickControls2 QuickTest Sql
 add_library(satchel-storage STATIC
     ../src/app/storage/AppDatabase.cpp
     ../src/app/storage/AppDatabase.h
+    ../src/app/storage/KeychainSecretStore.cpp
+    ../src/app/storage/KeychainSecretStore.h
     ../src/app/storage/LegacyIniMigration.cpp
     ../src/app/storage/LegacyIniMigration.h
+    ../src/app/storage/SecretStore.h
     ../src/app/dependencies/DependencyScanStore.cpp
     ../src/app/dependencies/DependencyScanStore.h
     ../src/app/mods/ModCatalogStore.cpp
@@ -12,7 +15,7 @@ add_library(satchel-storage STATIC
     ../src/app/nexus/DownloadLibraryStore.cpp
     ../src/app/nexus/DownloadLibraryStore.h
 )
-target_link_libraries(satchel-storage PUBLIC Qt6::Sql)
+target_link_libraries(satchel-storage PUBLIC Qt6::Sql Qt6Keychain::Qt6Keychain)
 if(MSVC)
     target_compile_options(satchel-storage PRIVATE /W4 /we4996)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -90,7 +93,7 @@ qt_add_executable(app-settings-tests
     ../src/app/game/AppSettings.cpp
     ../src/app/game/AppSettings.h
 )
-target_link_libraries(app-settings-tests PRIVATE Qt6::Test)
+target_link_libraries(app-settings-tests PRIVATE satchel-storage Qt6::Test)
 add_test(NAME app-settings-tests COMMAND app-settings-tests)
 
 qt_add_executable(storage-migration-tests

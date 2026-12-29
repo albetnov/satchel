@@ -93,9 +93,13 @@ QString displayError(int statusCode, const QString& networkMessage, bool apiKeyW
 } // namespace
 
 NexusModsController::NexusModsController(QString settingsFilePath, AppDatabase& database,
-                                         QObject* parent)
-    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)), m_libraryStore(database),
-      m_apiKey(AppSettings(m_settingsFilePath).nexusApiKey()) {
+                                         SecretStore* secretStore, QObject* parent)
+    : QObject(parent), m_settingsFilePath(std::move(settingsFilePath)), m_secretStore(secretStore),
+      m_libraryStore(database) {
+    QString keyError;
+    m_apiKey = AppSettings(m_settingsFilePath, m_secretStore).nexusApiKey(&keyError);
+    if (!keyError.isEmpty())
+        m_apiKeyError = std::move(keyError);
     loadDownloadLibrary();
 }
 
@@ -146,7 +150,12 @@ void NexusModsController::clearApiKey() {
         m_apiKeyValidationReply->abort();
     m_apiKeyValidating = false;
     m_pendingApiKey.clear();
-    AppSettings(m_settingsFilePath).clearNexusApiKey();
+    QString error;
+    if (!AppSettings(m_settingsFilePath, m_secretStore).clearNexusApiKey(&error)) {
+        m_apiKeyError = std::move(error);
+        emit apiKeyStateChanged();
+        return;
+    }
     m_apiKey.clear();
     m_apiKeyError.clear();
     emit apiKeyStateChanged();
@@ -166,7 +175,8 @@ void NexusModsController::finishApiKeyValidation(QNetworkReply* reply) {
     }
     if (networkError == QNetworkReply::NoError && statusCode >= 200 && statusCode < 300) {
         QString error;
-        if (AppSettings(m_settingsFilePath).saveNexusApiKey(m_pendingApiKey, &error)) {
+        if (AppSettings(m_settingsFilePath, m_secretStore)
+                .saveNexusApiKey(m_pendingApiKey, &error)) {
             m_apiKey = m_pendingApiKey;
             m_apiKeyError.clear();
         } else {

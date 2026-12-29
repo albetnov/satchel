@@ -24,7 +24,7 @@ src/app/
 
 Feature code belongs in its feature directory, even when a C++ class is exposed to QML. Keep only application-wide composition and genuinely shared UI pieces in `src/app/`; reusable QML controls belong in `src/app/components/`, and page-specific controls belong in `src/app/pages/<page>/components/`. Avoid flat, cross-feature collections of backend files. `main.cpp` includes each feature's public QML-facing type from its feature folder.
 
-Persistence is split by purpose. `storage/` is the explicit common module for the shared SQLite connection, schema, and legacy migration; feature stores (`mods/ModCatalogStore`, `dependencies/DependencyScanStore`, `nexus/DownloadLibraryStore`) own their tables through an injected `AppDatabase&`. User preferences stay in QSettings (`satchel.ini`) via `game/AppSettings`.
+Persistence is split by purpose. `storage/` is the explicit common module for the shared SQLite connection, schema, legacy migration, and OS keychain access; feature stores (`mods/ModCatalogStore`, `dependencies/DependencyScanStore`, `nexus/DownloadLibraryStore`) own their tables through an injected `AppDatabase&`. User preferences stay in QSettings (`satchel.ini`) via `game/AppSettings`, except the Nexus API key, which is stored in the OS keychain through `storage/SecretStore`.
 
 QML component boundaries follow a simple rule: extract a component when it owns isolated state, or when declarations are duplicated and differ only by text or content. Keep state at the nearest common parent when sibling components interact through it. Pass shared state through properties and report actions through signals. `Main.qml` owns app-wide navigation, selected game, and mod selection state; page roots own state coordinated across their page; isolated editors, dialogs, filters, and controls own their local state.
 
@@ -35,8 +35,9 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 - `GameSetup` is the QML-facing coordinator. Keep its invokable surface small; delegate implementation to feature services.
 - `GameLocator` owns platform-aware Steam discovery and game-folder validation.
 - `AppSettings` owns QSettings persistence for preferences only: the selected
-  game path and setup flag, the Nexus API key, the archive cleanup mode, and
-  the per-game non-Steam launch configuration. `AppSettings::defaultFilePath()`
+  game path and setup flag, the archive cleanup mode, and the per-game non-Steam
+  launch configuration. The Nexus API key is stored in the OS keychain through
+  `SecretStore` (never in `satchel.ini`). `AppSettings::defaultFilePath()`
   resolves `satchel.ini` under `AppConfigLocation` (never beside the executable,
   which is read-only inside an AppImage mount) and copies a legacy beside-executable
   file there on first use; `AppSettings::defaultDatabaseFilePath()` resolves
@@ -44,14 +45,20 @@ QML component boundaries follow a simple rule: extract a component when it owns 
 
 ### `storage/`
 
+- `SecretStore` is the credential-store boundary. `KeychainSecretStore` uses
+  QtKeychain (`QKeychain`) with the `Satchel` service and never enables its
+  plaintext fallback; missing backends and keychain errors are reported to the
+  caller. Tests inject a fake store.
 - `AppDatabase` owns the single SQLite connection (`QSqlDatabase` with the
   `QSQLITE` driver), enables WAL, `busy_timeout`, `synchronous=NORMAL`, and
   foreign keys, and creates/migrates the schema using `PRAGMA user_version`.
 - `LegacyIniMigration` runs once at startup: it backs up `satchel.ini` to
   `satchel.ini.pre-sqlite.bak`, imports only data keys (`Mods/*`,
-  `Dependencies/*`, `Downloads/library`) into SQLite in one transaction, and
-  strips those keys after commit. Preferences remain untouched. Re-running is a
-  no-op, and failures leave the legacy ini intact.
+  `Dependencies/*`, `Downloads/library`) into SQLite in one transaction, moves a
+  legacy `Nexus/apiKey` into the OS keychain, and strips those keys after
+  commit. Preferences remain untouched. Re-running is a no-op, and failures
+  leave the legacy ini intact (a failed keychain write keeps `Nexus/apiKey` in
+  the ini and reports the error).
 - Data keys are normalized into indexed tables (`mods`, `mod_components`,
   `mod_members`, `mod_files`, `mod_overrides`, `imported_mods`, `presets`,
   `preset_mods`, `safe_mode_snapshots`, `dependency_scans`,

@@ -37,6 +37,32 @@ if(WIN32 AND NOT Qt6_FOUND AND NOT DEFINED ENV{QT_DIR} AND NOT DEFINED ENV{CMAKE
         "(e.g. C:\\Qt\\6.8.3\\msvc2022_64) and re-run, or pass -DCMAKE_PREFIX_PATH=<prefix>.")
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Xml Sql)
+find_package(Qt6Keychain QUIET)
+if(NOT TARGET Qt6Keychain::Qt6Keychain)
+    include(FetchContent)
+    if(DEFINED BUILD_TESTING)
+        set(_satchel_build_testing ${BUILD_TESTING})
+    else()
+        set(_satchel_build_testing ON)
+    endif()
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(BUILD_WITH_QT5 OFF CACHE BOOL "" FORCE)
+    set(BUILD_TRANSLATIONS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TEST_APPLICATION OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(qtkeychain
+        URL https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/0.18.0.tar.gz
+        URL_HASH SHA256=837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(qtkeychain)
+    set(BUILD_TESTING ${_satchel_build_testing} CACHE BOOL "" FORCE)
+    if(TARGET qt6keychain AND NOT TARGET Qt6Keychain::Qt6Keychain)
+        add_library(Qt6Keychain::Qt6Keychain ALIAS qt6keychain)
+    endif()
+endif()
+if(NOT TARGET Qt6Keychain::Qt6Keychain)
+    message(FATAL_ERROR "QtKeychain was not found and could not be built.")
+endif()
 # Qt's WebP image plugin (qwebp) dynamically loads libwebp at runtime; nothing
 # in this target links it, so CMake cannot know to deploy it. Optional at
 # configure time: when found (e.g. via vcpkg) it is linked below so
@@ -137,8 +163,11 @@ set(APP_CPP_SOURCES
     src/app/conflicts/ConflictAnalyzer.h
     src/app/storage/AppDatabase.cpp
     src/app/storage/AppDatabase.h
+    src/app/storage/KeychainSecretStore.cpp
+    src/app/storage/KeychainSecretStore.h
     src/app/storage/LegacyIniMigration.cpp
     src/app/storage/LegacyIniMigration.h
+    src/app/storage/SecretStore.h
     src/app/ini/IniParser.cpp
     src/app/ini/IniParser.h
     src/app/mods/ModFileController.cpp
@@ -243,7 +272,7 @@ qt_add_qml_module(satchel
         src/app/pages/inventory/components/PluginMappingEditor.qml
     RESOURCES LICENSE assets/fonts/FiraSansCondensed-Bold.ttf assets/fonts/OFL.txt assets/icon.png ${THIRD_PARTY_LICENSES}
 )
-target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Sql LibArchive::LibArchive)
+target_link_libraries(satchel PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Concurrent Qt6::Xml Qt6::Sql Qt6Keychain::Qt6Keychain LibArchive::LibArchive)
 if(TARGET WebP::webp)
     # Link (but never call) so libwebp*.dll is deployed alongside the exe and
     # Qt's qwebp plugin can load it at runtime. qwebp.dll itself comes from
@@ -257,6 +286,14 @@ if(TARGET WebP::webp)
     endif()
 endif()
 if(WIN32)
+    # QtKeychain is built from source when no system package exists; copy its
+    # DLL beside the executable for in-tree runs.
+    if(TARGET qt6keychain)
+        add_custom_command(TARGET satchel POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:qt6keychain>" "$<TARGET_FILE_DIR:satchel>"
+            VERBATIM)
+    endif()
     # vcpkg runtimes imported by the exe's transitive closure (archive.dll +
     # its codecs, WebP for qwebp) are not shipped by windeployqt and nothing
     # copies them next to the exe. Copy the whole set at build time so

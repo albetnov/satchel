@@ -16,6 +16,7 @@
 #include "saves/SaveManagerController.h"
 #include "storage/AppDatabase.h"
 #include "storage/LegacyIniMigration.h"
+#include "storage/SecretStore.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -173,7 +174,8 @@ int main(int argc, char* argv[]) {
     DependencyScanStore dependencyScanStore(database);
     DownloadLibraryStore downloadLibraryStore(database);
     if (!LegacyIniMigration::run(gameSetup.settingsFilePath(), database, modCatalogStore,
-                                 dependencyScanStore, downloadLibraryStore, &storageError))
+                                 dependencyScanStore, downloadLibraryStore, defaultSecretStore(),
+                                 &storageError))
         qWarning("%s", qPrintable(storageError));
 
     DependencyInstaller dependencyInstaller;

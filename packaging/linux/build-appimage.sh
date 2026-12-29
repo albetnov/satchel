@@ -138,3 +138,9 @@ export LDAI_OUTPUT="$output"
 "$linuxdeploy" --appdir "$appdir" --executable "$root/bin/satchel" \
     --desktop-file "$root/packaging/linux/satchel.desktop" \
     --icon-file "$icon" --custom-apprun "$root/packaging/linux/AppRun" --plugin qt --output appimage
+
+# Satchel uses QtKeychain for the Nexus API key; make sure its runtime was bundled.
+if ! find "$appdir" -name 'libqt6keychain.so*' -print -quit | grep -q .; then
+    echo "QtKeychain runtime (libqt6keychain.so) missing from $appdir -- refusing to ship AppImage" >&2
+    exit 1
+fi

@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libgl1-mesa-dev libxkbcommon-dev mold ccache
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libsecret-1-dev qt6keychain-dev libgl1-mesa-dev libxkbcommon-dev mold ccache
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libgl1-mesa-dev libxkbcommon-dev imagemagick lld ccache
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libarchive-dev libsecret-1-dev qt6keychain-dev libgl1-mesa-dev libxkbcommon-dev imagemagick lld ccache
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -189,6 +189,22 @@ jobs:
           for dll in libwebp.dll libwebpmux.dll libwebpdemux.dll libsharpyuv.dll; do
             test -f "dist/$dll" || { echo "ERROR: dist/$dll missing -- qwebp.dll's import chain needs it at runtime" >&2; exit 1; }
           done
+          # QtKeychain runtime (linked directly by the exe for OS keychain access).
+          found_keychain=0
+          for d in build/release/vcpkg_installed/x64-windows-release/bin build/release/vcpkg_installed/x64-windows/bin vcpkg_installed/x64-windows-release/bin vcpkg_installed/x64-windows/bin build/release/bin bin; do
+            if [ -d "$d" ]; then
+              for f in "$d"/*Keychain*.dll; do
+                [ -e "$f" ] || continue
+                cp "$f" dist/
+                found_keychain=1
+              done
+            fi
+          done
+          if [ "$found_keychain" != 1 ]; then
+            echo "ERROR: Qt6Keychain*.dll not found in the build tree or bin" >&2
+            exit 1
+          fi
+          ls dist/*Keychain*.dll >/dev/null || { echo "ERROR: Qt6Keychain*.dll missing from dist" >&2; exit 1; }
       - name: Smoke test Windows binary
         shell: bash
         run: |

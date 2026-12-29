@@ -14,6 +14,7 @@
 #include "DownloadLibraryStore.h"
 
 class AppDatabase;
+class SecretStore;
 class QJsonObject;
 class QNetworkReply;
 class QUrl;
@@ -69,7 +70,7 @@ class NexusModsController final : public QObject {
 
   public:
     explicit NexusModsController(QString settingsFilePath, AppDatabase& database,
-                                 QObject* parent = nullptr);
+                                 SecretStore* secretStore = nullptr, QObject* parent = nullptr);
 
     QVariantList mods() const;
     bool loading() const;
@@ -245,6 +246,7 @@ class NexusModsController final : public QObject {
 
     QNetworkAccessManager m_network;
     QString m_settingsFilePath;
+    SecretStore* m_secretStore = nullptr;
     DownloadLibraryStore m_libraryStore;
     QString m_apiKey;
     QString m_pendingApiKey;
